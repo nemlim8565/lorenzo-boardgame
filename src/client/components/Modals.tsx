@@ -4,22 +4,22 @@ import {
   Award,
   CheckCircle2,
   Church,
-  Crown,
   Eye,
   EyeOff,
   Layers,
   Minus,
   Plus,
-  Trophy,
   Undo2,
 } from 'lucide-react';
+import { GameOverCeremony } from './GameOverCeremony';
 import { getCardById } from '../../engine/cards';
 import { getExcommunicationById } from '../../engine/excommunications';
 import { COUNCIL_PRIVILEGE_OPTIONS } from '../../engine/mockCards';
-import { calculateActionValue } from '../../engine/modifiers';
+import { calculateActionValue, getServantCostMultiplier } from '../../engine/modifiers';
 import { CARD_COLORS } from '../../engine/reducers';
 import type {
   CardColor,
+  CardDefinition,
   CostDiscount,
   CouncilPrivilegeOptionId,
   FloorNumber,
@@ -29,16 +29,17 @@ import {
   type BonusTowerSelection,
   validateBonusTowerAction,
 } from '../../engine/validators';
+import { CardVisual } from './CardVisual';
 import {
   DifferentPrivilegesIcon,
   HarvestIcon,
+  ImmediateLightningIcon,
   PrivilegeIcon,
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
-import { WoodenTrackDisc } from './ScoreTracks';
 
 interface ModalsProps {
   G: GameState;
@@ -52,6 +53,7 @@ interface ModalsProps {
   }) => void;
   onDeclinePending: () => void;
   onVaticanDecision: (supportChurch: boolean) => void;
+  onHoverCard?: (card: CardDefinition | null) => void;
   onLeave: () => void;
 }
 
@@ -60,6 +62,13 @@ const TOWER_TITLE: Record<CardColor, string> = {
   character: '角色高塔',
   building: '建築高塔',
   venture: '投資高塔',
+};
+
+const TOWER_VELVET: Record<CardColor, string> = {
+  territory: '#1f643a',
+  character: '#1d4d82',
+  building: '#a46b14',
+  venture: '#552478',
 };
 
 export const Modals: React.FC<ModalsProps> = ({
@@ -71,6 +80,7 @@ export const Modals: React.FC<ModalsProps> = ({
   onResolveBonusProduction,
   onDeclinePending,
   onVaticanDecision,
+  onHoverCard,
   onLeave,
 }) => {
   const [selectedPrivileges, setSelectedPrivileges] = useState<
@@ -88,6 +98,8 @@ export const Modals: React.FC<ModalsProps> = ({
     Record<string, number | null>
   >({});
   const [minimized, setMinimized] = useState<boolean>(false);
+  const [confirmDeclineTower, setConfirmDeclineTower] =
+    useState<boolean>(false);
 
   const activePendingId = G.pendingActions[0]?.id ?? null;
 
@@ -95,137 +107,18 @@ export const Modals: React.FC<ModalsProps> = ({
   useEffect(() => {
     setMinimized(false);
     setSelectedPrivileges([]);
+    setConfirmDeclineTower(false);
   }, [activePendingId]);
 
-  // 1. 遊戲結束計分總表（雕刻木框 ＋ 羊皮紙榮耀榜）
+  // 1. 遊戲結束逐項結算儀式（動態排行超車 ＋ 羊皮紙完整明細總表）
   if (G.phase === 'GAME_OVER' && G.finalScores) {
-    const winner = G.finalScores[0];
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a0e06]/85 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="wood-tray rounded-2xl p-2 max-w-4xl w-full shadow-2xl">
-          <div className="parchment-scroll rounded-xl overflow-hidden">
-            <div className="bg-gradient-to-r from-[#5e1212] via-[#8c1d18] to-[#5e1212] text-[#fff6df] px-6 py-4 border-b-2 border-[#d4a442] text-center space-y-1">
-              <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#3b150e] border-2 border-[#facc15] text-[#fde047] mb-1 shadow">
-                <Trophy className="w-6 h-6" />
-              </div>
-              <h2 className="text-2xl font-black tracking-wide">
-                遊戲結束 · 最終計分總表
-              </h2>
-              {winner && (
-                <p className="text-sm font-bold text-[#fde68a]">
-                  獲勝者：{winner.playerName} · 總計 {winner.totalVp} 點勝利點數
-                </p>
-              )}
-            </div>
-
-            <div className="p-5 space-y-4">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse text-[#2b170a]">
-                  <thead>
-                    <tr className="border-b-2 border-[#9e7c4c] text-[#5c3917] text-xs font-black">
-                      <th className="py-2 px-2 text-left">名次</th>
-                      <th className="py-2 px-2 text-left">家族</th>
-                      <th className="py-2 px-2 text-right">場內分數</th>
-                      <th className="py-2 px-2 text-right">領地</th>
-                      <th className="py-2 px-2 text-right">角色</th>
-                      <th className="py-2 px-2 text-right">投資</th>
-                      <th className="py-2 px-2 text-right">軍事排名</th>
-                      <th className="py-2 px-2 text-right">剩餘資源</th>
-                      <th className="py-2 px-2 text-right text-[#991b1b]">
-                        絕罰扣分
-                      </th>
-                      <th className="py-2 px-2 text-right text-[#8c1d18]">
-                        總分
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {G.finalScores.map((row) => {
-                      const p = G.players[row.playerId];
-                      return (
-                        <tr
-                          key={row.playerId}
-                          className={`border-b border-[#c9b080] ${
-                            row.rank === 1 ? 'bg-[#fae8b6]/70' : ''
-                          }`}
-                        >
-                          <td className="py-2.5 px-2 font-black text-[#8c4b0f]">
-                            <span className="inline-flex items-center gap-1">
-                              {row.rank === 1 && (
-                                <Crown className="w-4 h-4 text-[#ca8a04]" />
-                              )}
-                              #{row.rank}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-2 font-black">
-                            <span className="inline-flex items-center gap-1.5">
-                              {p && (
-                                <WoodenTrackDisc
-                                  player={p}
-                                  isMe={row.playerId === myPlayerID}
-                                  size="sm"
-                                />
-                              )}
-                              <span>{row.playerName}</span>
-                              {row.playerId === myPlayerID && (
-                                <span className="text-[10px] px-1 rounded bg-[#3b2414] text-[#fde68a]">
-                                  你
-                                </span>
-                              )}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-bold">
-                            {row.inGameVp}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-bold text-[#166534]">
-                            +{row.territoryVp}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-bold text-[#1d4ed8]">
-                            +{row.characterVp}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-bold text-[#6b21a8]">
-                            +{row.ventureVp}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-bold text-[#14532d]">
-                            +{row.militaryVp}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-bold text-[#6d4c2a]">
-                            +{row.resourceVp}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-black text-[#991b1b]">
-                            {row.excommunicationPenaltyVp < 0
-                              ? row.excommunicationPenaltyVp
-                              : 0}
-                          </td>
-                          <td className="py-2.5 px-2 text-right">
-                            <span className="inline-flex justify-end">
-                              <ResourceIcon
-                                type="vp"
-                                value={row.totalVp}
-                                size={34}
-                              />
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={onLeave}
-                  className="px-5 py-2 rounded-xl bg-[#3b2414] hover:bg-[#52321c] border-2 border-[#d6b272] text-[#fde68a] font-black text-sm transition shadow"
-                >
-                  返回大廳
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <GameOverCeremony
+        finalScores={G.finalScores}
+        players={G.players}
+        myPlayerID={myPlayerID}
+        onLeave={onLeave}
+      />
     );
   }
 
@@ -417,14 +310,15 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
-  // 3. 連鎖免費高塔拿卡（BONUS_TOWER_ACTION）
+  // 3. 連鎖免費高塔拿卡（BONUS_TOWER_ACTION：對齊主圖板四高塔由左到右橫式大圖示卡片）
   if (pending.type === 'BONUS_TOWER_ACTION') {
     const allowedColors = (pending.payload.allowedColors as CardColor[]) ?? [];
     const baseValue = Number(pending.payload.baseValue ?? 1);
     const discount = pending.payload.discount as CostDiscount | undefined;
     const sourceName = String(pending.payload.sourceName ?? '卡片連鎖');
-    const displayColors =
-      allowedColors.length > 0 ? allowedColors : CARD_COLORS;
+    const isColorAllowed = (c: CardColor) =>
+      allowedColors.length === 0 || allowedColors.includes(c);
+    const servantRatio = getServantCostMultiplier(G, myPlayerID);
 
     const currentValidation =
       isMine && bonusTowerPick
@@ -457,15 +351,21 @@ export const Modals: React.FC<ModalsProps> = ({
     );
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
-          <div className="parchment-scroll rounded-xl overflow-hidden max-h-[88vh] flex flex-col">
-            <div className="bg-gradient-to-r from-[#1c4f87] via-[#2563a6] to-[#1c4f87] text-[#fff6df] px-4 py-3 border-b-2 border-[#241308] flex items-center justify-between gap-2 shrink-0">
+      <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+        <div className="wood-tray rounded-2xl p-2 max-w-[1520px] w-[98vw] shadow-2xl">
+          <div className="parchment-scroll rounded-xl overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="bg-gradient-to-r from-[#1c4f87] via-[#2563a6] to-[#1c4f87] text-[#fff6df] px-4 py-2.5 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-[#fde68a]" />
                 <h3 className="text-sm font-black">
                   免費高塔行動 · 基礎點數 {baseValue}
                 </h3>
+                {discount?.fixed && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#102e52] border border-[#93c5fd]/50 text-[11px] font-black text-[#fde68a]">
+                    <span>折抵</span>
+                    <ResourceBundleIcons bundle={discount.fixed} size={20} compact />
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-[#dbeafe]">
@@ -483,7 +383,7 @@ export const Modals: React.FC<ModalsProps> = ({
               </div>
             </div>
 
-            <div className="p-4 space-y-3 overflow-y-auto">
+            <div className="p-3 space-y-2.5 overflow-y-auto">
               {!isMine ? (
                 <p className="text-sm font-bold text-[#3a2210] py-6 text-center">
                   正在等待 <strong className="text-[#8c4b0f]">{ownerName}</strong>{' '}
@@ -491,128 +391,293 @@ export const Modals: React.FC<ModalsProps> = ({
                 </p>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {displayColors.map((color) => (
-                      <div
-                        key={color}
-                        className="rounded-xl border-2 border-[#9e7c4c] bg-[#f8eed6] p-2.5 space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between text-xs font-black text-[#2b170a]">
-                          <span className="inline-flex items-center gap-1.5">
-                            <TowerMiniIcon color={color} size={18} />
-                            <span>{TOWER_TITLE[color]}</span>
-                          </span>
-                          {G.towers[color].some((f) => f.worker !== null) && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#991b1b] text-[#fde68a] text-[10px]">
-                              塔稅 3 金
+                  {/* 四座高塔由左至右完全比照主圖板排列（領地 → 角色 → 建築 → 投資） */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2 items-start">
+                    {CARD_COLORS.map((color) => {
+                      const allowed = isColorAllowed(color);
+                      const hasTax = G.towers[color].some(
+                        (f) => f.worker !== null
+                      );
+                      return (
+                        <div
+                          key={color}
+                          className={`rounded-xl border-2 border-[#3b2818] overflow-hidden shadow-md transition ${
+                            allowed
+                              ? ''
+                              : 'opacity-35 grayscale-[45%] pointer-events-none'
+                          }`}
+                        >
+                          {/* 塔頂標題列 */}
+                          <div className="bg-gradient-to-b from-[#e4d8be] to-[#c2b191] border-b-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#2b170a]">
+                              <TowerMiniIcon color={color} size={18} />
+                              <span>{TOWER_TITLE[color]}</span>
                             </span>
-                          )}
+                            {hasTax && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#991b1b] text-[#fde68a] text-[10px] font-black">
+                                塔稅 3 金
+                              </span>
+                            )}
+                          </div>
+
+                          {/* 塔身四層卡位（4F → 1F 等高對齊） */}
+                          <div
+                            style={{ backgroundColor: TOWER_VELVET[color] }}
+                            className="p-1.5 space-y-1.5"
+                          >
+                            {[...G.towers[color]].reverse().map((floorObj) => {
+                              const card = floorObj.cardId
+                                ? getCardById(floorObj.cardId)
+                                : undefined;
+                              const isPicked =
+                                bonusTowerPick?.color === color &&
+                                bonusTowerPick?.floor === floorObj.floor;
+
+                              // 評估直接可拿或補僕人可拿（作為高亮與自動補僕建議）
+                              const checkZero =
+                                allowed && card
+                                  ? validateBonusTowerAction(
+                                      G,
+                                      myPlayerID,
+                                      { allowedColors, baseValue, discount },
+                                      {
+                                        color,
+                                        floor: floorObj.floor,
+                                        servantsSpent: 0,
+                                        ventureCostChoice: 'resource',
+                                      }
+                                    )
+                                  : null;
+                              const checkZeroMil =
+                                allowed &&
+                                card &&
+                                card.militaryRequirement !== undefined
+                                  ? validateBonusTowerAction(
+                                      G,
+                                      myPlayerID,
+                                      { allowedColors, baseValue, discount },
+                                      {
+                                        color,
+                                        floor: floorObj.floor,
+                                        servantsSpent: 0,
+                                        ventureCostChoice: 'military',
+                                      }
+                                    )
+                                  : null;
+                              const canTakeZero = Boolean(
+                                checkZero?.isValid || checkZeroMil?.isValid
+                              );
+                              const baseValForFloor =
+                                checkZero?.actionValueBreakdown.finalValue ??
+                                baseValue;
+                              const pointsShort = Math.max(
+                                0,
+                                floorObj.requiredValue - baseValForFloor
+                              );
+                              const minServantsNeeded =
+                                pointsShort * servantRatio;
+                              const canTakeWithServants =
+                                allowed &&
+                                Boolean(card) &&
+                                !canTakeZero &&
+                                minServantsNeeded > 0 &&
+                                minServantsNeeded <=
+                                  (me?.resources.servant ?? 0);
+
+                              return (
+                                <div
+                                  key={floorObj.floor}
+                                  role={allowed && card ? 'button' : undefined}
+                                  tabIndex={allowed && card ? 0 : -1}
+                                  onClick={() => {
+                                    if (!allowed || !card) return;
+                                    setBonusTowerPick({
+                                      color,
+                                      floor: floorObj.floor,
+                                    });
+                                    setBonusServants(
+                                      canTakeZero
+                                        ? 0
+                                        : canTakeWithServants
+                                        ? minServantsNeeded
+                                        : 0
+                                    );
+                                    if (
+                                      checkZeroMil?.isValid &&
+                                      !checkZero?.isValid
+                                    ) {
+                                      setBonusVentureChoice('military');
+                                    } else {
+                                      setBonusVentureChoice('resource');
+                                    }
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (
+                                      allowed &&
+                                      card &&
+                                      (e.key === 'Enter' || e.key === ' ')
+                                    ) {
+                                      e.preventDefault();
+                                      setBonusTowerPick({
+                                        color,
+                                        floor: floorObj.floor,
+                                      });
+                                    }
+                                  }}
+                                  className={`rounded-lg flex items-stretch gap-1 h-[98px] transition relative ${
+                                    !card
+                                      ? 'opacity-55'
+                                      : isPicked
+                                      ? 'ring-4 ring-[#facc15] shadow-[0_0_20px_rgba(250,204,21,0.7)] cursor-pointer'
+                                      : canTakeZero
+                                      ? 'ring-2 ring-emerald-400/90 hover:ring-3 hover:ring-[#fde047] cursor-pointer'
+                                      : canTakeWithServants
+                                      ? 'ring-2 ring-amber-400/90 hover:ring-3 hover:ring-[#fde047] cursor-pointer'
+                                      : 'opacity-70 hover:opacity-95 cursor-pointer'
+                                  }`}
+                                >
+                                  {card ? (
+                                    <CardVisual
+                                      card={card}
+                                      variant="tower"
+                                      onHover={onHoverCard}
+                                    />
+                                  ) : (
+                                    <div className="flex-1 h-[98px] rounded-md border-2 border-dashed border-[#ead7b0]/40 bg-black/20 flex items-center justify-center text-[11px] text-[#f5e7c7]/55 italic">
+                                      已被拿取
+                                    </div>
+                                  )}
+
+                                  {/* 右側石砌點數台（含 3F/4F 閃電樓層獎勵與需求點數） */}
+                                  <div className="w-[48px] shrink-0 h-[98px] rounded-md bg-gradient-to-b from-[#e5d8bc] to-[#c4b18e] border-2 border-[#3a2313] flex flex-col items-center justify-between py-1 px-0.5 shadow-inner relative">
+                                    <div className="h-[32px] flex items-center justify-center">
+                                      {floorObj.floorBonus ? (
+                                        <span className="inline-flex items-center justify-center gap-0.5">
+                                          <ImmediateLightningIcon size={15} />
+                                          <ResourceBundleIcons
+                                            bundle={floorObj.floorBonus}
+                                            size={26}
+                                            compact
+                                          />
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] font-extrabold text-[#6b4f30]/75">
+                                          {floorObj.floor}F
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div
+                                      className={`w-10 h-10 rounded-full border-2 shadow-inner flex items-center justify-center text-[15px] font-black ${
+                                        isPicked
+                                          ? 'bg-[#fde047] border-[#92400e] text-[#2b170a]'
+                                          : 'bg-[#b5a17d] border-[#4d341c] text-[#2b170a]'
+                                      }`}
+                                    >
+                                      {floorObj.requiredValue}
+                                    </div>
+
+                                    {allowed && card && (
+                                      <div className="absolute -bottom-1.5 right-0.5 z-10 pointer-events-none">
+                                        {isPicked ? (
+                                          <span className="px-1.5 py-0.5 rounded bg-[#facc15] border border-[#422006] text-[#2b170a] text-[9px] font-black shadow">
+                                            已選
+                                          </span>
+                                        ) : canTakeZero ? (
+                                          <span className="px-1.5 py-0.5 rounded bg-emerald-600 border border-[#173d24] text-white text-[9px] font-extrabold shadow">
+                                            可拿
+                                          </span>
+                                        ) : canTakeWithServants ? (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-400 border border-[#5c3605] text-[#2b170a] text-[9px] font-extrabold shadow">
+                                            +{minServantsNeeded}僕
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                        {[...G.towers[color]].reverse().map((floorObj) => {
-                          const card = floorObj.cardId
-                            ? getCardById(floorObj.cardId)
-                            : undefined;
-                          if (!card) return null;
-                          const isPicked =
-                            bonusTowerPick?.color === color &&
-                            bonusTowerPick?.floor === floorObj.floor;
-                          return (
-                            <button
-                              key={floorObj.floor}
-                              type="button"
-                              onClick={() =>
-                                setBonusTowerPick({
-                                  color,
-                                  floor: floorObj.floor,
-                                })
-                              }
-                              className={`w-full text-left p-2 rounded-lg border-2 text-xs transition ${
-                                isPicked
-                                  ? 'bg-[#dbeafe] border-[#1d4ed8] ring-2 ring-[#3b82f6]/50'
-                                  : 'bg-[#fcf5e3] border-[#c7ab7a] hover:border-[#1d4ed8]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2 font-black text-[#2b170a]">
-                                <span>
-                                  {floorObj.floor}F · 需 {floorObj.requiredValue}{' '}
-                                  · {card.name}
-                                </span>
-                                {card.cost && (
-                                  <ResourceBundleIcons
-                                    bundle={card.cost}
-                                    size={22}
-                                    compact
-                                  />
-                                )}
-                              </div>
-                              <div className="text-[11px] font-semibold text-[#5c3f21] mt-0.5">
-                                {card.description
-                                  .replace(/終局/g, '遊戲結束時')
-                                  .replace(/(\d+)\s*VP/g, '$1 點勝利點數')}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
-                  {/* 僕人與紫卡雙付款調整 */}
+                  {/* 僕人加點與紫卡雙付款調整 */}
                   <div className="flex flex-wrap items-center justify-between gap-3 bg-[#efe0bd] border-2 border-[#a88652] rounded-xl p-2.5 text-xs font-bold text-[#2b170a]">
-                    <div className="flex items-center gap-2">
-                      <ResourceIcon type="servant" size={24} />
-                      <span>補僕人加點：</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBonusServants(Math.max(0, bonusServants - 1))
-                        }
-                        className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34]"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="font-black">
-                        {bonusServants} / {me?.resources.servant ?? 0}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBonusServants(
-                            Math.min(me?.resources.servant ?? 0, bonusServants + 1)
-                          )
-                        }
-                        className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34]"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {hasDualCost && (
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <ResourceIcon type="servant" size={24} />
+                        <span>補僕人加點：</span>
                         <button
                           type="button"
-                          onClick={() => setBonusVentureChoice('resource')}
-                          className={`px-2.5 py-1 rounded-lg border-2 font-black ${
-                            bonusVentureChoice === 'resource'
-                              ? 'bg-[#57227d] border-[#2e104d] text-white'
-                              : 'bg-[#faf1dc] border-[#9e7c4c]'
-                          }`}
+                          onClick={() =>
+                            setBonusServants(
+                              Math.max(0, bonusServants - servantRatio)
+                            )
+                          }
+                          className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34]"
                         >
-                          資源付款
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
+                        <span className="font-black">
+                          {bonusServants} / {me?.resources.servant ?? 0}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => setBonusVentureChoice('military')}
-                          className={`px-2.5 py-1 rounded-lg border-2 font-black ${
-                            bonusVentureChoice === 'military'
-                              ? 'bg-[#57227d] border-[#2e104d] text-white'
-                              : 'bg-[#faf1dc] border-[#9e7c4c]'
-                          }`}
+                          disabled={
+                            bonusServants + servantRatio >
+                            (me?.resources.servant ?? 0)
+                          }
+                          onClick={() => {
+                            const next = bonusServants + servantRatio;
+                            if (next <= (me?.resources.servant ?? 0)) {
+                              setBonusServants(next);
+                            }
+                          }}
+                          className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34] disabled:opacity-40"
                         >
-                          軍事付款
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    )}
+
+                      {pickedCard && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#faf1dc] border border-[#bfa06e] text-xs font-black text-[#2b170a]">
+                          已選：{pickedCard.name}
+                          {currentValidation
+                            ? ` · 最終點數 ${currentValidation.actionValueBreakdown.finalValue}`
+                            : ''}
+                        </span>
+                      )}
+
+                      {hasDualCost && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setBonusVentureChoice('resource')}
+                            className={`px-2.5 py-1 rounded-lg border-2 font-black ${
+                              bonusVentureChoice === 'resource'
+                                ? 'bg-[#57227d] border-[#2e104d] text-white'
+                                : 'bg-[#faf1dc] border-[#9e7c4c]'
+                            }`}
+                          >
+                            資源付款
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBonusVentureChoice('military')}
+                            className={`px-2.5 py-1 rounded-lg border-2 font-black ${
+                              bonusVentureChoice === 'military'
+                                ? 'bg-[#57227d] border-[#2e104d] text-white'
+                                : 'bg-[#faf1dc] border-[#9e7c4c]'
+                            }`}
+                          >
+                            軍事付款
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {currentValidation && !currentValidation.isValid && (
@@ -622,23 +687,22 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between pt-1">
+                  {/* 底部操作列：放棄置於最左、確認拿取置於最右，拉開距離避免誤觸 */}
+                  <div className="flex items-center justify-between gap-4 pt-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        setBonusTowerPick(null);
-                        setBonusServants(0);
-                        onDeclinePending();
-                      }}
-                      className="px-4 py-2 rounded-xl bg-[#e2cca0] hover:bg-[#d4b781] border-2 border-[#6d4c2a] text-xs font-black text-[#3a2210]"
+                      onClick={() => setConfirmDeclineTower(true)}
+                      className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-rose-100 border-2 border-[#8c1d18]/60 text-xs font-black text-[#7f1d1d] transition"
                     >
                       放棄本次免費拿卡
                     </button>
+
                     <button
                       type="button"
                       disabled={!currentValidation?.isValid || !bonusTowerPick}
                       onClick={() => {
                         if (!bonusTowerPick) return;
+                        onHoverCard?.(null);
                         onResolveBonusTower({
                           color: bonusTowerPick.color,
                           floor: bonusTowerPick.floor,
@@ -648,7 +712,7 @@ export const Modals: React.FC<ModalsProps> = ({
                         setBonusTowerPick(null);
                         setBonusServants(0);
                       }}
-                      className="px-5 py-2 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-40 border-2 border-[#0e2d52] text-white font-black text-sm shadow"
+                      className="px-6 py-2 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-40 border-2 border-[#0e2d52] text-white font-black text-sm shadow-md transition"
                     >
                       確認免費拿取
                     </button>
@@ -658,6 +722,50 @@ export const Modals: React.FC<ModalsProps> = ({
             </div>
           </div>
         </div>
+
+        {/* 放棄免費拿卡二次確認視窗 */}
+        {confirmDeclineTower && (
+          <div className="fixed inset-0 z-[70] bg-[#1a0e06]/78 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl overflow-hidden">
+                <div className="bg-gradient-to-r from-[#6b1414] via-[#8c1d18] to-[#6b1414] text-[#fff4d4] px-4 py-3 border-b-2 border-[#3b0b08] flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-[#fde047] shrink-0" />
+                  <h4 className="text-sm font-black tracking-wide">
+                    確認放棄本次免費拿卡
+                  </h4>
+                </div>
+                <div className="p-4 space-y-4">
+                  <p className="text-xs font-bold text-[#3a2210] leading-relaxed">
+                    確定要放棄這次「{sourceName}」觸發的免費高塔行動（基礎點數{' '}
+                    {baseValue}）嗎？放棄後將直接結束此連鎖機會，無法復原。
+                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeclineTower(false)}
+                      className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-[#d8be89] border-2 border-[#7c5a34] text-xs font-black text-[#3a2210] transition"
+                    >
+                      返回繼續選擇
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeclineTower(false);
+                        setBonusTowerPick(null);
+                        setBonusServants(0);
+                        onHoverCard?.(null);
+                        onDeclinePending();
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#991b1b] hover:bg-[#7f1d1d] border-2 border-[#450a0a] text-xs font-black text-white shadow transition"
+                    >
+                      確認放棄
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -755,15 +863,17 @@ export const Modals: React.FC<ModalsProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setBonusServants(
-                          Math.min(
-                            me?.resources.servant ?? 0,
-                            bonusServants + breakdown.servantRatio
-                          )
-                        )
+                      disabled={
+                        bonusServants + breakdown.servantRatio >
+                        (me?.resources.servant ?? 0)
                       }
-                      className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34]"
+                      onClick={() => {
+                        const next = bonusServants + breakdown.servantRatio;
+                        if (next <= (me?.resources.servant ?? 0)) {
+                          setBonusServants(next);
+                        }
+                      }}
+                      className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34] disabled:opacity-40"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>

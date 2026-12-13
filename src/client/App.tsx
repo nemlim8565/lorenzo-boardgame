@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   BookOpen,
   Crown,
+  FlaskConical,
+  KeyRound,
   Library,
   LogIn,
   PlusCircle,
@@ -14,6 +16,9 @@ import {
 } from 'lucide-react';
 import { LORENZO_GAME_NAME, LorenzoGame } from '../game/lorenzoGame';
 import { LorenzoBoard } from './Board';
+// [DEV_PREVIEW_ONLY] 開發預覽元件（正式建置不會顯示）
+import { GameOverPreview } from './components/GameOverPreview';
+import { LorenzoLogo } from './components/LorenzoLogo';
 import {
   RulebookDrawer,
   type RulebookTabId,
@@ -116,6 +121,11 @@ export const App: React.FC = () => {
   const [busy, setBusy] = useState<boolean>(false);
   const [lobbyError, setLobbyError] = useState<string>('');
   const [homeRulebookOpen, setHomeRulebookOpen] = useState<boolean>(false);
+  // [DEV_PREVIEW_ONLY] 開發模式專用結算預覽開關（正式版恆為 false）
+  const [previewGameOver, setPreviewGameOver] = useState<boolean>(() => {
+    if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('preview') === 'gameover';
+  });
   const [homeRulebookTab, setHomeRulebookTab] =
     useState<RulebookTabId>('rules');
 
@@ -152,8 +162,19 @@ export const App: React.FC = () => {
   }, [lobbyClient]);
 
   const handleLeave = () => {
+    const current = session;
     sessionStorage.removeItem(SESSION_KEY);
     setSession(null);
+    if (current) {
+      lobbyClient
+        .leaveMatch(LORENZO_GAME_NAME, current.matchID, {
+          playerID: current.playerID,
+          credentials: current.credentials,
+        })
+        .catch(() => {
+          // ignore leave errors if match already started or closed
+        });
+    }
   };
 
   const GameClient = useMemo(() => {
@@ -273,6 +294,30 @@ export const App: React.FC = () => {
     }
   };
 
+  // [DEV_PREVIEW_ONLY] 開發模式專用結算預覽畫面
+  if (import.meta.env.DEV && previewGameOver) {
+    return (
+      <div className="min-h-screen relative bg-[#1a0e06]">
+        <div
+          className="fixed inset-0 bg-cover bg-center bg-no-repeat pixel-art opacity-45"
+          style={{ backgroundImage: "url('/assets/home_hero_florence.jpg')" }}
+        />
+        <GameOverPreview
+          onExit={() => {
+            setPreviewGameOver(false);
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              if (url.searchParams.get('preview') === 'gameover') {
+                url.searchParams.delete('preview');
+                window.history.replaceState({}, '', url.toString());
+              }
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
   if (validatingSession) {
     return (
       <div className="min-h-screen bg-stone-950 text-stone-100 flex items-center justify-center p-4">
@@ -292,6 +337,7 @@ export const App: React.FC = () => {
           playerID={session.playerID}
           credentials={session.credentials}
           playerDisplayName={session.playerName}
+          serverUrl={serverUrl}
           onLeave={handleLeave}
         />
       </BoardErrorBoundary>
@@ -299,29 +345,33 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen tabletop-wood text-amber-50 flex items-center justify-center p-4">
-      <div className="max-w-xl w-full space-y-6">
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-800 to-amber-950 border-2 border-amber-400/80 text-amber-300 shadow-2xl">
-            <Crown className="w-8 h-8" />
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-amber-200 drop-shadow">
-            輝煌的羅倫佐
-          </h1>
-          <p className="text-sm text-amber-200/80">
-            Lorenzo il Magnifico · 96 張發展卡 · 21 片絕罰 · 20 張歷史領袖卡
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+    <div className="min-h-screen relative text-amber-50 flex items-center justify-center p-4 overflow-hidden bg-[#1a0e06]">
+      {/* 32-bit 文藝復興像素風佛羅倫斯黃金夕陽全景底圖 */}
+      <div
+        className="fixed inset-0 bg-cover bg-center bg-no-repeat pixel-art scale-[1.01] brightness-[1.08]"
+        style={{ backgroundImage: "url('/assets/home_hero_florence.jpg')" }}
+      />
+      {/* 輕柔暖金暗角遮罩，保留明亮黃金夕陽氛圍並維持前景對比 */}
+      <div className="fixed inset-0 bg-gradient-to-b from-[#241207]/15 via-transparent to-[#1c0d05]/30 pointer-events-none" />
+      <div className="fixed inset-3 border border-[#f5d084]/25 rounded-lg pointer-events-none" />
+
+      <div className="relative z-10 max-w-xl w-full space-y-4">
+        {/* 文藝復興紋章 Logo 與規則入口 */}
+        <div className="text-center space-y-2.5">
+          <h1 className="sr-only">輝煌的羅倫佐 Lorenzo il Magnifico</h1>
+          <LorenzoLogo className="w-full" />
+
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 setHomeRulebookTab('rules');
                 setHomeRulebookOpen(true);
               }}
-              className="px-4 py-2 rounded-xl bg-[#3b2414]/95 hover:bg-[#54321a] border-2 border-[#d6b272] text-[#fde68a] text-xs font-black inline-flex items-center gap-1.5 shadow-lg transition"
+              className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#432613] to-[#281509] hover:from-[#573219] hover:to-[#351c0d] border-2 border-[#e5c17b] text-[#fff2c6] text-xs font-black inline-flex items-center gap-1.5 shadow-[0_6px_16px_rgba(12,5,2,0.75)] transition"
             >
-              <BookOpen className="w-4 h-4" />
-              遊戲說明書與基礎／進階規則
+              <BookOpen className="w-4 h-4 text-[#f7cf68]" />
+              規則說明書
             </button>
             <button
               type="button"
@@ -329,15 +379,27 @@ export const App: React.FC = () => {
                 setHomeRulebookTab('compendium');
                 setHomeRulebookOpen(true);
               }}
-              className="px-4 py-2 rounded-xl bg-[#6b3c17]/95 hover:bg-[#82491b] border-2 border-[#e5c17b] text-[#fff4d4] text-xs font-black inline-flex items-center gap-1.5 shadow-lg transition"
+              className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#6e3814] to-[#47220a] hover:from-[#85461b] hover:to-[#5a2b0d] border-2 border-[#f0ce86] text-[#fff6dc] text-xs font-black inline-flex items-center gap-1.5 shadow-[0_6px_16px_rgba(12,5,2,0.75)] transition"
             >
-              <Library className="w-4 h-4" />
+              <Library className="w-4 h-4 text-[#fde68a]" />
               完整卡片圖鑑
             </button>
+            {/* [DEV_PREVIEW_ONLY] 開發模式專用大廳預覽按鈕（正式建置自動隱藏） */}
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                onClick={() => setPreviewGameOver(true)}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#4a2b12] to-[#2e1a0a] hover:from-[#633a19] hover:to-[#3f240e] border-2 border-[#d4a442] text-[#fde68a] text-xs font-black inline-flex items-center gap-1.5 shadow-[0_6px_16px_rgba(12,5,2,0.75)] transition"
+              >
+                <FlaskConical className="w-4 h-4 text-[#f59e0b]" />
+                預覽終局結算
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="parchment-scroll rounded-2xl p-6 space-y-6">
+        <div className="wood-tray rounded-2xl p-2 shadow-[0_20px_50px_rgba(8,3,1,0.82)]">
+          <div className="parchment-scroll bg-[#f7ebd0]/95 backdrop-blur-sm rounded-xl p-5 sm:p-6 space-y-5">
           {/* 玩家名稱 */}
           <div className="space-y-1.5">
             <label className="block text-sm font-extrabold text-[#3a2210]">
@@ -362,64 +424,66 @@ export const App: React.FC = () => {
             {/* 建立房間 */}
             <form
               onSubmit={handleCreateRoom}
-              className="rounded-xl bg-[#f8eed6] border-2 border-[#9e7c4c] p-4 space-y-3"
+              className="rounded-xl bg-[#f8eed6] border-2 border-[#9e7c4c] p-4 flex flex-col justify-between gap-3"
             >
-              <div className="flex items-center gap-2 font-extrabold text-[#78460f] text-sm">
-                <PlusCircle className="w-4 h-4" />
-                建立新房間
-              </div>
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 font-extrabold text-[#78460f] text-sm leading-5 h-5">
+                  <PlusCircle className="w-4 h-4 shrink-0" />
+                  建立新房間
+                </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-[#614223] flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" />
-                  遊玩人數（2～4 人）
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[2, 3, 4].map((n) => (
+                <div className="space-y-1.5">
+                  <label className="h-4 leading-4 text-xs font-bold text-[#614223] flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    遊玩人數
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[2, 3, 4].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setNumPlayers(n)}
+                        className={`h-10 rounded-lg border-2 text-sm font-extrabold transition flex items-center justify-center ${
+                          numPlayers === n
+                            ? 'bg-[#c9881b] text-white border-[#4a2b06]'
+                            : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
+                        }`}
+                      >
+                        {n} 人
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="h-4 leading-4 text-xs font-bold text-[#614223] flex items-center gap-1">
+                    <Crown className="w-3.5 h-3.5 shrink-0 text-[#a46b14]" />
+                    遊戲模式
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
                     <button
-                      key={n}
                       type="button"
-                      onClick={() => setNumPlayers(n)}
-                      className={`py-2 rounded-lg border-2 text-sm font-extrabold transition ${
-                        numPlayers === n
+                      onClick={() => setUseAdvancedRules(false)}
+                      className={`py-1.5 px-2 rounded-lg border-2 text-xs font-extrabold transition ${
+                        !useAdvancedRules
                           ? 'bg-[#c9881b] text-white border-[#4a2b06]'
                           : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
                       }`}
                     >
-                      {n} 人
+                      基礎版
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-[#614223] flex items-center gap-1">
-                  <Crown className="w-3.5 h-3.5 text-[#a46b14]" />
-                  遊戲模式
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setUseAdvancedRules(false)}
-                    className={`py-1.5 px-2 rounded-lg border-2 text-xs font-extrabold transition ${
-                      !useAdvancedRules
-                        ? 'bg-[#c9881b] text-white border-[#4a2b06]'
-                        : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
-                    }`}
-                  >
-                    基礎版
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUseAdvancedRules(true)}
-                    className={`py-1.5 px-2 rounded-lg border-2 text-xs font-extrabold transition ${
-                      useAdvancedRules
-                        ? 'bg-[#7c2d12] text-[#fde68a] border-[#3b1506]'
-                        : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
-                    }`}
-                  >
-                    進階版
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setUseAdvancedRules(true)}
+                      className={`py-1.5 px-2 rounded-lg border-2 text-xs font-extrabold transition ${
+                        useAdvancedRules
+                          ? 'bg-[#7c2d12] text-[#fde68a] border-[#3b1506]'
+                          : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
+                      }`}
+                    >
+                      進階版
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -436,15 +500,16 @@ export const App: React.FC = () => {
             {/* 加入房間 */}
             <form
               onSubmit={handleJoinRoom}
-              className="rounded-xl bg-[#f8eed6] border-2 border-[#9e7c4c] p-4 space-y-3 flex flex-col justify-between"
+              className="rounded-xl bg-[#f8eed6] border-2 border-[#9e7c4c] p-4 flex flex-col justify-between gap-3"
             >
               <div className="space-y-3">
-                <div className="flex items-center gap-2 font-extrabold text-[#1d4d82] text-sm">
-                  <LogIn className="w-4 h-4" />
+                <div className="flex items-center gap-2 font-extrabold text-[#1d4d82] text-sm leading-5 h-5">
+                  <LogIn className="w-4 h-4 shrink-0" />
                   加入現有房間
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#614223]">
+                <div className="space-y-1.5">
+                  <label className="h-4 leading-4 text-xs font-bold text-[#614223] flex items-center gap-1">
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
                     房間代碼
                   </label>
                   <input
@@ -452,13 +517,9 @@ export const App: React.FC = () => {
                     value={joinMatchId}
                     onChange={(e) => setJoinMatchId(e.target.value)}
                     placeholder="貼上房主分享的房號"
-                    className="w-full rounded-lg bg-[#fbf3df] border-2 border-[#7c5a34] focus:border-[#1d4d82] focus:outline-none px-3 py-2 text-sm font-mono font-bold text-[#2b170a]"
+                    className="w-full h-10 rounded-lg bg-[#fbf3df] border-2 border-[#7c5a34] focus:border-[#1d4d82] focus:outline-none px-3 text-sm font-mono font-bold text-[#2b170a]"
                   />
                 </div>
-              </div>
-
-              <div className="rounded-lg bg-[#efe0bd] border border-[#bfa06e] px-3 py-2 text-[11px] font-bold text-[#5c3917] leading-relaxed">
-                遊玩人數與基礎／進階規則由房主設定，加入後會先進入等待大廳與房主同步。
               </div>
 
               <button
@@ -471,10 +532,7 @@ export const App: React.FC = () => {
               </button>
             </form>
           </div>
-
-          <p className="text-[11px] text-[#6d4c2a] font-semibold text-center">
-            提示：建立房間後複製上方卷軸「房號」，再開啟第 2～4 個瀏覽器分頁貼上加入即可多人連線試玩！
-          </p>
+          </div>
         </div>
       </div>
 

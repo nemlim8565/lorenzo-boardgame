@@ -40,6 +40,10 @@ import {
 import { LeaderTray } from './components/LeaderTray';
 import { MainBoard } from './components/MainBoard';
 import { Modals } from './components/Modals';
+import {
+  OpeningCeremonyOverlay,
+  type CeremonyStep,
+} from './components/OpeningCeremonyOverlay';
 import { PersonalBoard } from './components/PersonalBoard';
 import { RulebookDrawer } from './components/RulebookDrawer';
 import {
@@ -54,6 +58,7 @@ import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
 
 export interface LorenzoBoardProps extends BoardProps<GameState> {
   playerDisplayName: string;
+  serverUrl?: string;
   onLeave: () => void;
 }
 
@@ -83,8 +88,10 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   moves,
   playerID,
   matchID,
+  credentials,
   isConnected,
   playerDisplayName,
+  serverUrl,
   onLeave,
 }) => {
   const myPlayerID = playerID ?? '0';
@@ -102,7 +109,30 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
   const [showRulebook, setShowRulebook] = useState<boolean>(false);
   const [showLeaderTray, setShowLeaderTray] = useState<boolean>(false);
-  const syncedNameRef = useRef<string | null>(null);
+  const syncedNameRef = useRef<boolean>(false);
+  const wasJoinedInLobbyRef = useRef<boolean>(false);
+  const prevPhaseRef = useRef(G.phase);
+  const prevRoundRef = useRef(G.round);
+  const [ceremonyQueue, setCeremonyQueue] = useState<CeremonyStep[]>([]);
+
+  // 偵測開局儀式與換輪時機，依序播放：抽順位 → 抽絕罰 → (倒序選板塊 → 領袖輪抽) → 擲骰子 → 遊戲開始
+  useEffect(() => {
+    const prevPhase = prevPhaseRef.current;
+    const prevRound = prevRoundRef.current;
+
+    if (prevPhase === 'LOBBY' && G.phase === 'SETUP_DRAFT') {
+      setCeremonyQueue(['TURN_ORDER', 'EXCOMMUNICATION']);
+    } else if (prevPhase === 'LOBBY' && G.phase === 'ACTION') {
+      setCeremonyQueue(['TURN_ORDER', 'EXCOMMUNICATION', 'DICE_ROLL']);
+    } else if (prevPhase === 'SETUP_DRAFT' && G.phase === 'ACTION') {
+      setCeremonyQueue(['DICE_ROLL']);
+    } else if (G.phase === 'ACTION' && G.round > prevRound) {
+      setCeremonyQueue(['DICE_ROLL']);
+    }
+
+    prevPhaseRef.current = G.phase;
+    prevRoundRef.current = G.round;
+  }, [G.phase, G.round]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -112,18 +142,30 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
   useEffect(() => {
     const alreadyJoined = G.joinedPlayerIds?.includes(myPlayerID) ?? false;
-    const needsNameSync =
-      Boolean(playerDisplayName) && me && me.name !== playerDisplayName;
+    if (alreadyJoined) {
+      wasJoinedInLobbyRef.current = true;
+    }
+
+    // 若非房主在等待大廳中曾入座，但後來被房主踢除，自動離開房間回到大廳（不自動重連搶位）
+    if (
+      G.phase === 'LOBBY' &&
+      myPlayerID !== '0' &&
+      wasJoinedInLobbyRef.current &&
+      !alreadyJoined
+    ) {
+      onLeave();
+      return;
+    }
+
     if (
       me &&
-      (!alreadyJoined || needsNameSync) &&
-      syncedNameRef.current !== `${playerDisplayName}:${alreadyJoined}` &&
+      !syncedNameRef.current &&
       typeof moves.syncPlayerName === 'function'
     ) {
-      syncedNameRef.current = `${playerDisplayName}:${alreadyJoined}`;
+      syncedNameRef.current = true;
       moves.syncPlayerName(playerDisplayName || me.name);
     }
-  }, [playerDisplayName, me, moves, G.joinedPlayerIds, myPlayerID]);
+  }, [playerDisplayName, me, moves, G.joinedPlayerIds, G.phase, myPlayerID, onLeave]);
 
   useEffect(() => {
     if (!me) return;
@@ -284,6 +326,30 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     moves.startMatch();
   };
 
+  const handleKickLobbyPlayer = async (targetPlayerId: string) => {
+    setErrorReasons([]);
+    try {
+      const base =
+        serverUrl ||
+        `http://${
+          typeof window !== 'undefined' ? window.location.hostname : 'localhost'
+        }:8000`;
+      await fetch(`${base}/api/lobby/kick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          matchID,
+          hostPlayerID: myPlayerID,
+          hostCredentials: credentials ?? '',
+          targetPlayerID: targetPlayerId,
+        }),
+      });
+    } catch {
+      // 即使 REST 釋放異常，仍嘗試同步清除遊戲狀態席位
+    }
+    moves.kickLobbyPlayer(targetPlayerId);
+  };
+
   const handleSelectBonusTile = (tileId: string) => {
     setErrorReasons([]);
     moves.selectPersonalBonusTile(tileId);
@@ -325,6 +391,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     ? getHighlightForTarget(boardHighlights, hoveredDropTarget)
     : undefined;
 
+  // 等待大廳、開局儀式與第 1 輪擲骰完成前隱藏 TopBar，直到遊戲正式開始才顯示
+  const isPreGameOverlay =
+    G.phase === 'LOBBY' ||
+    G.phase === 'SETUP_DRAFT' ||
+    (G.round === 1 && ceremonyQueue.length > 0);
+
   return (
     <DndContext
       sensors={sensors}
@@ -340,22 +412,24 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
         {/* 四角文藝復興金色邊框裝飾（還原範例圖 A 桌面雕花角飾） */}
         <div className="pointer-events-none fixed inset-2 border border-[#d6b272]/25 rounded-sm z-0" />
 
-        <TopBar
-          G={G}
-          matchID={matchID}
-          isConnected={isConnected}
-          showInfoDrawer={showInfoDrawer}
-          showRulebook={showRulebook}
-          onToggleInfoDrawer={() => {
-            setShowRulebook(false);
-            setShowInfoDrawer((v) => !v);
-          }}
-          onToggleRulebook={() => {
-            setShowInfoDrawer(false);
-            setShowRulebook((v) => !v);
-          }}
-          onLeave={onLeave}
-        />
+        {!isPreGameOverlay && (
+          <TopBar
+            G={G}
+            matchID={matchID}
+            isConnected={isConnected}
+            showInfoDrawer={showInfoDrawer}
+            showRulebook={showRulebook}
+            onToggleInfoDrawer={() => {
+              setShowRulebook(false);
+              setShowInfoDrawer((v) => !v);
+            }}
+            onToggleRulebook={() => {
+              setShowInfoDrawer(false);
+              setShowRulebook((v) => !v);
+            }}
+            onLeave={onLeave}
+          />
+        )}
 
         {/* 錯誤回饋羊皮紙警示條 */}
         <AnimatePresence>
@@ -443,28 +517,44 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onDiscardLeader={handleDiscardLeader}
         />
 
-        {/* 等待大廳：2-4 人全數入座後由房主開啟對局 */}
+        {/* 等待大廳：全屏素色覆蓋，2-4 人全數入座後由房主開啟對局（含說明書、離開與房主踢人釋放幽靈席位） */}
         <WaitingLobbyOverlay
           G={G}
           matchID={matchID}
           myPlayerID={myPlayerID}
           onToggleAdvancedRules={handleToggleLobbyAdvanced}
           onStartMatch={handleStartMatch}
+          onKickPlayer={handleKickLobbyPlayer}
+          onOpenRulebook={() => setShowRulebook(true)}
+          onLeave={onLeave}
         />
 
-        {/* 進階模式開局準備（反向順位板塊挑選 ＋ 4 輪領袖卡私密輪抽） */}
-        <SetupDraftOverlay
+        {/* 開局儀式與換輪擲骰動畫（抽順位 → 抽絕罰 → 進階輪抽 → 擲骰子 → 遊戲開始） */}
+        <OpeningCeremonyOverlay
           G={G}
-          matchID={matchID}
           myPlayerID={myPlayerID}
-          onSelectBonusTile={handleSelectBonusTile}
-          onPickDraftLeader={handlePickDraftLeader}
+          queue={ceremonyQueue}
+          onAdvanceStep={() => setCeremonyQueue((q) => q.slice(1))}
+          onSkipAll={() => setCeremonyQueue([])}
         />
+
+        {/* 進階模式開局準備（反向順位板塊挑選 ＋ 4 輪領袖卡私密輪抽；待抽順位與抽絕罰動畫結束後顯示） */}
+        {ceremonyQueue.length === 0 && (
+          <SetupDraftOverlay
+            G={G}
+            matchID={matchID}
+            myPlayerID={myPlayerID}
+            onSelectBonusTile={handleSelectBonusTile}
+            onPickDraftLeader={handlePickDraftLeader}
+            onOpenRulebook={() => setShowRulebook(true)}
+          />
+        )}
 
         {/* 內建文藝復興圖示字典與說明書抽屜（開啟不中斷預演） */}
         <RulebookDrawer
           open={showRulebook}
           onClose={() => setShowRulebook(false)}
+          placement={isPreGameOverlay ? 'lobby' : 'in-game'}
         />
 
         {/* 右下浮動羊皮紙放大鏡（僅在滑鼠懸停卡牌或懲罰板塊時輕巧浮現，平時零遮擋） */}
@@ -475,7 +565,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.96 }}
               transition={{ duration: 0.14 }}
-              className="fixed bottom-28 right-5 xl:right-32 z-40 pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
+              className="fixed bottom-28 right-5 xl:right-32 z-[60] pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
             >
               {hoveredCard ? (
                 <CardVisual card={hoveredCard} variant="inspector" />
@@ -697,6 +787,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onResolveBonusProduction={handleResolveBonusProduction}
           onDeclinePending={handleDeclinePending}
           onVaticanDecision={handleVaticanDecision}
+          onHoverCard={setHoveredCard}
           onLeave={onLeave}
         />
 

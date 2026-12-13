@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  BookOpen,
   Check,
   Copy,
   Crown,
+  LogOut,
   Play,
   Sparkles,
   UserCheck,
+  UserMinus,
   Users,
 } from 'lucide-react';
 import type { GameState } from '../../engine/types';
@@ -18,6 +21,9 @@ interface WaitingLobbyOverlayProps {
   myPlayerID: string;
   onToggleAdvancedRules: (useAdvanced: boolean) => void;
   onStartMatch: () => void;
+  onKickPlayer: (targetPlayerId: string) => void;
+  onOpenRulebook: () => void;
+  onLeave: () => void;
 }
 
 export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
@@ -26,6 +32,9 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   myPlayerID,
   onToggleAdvancedRules,
   onStartMatch,
+  onKickPlayer,
+  onOpenRulebook,
+  onLeave,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -48,32 +57,40 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   };
 
   return (
-    <div className="fixed top-[50px] inset-x-0 bottom-0 z-30 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-40 bg-[#20140c] flex items-center justify-center p-4 overflow-y-auto">
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         className="wood-tray rounded-2xl p-2 max-w-2xl w-full shadow-2xl my-auto"
       >
         <div className="parchment-scroll rounded-xl overflow-hidden">
-          {/* 頂部深木橫幅 */}
-          <div className="bg-gradient-to-r from-[#3b2414] via-[#5a351c] to-[#3b2414] text-[#fff4d4] px-5 py-4 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-3">
+          {/* 頂部深木橫幅：標題＋說明書＋離開 */}
+          <div className="bg-gradient-to-r from-[#3b2414] via-[#5a351c] to-[#3b2414] text-[#fff4d4] px-5 py-3.5 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-[#241308] border-2 border-[#d6b272] flex items-center justify-center text-[#facc15] shadow">
+              <div className="w-9 h-9 rounded-xl bg-[#241308] border-2 border-[#d6b272] flex items-center justify-center text-[#facc15] shadow">
                 <Crown className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="text-lg font-black tracking-wide">
-                  等待大廳 · 召集家族領袖
-                </h2>
-                <p className="text-xs text-[#e5cfa6] font-semibold">
-                  等待全部 {totalSeats} 位玩家入座後，由房主開啟對局
-                </p>
-              </div>
+              <h2 className="text-lg font-black tracking-wide">召集家族領袖</h2>
             </div>
 
-            <span className="px-3 py-1 rounded-full bg-[#241308] border border-[#d6b272] text-xs font-black text-[#fde68a]">
-              已入座 {joinedCount} / {totalSeats} 人
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenRulebook}
+                className="px-3 py-1.5 rounded-lg bg-[#241308] hover:bg-[#6b4122] border border-[#d6b272] text-xs font-black text-[#fde68a] inline-flex items-center gap-1.5 transition"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                說明書
+              </button>
+              <button
+                type="button"
+                onClick={onLeave}
+                className="px-3 py-1.5 rounded-lg bg-[#4a1814] hover:bg-[#6e211b] border border-[#c98a7c]/60 text-xs font-black text-[#fde2dd] inline-flex items-center gap-1.5 transition"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                離開
+              </button>
+            </div>
           </div>
 
           <div className="p-5 space-y-5">
@@ -111,7 +128,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
               </button>
             </div>
 
-            {/* 玩家席位清單 */}
+            {/* 玩家席位清單（房主可踢除離線／幽靈席位） */}
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
                 <Users className="w-4 h-4 text-[#8c4b0f]" />
@@ -137,39 +154,47 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <WoodenTrackDisc player={p} isMe={isMe} size="md" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-black text-[#2b170a] truncate">
-                              {isJoined ? p.name : `席位 ${idx + 1}`}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm font-black text-[#2b170a] truncate">
+                            {isJoined ? p.name : `席位 ${idx + 1}`}
+                          </span>
+                          {seatIsHost && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#7c2d12] text-[#fde68a] text-[9px] font-black shrink-0">
+                              房主
                             </span>
-                            {seatIsHost && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#7c2d12] text-[#fde68a] text-[9px] font-black shrink-0">
-                                房主
-                              </span>
-                            )}
-                            {isMe && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#3b2414] text-[#fde68a] text-[9px] font-black shrink-0">
-                                你
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] font-bold text-[#6d4c2a]">
-                            開局隨機抽籤決定順位
-                          </div>
+                          )}
+                          {isMe && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#3b2414] text-[#fde68a] text-[9px] font-black shrink-0">
+                              你
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      {isJoined ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#166534] text-[#dcfce7] text-[10px] font-black shrink-0">
-                          <UserCheck className="w-3 h-3" />
-                          已入座
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8a6532] shrink-0">
-                          <span className="w-2 h-2 rounded-full bg-[#b47412] animate-pulse" />
-                          等待加入…
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isJoined ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#166534] text-[#dcfce7] text-[10px] font-black">
+                            <UserCheck className="w-3 h-3" />
+                            已入座
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8a6532]">
+                            <span className="w-2 h-2 rounded-full bg-[#b47412] animate-pulse" />
+                            等待加入…
+                          </span>
+                        )}
+
+                        {isHost && !seatIsHost && (
+                          <button
+                            type="button"
+                            onClick={() => onKickPlayer(pid)}
+                            title="踢除並釋放此席位（若玩家誤關網頁可按此讓其重新加入）"
+                            className="p-1.5 rounded-lg bg-[#fbe4dc] hover:bg-[#f4c7b8] border border-[#b91c1c]/60 text-[#991b1b] transition"
+                          >
+                            <UserMinus className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -212,11 +237,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
             </div>
 
             {/* 底部開始行動區 */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-              <span className="text-xs font-bold text-[#6d4c2a]">
-                等待期間可直接點擊右上角「說明書」瀏覽圖示字典。
-              </span>
-
+            <div className="flex items-center justify-end pt-1">
               {isHost ? (
                 <button
                   type="button"

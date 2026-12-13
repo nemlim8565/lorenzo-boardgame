@@ -239,7 +239,10 @@ export function validateAction(
         reasons.push(`此高塔第 ${target.floor} 樓目前沒有發展卡可拿取`);
       }
 
-      const towerWorkers = towerFloors.map((f) => f.worker);
+      const towerWorkers = towerFloors.flatMap((f) => [
+        f.worker,
+        ...(f.extraWorkers ?? []),
+      ]);
       if (
         draft.workerColor !== 'neutral' &&
         hasOwnColoredWorker(towerWorkers, playerId)
@@ -327,6 +330,7 @@ export function validateAction(
 
       const harvestWorkers = [
         state.boardSpaces.harvestSingle,
+        ...(state.boardSpaces.harvestSingleExtra ?? []),
         ...state.boardSpaces.harvestMulti,
       ];
       if (
@@ -354,6 +358,7 @@ export function validateAction(
 
       const productionWorkers = [
         state.boardSpaces.productionSingle,
+        ...(state.boardSpaces.productionSingleExtra ?? []),
         ...state.boardSpaces.productionMulti,
       ];
       if (

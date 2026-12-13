@@ -3,7 +3,10 @@ import { Client } from 'boardgame.io/client';
 import { Local } from 'boardgame.io/multiplayer';
 import { LorenzoGame } from '../game/lorenzoGame';
 import { ALL_LEADERS, checkLeaderRequirement, getLeaderById } from './leaders';
-import { calculateActionValue } from './modifiers';
+import {
+  calculateActionValue,
+  hasPlayableOrActivatableLeader,
+} from './modifiers';
 import {
   ADVANCED_PERSONAL_BONUS_TILES,
   getPersonalBonusTileById,
@@ -15,6 +18,7 @@ import {
   declinePendingAction,
   discardLeader,
   endTurnAfterMainAction,
+  kickLobbyPlayer,
   pickDraftLeader,
   placeWorker,
   playLeader,
@@ -447,9 +451,20 @@ describe('Milestone 3：進階個人獎勵板塊、20 張領袖卡與防作弊�
     expect(state.joinedPlayerIds).toEqual(['0', '1']);
     expect(state.players['1'].name).toBe('梅迪奇');
 
-    // 非房主不可切換規則或開始遊戲
+    // 非房主不可切換規則、踢人或開始遊戲
     expect(setLobbyAdvancedRules(state, '1', false).ok).toBe(false);
+    expect(kickLobbyPlayer(state, '1', '0').ok).toBe(false);
     expect(startMatchFromLobby(state, '1', rng).ok).toBe(false);
+
+    // 房主可踢除離線／幽靈玩家並釋放席位，且不可踢除自己
+    expect(kickLobbyPlayer(state, '0', '0').ok).toBe(false);
+    const kicked = kickLobbyPlayer(state, '0', '1');
+    expect(kicked.ok).toBe(true);
+    expect(kicked.state.joinedPlayerIds).toEqual(['0']);
+    expect(startMatchFromLobby(kicked.state, '0', rng).ok).toBe(false);
+
+    // 玩家重新加入後即可正常開局
+    state = updatePlayerName(kicked.state, '1', '梅迪奇');
 
     // 房主點擊開始 → 進入進階開局 SETUP_DRAFT，且初始順位與金錢依隨機抽籤更新
     const started = startMatchFromLobby(state, '0', rng);
@@ -505,5 +520,97 @@ describe('Milestone 3：進階個人獎勵板塊、20 張領袖卡與防作弊�
 
     // 不同種子必須產生多種不同順位組合，而非永遠固定 0,1,2,3
     expect(ordersSeen.size).toBeGreaterThan(1);
+  });
+
+  it('13. 領袖「阿里奧斯托」進入已被佔據的單人格（收成／市集）時，雙方棋子皆完整保留且維持同區有色限制', () => {
+    const rng = makeDeterministicRng(77);
+    let state = createInitialState({ playerIds: ['0', '1'], rng });
+    state.dice = { black: 5, white: 5, orange: 5 };
+    state.players['1'].leaders = [
+      { leaderId: 'ldr_ludovico_ariosto', status: 'played', usedThisRound: false },
+    ];
+
+    // 玩家 0 先佔據收成單人格
+    let r = placeWorker(
+      state,
+      '0',
+      { workerColor: 'black', target: { type: 'harvest', isMulti: false }, servantsSpent: 0 },
+      rng
+    );
+    expect(r.ok).toBe(true);
+    state = r.state;
+    expect(state.boardSpaces.harvestSingle?.playerId).toBe('0');
+
+    // 玩家 1 憑阿里奧斯托進入同一個收成單人格：不可覆蓋玩家 0 的棋子
+    r = placeWorker(
+      state,
+      '1',
+      { workerColor: 'black', target: { type: 'harvest', isMulti: false }, servantsSpent: 0 },
+      rng
+    );
+    expect(r.ok).toBe(true);
+    state = r.state;
+    expect(state.boardSpaces.harvestSingle?.playerId).toBe('0');
+    expect(state.boardSpaces.harvestSingleExtra).toHaveLength(1);
+    expect(state.boardSpaces.harvestSingleExtra?.[0].playerId).toBe('1');
+
+    // 玩家 0 仍受同區不可放兩枚己方有色成員限制（證明原棋子紀錄未被抹掉）
+    const p0SecondColored = validateAction(state, '0', {
+      workerColor: 'white',
+      target: { type: 'harvest', isMulti: false },
+      servantsSpent: 0,
+    });
+    expect(p0SecondColored.isValid).toBe(false);
+  });
+
+  it('14. 領袖邊界規則：羅倫佐不可複製自己領袖、費德里科無有色成員不觸發暫停、聖麗塔與減產絕罰順序正確', () => {
+    const rng = makeDeterministicRng(88);
+    const state = createInitialState({
+      playerIds: ['0', '1'],
+      excommunicationTiles: ['ex_1_2', 'ex_2_1', 'ex_3_1'], // ex_1_2: 獲得金錢 -1
+      rng,
+    });
+    state.dice = { black: 5, white: 5, orange: 5 };
+
+    // 1. 羅倫佐不可複製「自己」已打出的巴托洛梅奧
+    state.players['0'].resources.vp = 35;
+    state.players['0'].leaders = [
+      { leaderId: 'ldr_bartolomeo_colleoni', status: 'played', usedThisRound: true },
+      { leaderId: 'ldr_lorenzo_de_medici', status: 'in_hand', usedThisRound: false },
+    ];
+    expect(
+      playLeader(state, '0', 'ldr_lorenzo_de_medici', {
+        copiedLeaderId: 'ldr_bartolomeo_colleoni',
+      }).ok
+    ).toBe(false);
+    expect(hasPlayableOrActivatableLeader(state, '0')).toBe(false);
+
+    // 2. 費德里科在場上已無可用有色成員（只剩 neutral）時，不可視為可啟動領袖
+    state.players['0'].availableWorkers = ['neutral'];
+    state.players['0'].leaders = [
+      { leaderId: 'ldr_federico_montefeltro', status: 'played', usedThisRound: false },
+    ];
+    expect(hasPlayableOrActivatableLeader(state, '0')).toBe(false);
+
+    // 3. 聖麗塔 × 第 1 時期金錢減產 (ex_1_2)：拿 t1_8 (#8 城邦，立即 +3 金) → 先減產 (3-1=2) 再翻倍 = +4 金
+    state.players['0'].availableWorkers = ['black'];
+    state.players['0'].excommunicatedPeriods = [1];
+    state.players['0'].leaders = [
+      { leaderId: 'ldr_santa_rita', status: 'played', usedThisRound: false },
+    ];
+    state.towers.territory[0].cardId = 't1_8'; // 立即 +3 金
+    const coinBefore = state.players['0'].resources.coin;
+    const res = placeWorker(
+      state,
+      '0',
+      {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 1 },
+        servantsSpent: 0,
+      },
+      rng
+    );
+    expect(res.ok).toBe(true);
+    expect(res.state.players['0'].resources.coin).toBe(coinBefore + 4);
   });
 });

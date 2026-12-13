@@ -49,16 +49,20 @@ export interface TowerFloor {
   requiredValue: 1 | 3 | 5 | 7;
   cardId: string | null;
   worker: PlacedWorker | null;
+  extraWorkers?: PlacedWorker[]; // 領袖「阿里奧斯托」進入已佔格時保留同格所有棋子
   floorBonus?: ResourceBundle;
 }
 
 export interface BoardSpaces {
   harvestSingle: PlacedWorker | null;
+  harvestSingleExtra?: PlacedWorker[];
   harvestMulti: PlacedWorker[];          // 2人局停用，套用 -3 點數懲罰
   productionSingle: PlacedWorker | null;
+  productionSingleExtra?: PlacedWorker[];
   productionMulti: PlacedWorker[];       // 2人局停用，套用 -3 點數懲罰
   councilPalace: PlacedWorker[];         // 依放置先後排序，決定下輪順位
   market: (PlacedWorker | null)[];       // 長度 4；2～3 人局僅開放索引 0, 1
+  marketExtra?: PlacedWorker[][];
 }
 
 export interface LeaderInstance {
@@ -126,6 +130,7 @@ export interface PlayerState {
   leaders: LeaderInstance[];          // 進階模式：手牌對他家隱藏
   timeBankRemaining: number;
   skippedFirstTurnThisRound?: boolean; // 第 2 時期懲罰 ex_2_7 追蹤
+  period3FaithVp?: number;             // 第 3 時期教廷開示支持教會獲得的信仰勝利點數
 }
 
 export interface ActionLogEntry {
@@ -363,12 +368,19 @@ export interface PlayerScoreBreakdown {
   rank: number;
   turnOrderIndex: number;
   inGameVp: number;
+  baseInGameVp: number;             // inGameVp - period3FaithVp（結算起跑底分）
+  period3FaithVp: number;           // 第 3 時期教廷信仰獎勵（0 ~ 35+）
   territoryVp: number;
   characterVp: number;
   ventureVp: number;
   militaryVp: number;
   resourceVp: number;
   excommunicationPenaltyVp: number; // 負數或 0（第 3 時期懲罰扣分）
+  excommunicatedCategories?: {
+    territory?: number;             // 若因絕罰歸零，記錄原本應得分數
+    character?: number;
+    venture?: number;
+  };
   totalVp: number;
 }
 

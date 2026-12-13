@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Copy, Crown, ShieldCheck, Sparkles } from 'lucide-react';
+import { BookOpen, Check, Church, Copy, Crown, ShieldCheck, Sparkles } from 'lucide-react';
+import { getExcommunicationById } from '../../engine/excommunications';
 import { getLeaderById } from '../../engine/leaders';
 import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
 import type {
@@ -24,6 +25,7 @@ interface SetupDraftOverlayProps {
   myPlayerID: string;
   onSelectBonusTile: (tileId: string) => void;
   onPickDraftLeader: (leaderId: string) => void;
+  onOpenRulebook: () => void;
 }
 
 export const LeaderRequirementVisual: React.FC<{ req: LeaderRequirement }> = ({
@@ -147,6 +149,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
   myPlayerID,
   onSelectBonusTile,
   onPickDraftLeader,
+  onOpenRulebook,
 }) => {
   const [copied, setCopied] = useState(false);
   const [stagedLeaderId, setStagedLeaderId] = useState<string | null>(null);
@@ -172,11 +175,11 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
   };
 
   return (
-    <div className="fixed top-[50px] inset-x-0 bottom-0 z-30 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div className="fixed inset-0 z-40 bg-[#20140c] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
+        initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="wood-tray rounded-2xl p-2 max-w-[1040px] w-full shadow-2xl my-auto"
+        className="wood-tray rounded-2xl p-2 max-w-[1260px] w-full shadow-2xl my-auto"
       >
         <div className="parchment-scroll rounded-xl overflow-hidden">
           {/* 頂部深木標題帶（內嵌房號一鍵複製，且不遮擋上方 TopBar） */}
@@ -206,6 +209,15 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                 ) : (
                   <Copy className="w-3.5 h-3.5 text-[#facc15]" />
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenRulebook}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#241308] hover:bg-[#6b4122] border border-[#d6b272] text-[#fde68a] text-xs font-black transition shadow"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                說明書
               </button>
             </div>
 
@@ -261,8 +273,138 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
             </div>
           </div>
 
-          {/* 內容區 */}
-          <div className="p-4 space-y-4">
+          {/* 主體雙欄分離設計：左側沈穩「本局情報側欄」＋ 右側寬裕「挑選主舞台」 */}
+          <div className="flex flex-col lg:flex-row items-stretch">
+            {/* 左側狹長情報側欄（視覺退居配角，隨時可瞄一眼對照順位、絕罰與已選板塊） */}
+            <aside className="lg:w-[258px] shrink-0 bg-[#ede0c2] border-b-2 lg:border-b-0 lg:border-r-2 border-[#bfa06e] p-3 space-y-3">
+              {/* 1. 本局抽籤順位 */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-black text-[#6b451c] tracking-wide">
+                  本局行動順位
+                </div>
+                <div className="space-y-1">
+                  {G.turnOrder.map((pid, idx) => {
+                    const p = G.players[pid];
+                    const isMe = pid === myPlayerID;
+                    return (
+                      <div
+                        key={pid}
+                        className={`rounded-lg px-2 py-1 border flex items-center justify-between gap-1.5 text-xs ${
+                          isMe
+                            ? 'bg-[#e6f3e8] border-[#15803d]'
+                            : 'bg-[#faf1dc] border-[#c8ae7d]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-black text-[#7c2d12] w-4 shrink-0">
+                            #{idx + 1}
+                          </span>
+                          <WoodenTrackDisc
+                            player={p}
+                            isMe={isMe}
+                            size="xs"
+                          />
+                          <span className="font-black text-[#2b170a] truncate">
+                            {p.name}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-extrabold text-[#8c4b0f] shrink-0">
+                          {p.resources.coin}金
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. 我的個人獎勵板塊（輪抽領袖階段顯示） */}
+              {draft.stage === 'LEADERS' && me && (
+                (() => {
+                  const myTile = getPersonalBonusTileById(
+                    me.personalBonusTileId
+                  );
+                  const hItems = Object.entries(myTile.harvestGain).filter(
+                    ([, v]) => v && v > 0
+                  ) as [ResourceType, number][];
+                  const pItems = Object.entries(myTile.productionGain).filter(
+                    ([, v]) => v && v > 0
+                  ) as [ResourceType, number][];
+                  return (
+                    <div className="space-y-1.5 pt-1 border-t border-[#cbb07e]">
+                      <div className="text-[11px] font-black text-[#6b451c] tracking-wide">
+                        我的獎勵板塊 · {myTile.name}
+                      </div>
+                      <div className="rounded-lg bg-[#faf1dc] border border-[#c8ae7d] p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <HarvestIcon size={22} />
+                          <div className="flex items-center gap-1">
+                            {hItems.map(([res, val]) => (
+                              <ResourceIcon
+                                key={`h-${res}`}
+                                type={res}
+                                value={val}
+                                size={22}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 border-t border-[#e2cfa6] pt-1.5">
+                          <ProductionIcon size={22} />
+                          <div className="flex items-center gap-1">
+                            {pItems.map(([res, val]) => (
+                              <ResourceIcon
+                                key={`p-${res}`}
+                                type={res}
+                                value={val}
+                                size={22}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+
+              {/* 3. 本局三時期教廷絕罰板塊 */}
+              <div className="space-y-1.5 pt-1 border-t border-[#cbb07e]">
+                <div className="text-[11px] font-black text-[#7f1d1d] flex items-center gap-1">
+                  <Church className="w-3.5 h-3.5" />
+                  <span>本局教廷絕罰</span>
+                </div>
+                <div className="space-y-1.5">
+                  {G.excommunicationTiles.map((tileId, idx) => {
+                    const tile = getExcommunicationById(tileId);
+                    if (!tile) return null;
+                    const period = idx + 1;
+                    return (
+                      <div
+                        key={tileId}
+                        className="rounded-lg border border-[#991b1b]/65 bg-[#fdf3ee] px-2 py-1.5 space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-black text-[#7f1d1d] truncate">
+                            時期 {period} · {tile.name}
+                          </span>
+                          <ResourceIcon
+                            type="faith"
+                            value={period + 2}
+                            size={20}
+                          />
+                        </div>
+                        <p className="text-[10.5px] font-semibold text-[#3a2210] leading-snug">
+                          {tile.description}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
+
+            {/* 右側主挑選舞台（空間乾淨不擁擠） */}
+            <div className="flex-1 min-w-0 p-4 space-y-3.5">
             {draft.stage === 'BONUS_TILE' ? (
               <>
                 {(() => {
@@ -286,36 +428,8 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                             : `等待 ${picker?.name ?? ''} 挑選個人獎勵板塊…`}
                         </span>
                         <span className="text-xs font-bold opacity-90">
-                          已隨機抽籤行動順位 · 依反向順位挑選
+                          依反向順位挑選
                         </span>
-                      </div>
-
-                      <div className="rounded-xl bg-[#f4e5c3] border border-[#b08f59] px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs font-bold text-[#3a2210]">
-                        <span className="font-black text-[#6b451c]">
-                          本局抽籤順位：
-                        </span>
-                        {G.turnOrder.map((pid, idx) => {
-                          const p = G.players[pid];
-                          return (
-                            <span
-                              key={pid}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#faf1dc] border border-[#bfa06e]"
-                            >
-                              <span className="font-black text-[#7c2d12]">
-                                #{idx + 1}
-                              </span>
-                              <WoodenTrackDisc
-                                player={p}
-                                isMe={pid === myPlayerID}
-                                size="xs"
-                              />
-                              <span className="font-black">{p.name}</span>
-                              <span className="text-[11px] font-extrabold text-[#8c4b0f]">
-                                {p.resources.coin}金
-                              </span>
-                            </span>
-                          );
-                        })}
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -415,7 +529,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                       <div className="rounded-xl px-4 py-2 bg-[#f8eed6] border-2 border-[#b08f59] text-xs font-bold text-[#3a2210] flex flex-wrap items-center justify-between gap-2">
                         <span>
                           從手中 {myPackIds.length}{' '}
-                          張領袖卡中先點選預選 1 張，確認後再按下「確認保留」鎖定；其餘傳給下家，最後第 4 張將自動收入手牌。
+                          張領袖卡中先點選預選 1 張，確認後再按下「確認保留」鎖定，其餘傳給下家，最後第 4 張將自動收入手牌
                         </span>
                         {lockedLeader && (
                           <span className="px-2 py-0.5 rounded bg-[#166534] text-[#fef08a] font-black shrink-0">
@@ -451,27 +565,13 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                         }`}
                       >
                         <div className="flex items-center gap-2 text-xs font-black text-[#2b170a]">
-                          <ShieldCheck
-                            className={`w-4 h-4 shrink-0 ${
-                              canConfirmStaged
-                                ? 'text-[#b45309]'
-                                : lockedLeader
-                                ? 'text-[#15803d]'
-                                : 'text-[#7c5c39]'
-                            }`}
-                          />
-                          {canConfirmStaged && stagedLeader ? (
-                            <span>
-                              已預選「{stagedLeader.name}」，請點擊右側按鈕正式鎖定保留
-                            </span>
-                          ) : lockedLeader ? (
-                            <span>
-                              已鎖定保留「{lockedLeader.name}」，等待其他玩家完成選擇 · 全員完成前可改點他卡重新確認
-                            </span>
-                          ) : (
-                            <span>
-                              請先點擊上方任一張領袖卡進行預選，再確認保留以避免誤觸
-                            </span>
+                          {!canConfirmStaged && lockedLeader && (
+                            <>
+                              <ShieldCheck className="w-4 h-4 shrink-0 text-[#15803d]" />
+                              <span>
+                                已鎖定保留「{lockedLeader.name}」，等待其他玩家完成選擇 · 全員完成前可改點他卡重新確認
+                              </span>
+                            </>
                           )}
                         </div>
 
@@ -566,6 +666,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                 })()}
               </>
             )}
+            </div>
           </div>
         </div>
       </motion.div>

@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Church, Crown, Lock, Store } from 'lucide-react';
 import { getCardById } from '../../engine/cards';
 import { getExcommunicationById } from '../../engine/excommunications';
+import { calculateActionValue } from '../../engine/modifiers';
 import { CARD_COLORS, FAITH_TRACK_VP } from '../../engine/reducers';
 import type {
   ActionDraft,
@@ -181,6 +182,51 @@ const PlacedPawnAnimated: React.FC<{
   );
 };
 
+// 單人行動格專用堆疊顯示：當領袖「阿里奧斯托」進入已被佔據的單人格時，完整並排錯位呈現所有同格棋子而不覆蓋
+const PlacedPawnCluster: React.FC<{
+  primary: PlacedWorker | null;
+  extras?: PlacedWorker[];
+  ghost?: React.ReactNode;
+  G: GameState;
+  emptyFallback: React.ReactNode;
+}> = ({ primary, extras = [], ghost, G, emptyFallback }) => {
+  const workers = primary ? [primary, ...extras] : [...extras];
+  if (workers.length === 0) {
+    return <>{ghost ?? emptyFallback}</>;
+  }
+  const totalCount = workers.length + (ghost ? 1 : 0);
+  if (totalCount === 1) {
+    return <PlacedPawnAnimated worker={workers[0]} G={G} />;
+  }
+  const scaleClass = totalCount === 2 ? 'scale-[0.82]' : 'scale-[0.72]';
+  const overlapClass = totalCount === 2 ? '-space-x-5' : '-space-x-6';
+  const summaryTitle = workers
+    .map((w) => `${G.players[w.playerId]?.name ?? w.playerId}（點數 ${w.actionValue}）`)
+    .join(' / ');
+
+  return (
+    <div
+      className={`inline-flex items-center justify-center ${overlapClass} ${scaleClass} origin-center`}
+      title={summaryTitle}
+    >
+      {workers.map((w, idx) => (
+        <div
+          key={`${w.playerId}-${w.workerColor}-${idx}`}
+          style={{ zIndex: idx + 1 }}
+          className={idx % 2 === 1 ? 'translate-y-1' : '-translate-y-0.5'}
+        >
+          <PlacedPawnAnimated worker={w} G={G} />
+        </div>
+      ))}
+      {ghost && (
+        <div style={{ zIndex: workers.length + 1 }} className="translate-y-1">
+          {ghost}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // 還原範例圖 A 四座石砌城堡高塔（城垛頂冠 ＋ 絲質色旗 ＋ 磚石左右柱）
 const TOWER_PALETTE: Record<
   CardColor,
@@ -256,18 +302,15 @@ export const MainBoard: React.FC<MainBoardProps> = ({
     if (!activeDraft || !me || !isSameTarget(activeDraft.target, target)) {
       return null;
     }
-    const baseVal =
-      activeDraft.workerColor === 'neutral'
-        ? 0
-        : G.dice[activeDraft.workerColor];
+    const effectiveVal = calculateActionValue(G, myPlayerID, activeDraft).finalValue;
     return (
       <FamilyPawn
         playerColor={me.color}
         workerColor={activeDraft.workerColor}
-        value={baseVal + activeDraft.servantsSpent}
+        value={effectiveVal}
         size="sm"
         ghost
-        label="預演落子位置"
+        label={`預演落子位置（最終點數 ${effectiveVal}）`}
       />
     );
   };
@@ -373,18 +416,17 @@ export const MainBoard: React.FC<MainBoardProps> = ({
 
                               {/* 凹槽圓座 */}
                               <div className="w-11 h-11 rounded-full bg-[#b5a17d] border-2 border-[#4d341c] shadow-inner flex items-center justify-center">
-                                {floorObj.worker ? (
-                                  <PlacedPawnAnimated
-                                    worker={floorObj.worker}
-                                    G={G}
-                                  />
-                                ) : renderGhostPawn(target) ? (
-                                  renderGhostPawn(target)
-                                ) : (
-                                  <span className="text-[15px] font-black text-[#2b170a]">
-                                    {floorObj.requiredValue}
-                                  </span>
-                                )}
+                                <PlacedPawnCluster
+                                  primary={floorObj.worker}
+                                  extras={floorObj.extraWorkers}
+                                  ghost={renderGhostPawn(target)}
+                                  G={G}
+                                  emptyFallback={
+                                    <span className="text-[15px] font-black text-[#2b170a]">
+                                      {floorObj.requiredValue}
+                                    </span>
+                                  }
+                                />
                               </div>
 
                               {/* 浮動狀態徽章，絕不撐高樓層導致四塔歪斜 */}
@@ -623,18 +665,17 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                         ) : (
                           <div className="flex flex-wrap items-center justify-center gap-1 my-0.5">
                             {!item.isMulti ? (
-                              G.boardSpaces.harvestSingle ? (
-                                <PlacedPawnAnimated
-                                  worker={G.boardSpaces.harvestSingle}
-                                  G={G}
-                                />
-                              ) : (
-                                renderGhostPawn(target) ?? (
+                              <PlacedPawnCluster
+                                primary={G.boardSpaces.harvestSingle}
+                                extras={G.boardSpaces.harvestSingleExtra}
+                                ghost={renderGhostPawn(target)}
+                                G={G}
+                                emptyFallback={
                                   <span className="w-10 h-10 rounded-full border-2 border-dashed border-[#6e8c74] flex items-center justify-center text-xs font-black text-[#3f6347]">
                                     1+
                                   </span>
-                                )
-                              )
+                                }
+                              />
                             ) : (
                               <>
                                 {G.boardSpaces.harvestMulti.map((w, i) => (
@@ -729,18 +770,17 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                         ) : (
                           <div className="flex flex-wrap items-center justify-center gap-1 my-0.5">
                             {!item.isMulti ? (
-                              G.boardSpaces.productionSingle ? (
-                                <PlacedPawnAnimated
-                                  worker={G.boardSpaces.productionSingle}
-                                  G={G}
-                                />
-                              ) : (
-                                renderGhostPawn(target) ?? (
+                              <PlacedPawnCluster
+                                primary={G.boardSpaces.productionSingle}
+                                extras={G.boardSpaces.productionSingleExtra}
+                                ghost={renderGhostPawn(target)}
+                                G={G}
+                                emptyFallback={
                                   <span className="w-10 h-10 rounded-full border-2 border-dashed border-[#a68049] flex items-center justify-center text-xs font-black text-[#785320]">
                                     1+
                                   </span>
-                                )
-                              )
+                                }
+                              />
                             ) : (
                               <>
                                 {G.boardSpaces.productionMulti.map((w, i) => (
@@ -927,14 +967,18 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                           <span className="text-[9px] font-extrabold text-[#f5e7c7] bg-[#2b170a]/80 px-1 py-0.5 rounded">
                             4人開
                           </span>
-                        ) : worker ? (
-                          <PlacedPawnAnimated worker={worker} G={G} />
                         ) : (
-                          renderGhostPawn(target) ?? (
-                            <span className="w-10 h-10 rounded-full border-2 border-dashed border-[#b07b54] flex items-center justify-center text-xs font-black text-[#7d4e2a]">
-                              1+
-                            </span>
-                          )
+                          <PlacedPawnCluster
+                            primary={worker}
+                            extras={G.boardSpaces.marketExtra?.[slotIndex]}
+                            ghost={renderGhostPawn(target)}
+                            G={G}
+                            emptyFallback={
+                              <span className="w-10 h-10 rounded-full border-2 border-dashed border-[#b07b54] flex items-center justify-center text-xs font-black text-[#7d4e2a]">
+                                1+
+                              </span>
+                            }
+                          />
                         )}
 
                         <HighlightBadge highlight={hl} />

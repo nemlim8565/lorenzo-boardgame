@@ -591,6 +591,31 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       s1.players['p1'].excommunicatedPeriods = [3];
       const sc1 = calculateFinalScores(s1).find((x) => x.playerId === 'p1')!;
       expect(sc1.characterVp).toBe(0);
+      expect(sc1.excommunicatedCategories?.character).toBe(6);
+
+      // 驗證第 3 時期信仰獎勵拆分為 baseInGameVp 與 period3FaithVp，且總分一致
+      const sFaith = makeControlledState(['p1', 'p2']);
+      sFaith.round = 6;
+      sFaith.period = 3;
+      sFaith.phase = 'VATICAN_REPORT';
+      sFaith.players['p1'].resources.vp = 40;
+      sFaith.players['p1'].resources.faith = 15; // 30 VP
+      sFaith.pendingActions = [
+        {
+          id: 'vatican_p3_p1',
+          playerId: 'p1',
+          type: 'VATICAN_DECISION',
+          payload: { period: 3, requiredFaith: 5, currentFaith: 15, vpReward: 30 },
+        },
+      ];
+      const afterFaith = resolveVaticanDecision(sFaith, 'p1', true);
+      expect(afterFaith.ok).toBe(true);
+      expect(afterFaith.state.phase).toBe('GAME_OVER');
+      const scFaith = afterFaith.state.finalScores!.find((x) => x.playerId === 'p1')!;
+      expect(scFaith.baseInGameVp).toBe(40);
+      expect(scFaith.period3FaithVp).toBe(30);
+      expect(scFaith.inGameVp).toBe(70);
+      expect(scFaith.baseInGameVp + scFaith.period3FaithVp).toBe(scFaith.inGameVp);
 
       const s4 = makeControlledState(
         ['p1', 'p2'],

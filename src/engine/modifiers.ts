@@ -167,13 +167,15 @@ export function hasPlayableOrActivatableLeader(
       const def = getLeaderById(inst.leaderId);
       if (def && checkLeaderRequirement(player, def.requirement)) {
         if (def.effect.kind === 'perm_copy_played_leader') {
-          // 羅倫佐需場上至少已有 1 位其他已打出領袖才可打出
-          const anyOtherPlayed = Object.values(state.players).some((p) =>
-            p.leaders.some(
-              (l) =>
-                l.status === 'played' &&
-                l.leaderId !== 'ldr_lorenzo_de_medici'
-            )
+          // 羅倫佐僅能複製「其他玩家」已打出的領袖卡
+          const anyOtherPlayed = Object.values(state.players).some(
+            (p) =>
+              p.id !== playerId &&
+              p.leaders.some(
+                (l) =>
+                  l.status === 'played' &&
+                  l.leaderId !== 'ldr_lorenzo_de_medici'
+              )
           );
           if (anyOtherPlayed) return true;
         } else {
@@ -183,6 +185,13 @@ export function hasPlayableOrActivatableLeader(
     } else if (inst.status === 'played' && !inst.usedThisRound) {
       const eff = getEffectiveLeaderDefinition(inst);
       if (eff && eff.timing === 'once_per_round') {
+        // 費德里科需手中尚有未派出的有色家族成員才可啟動
+        if (eff.effect.kind === 'once_set_colored_die_to_six') {
+          if (player.availableWorkers.some((w) => w !== 'neutral')) {
+            return true;
+          }
+          continue;
+        }
         return true;
       }
     }

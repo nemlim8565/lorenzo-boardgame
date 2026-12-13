@@ -7,6 +7,7 @@ import {
   declinePendingAction,
   discardLeader,
   endTurnAfterMainAction,
+  kickLobbyPlayer,
   passUnplayableTurn,
   pickDraftLeader,
   placeWorker,
@@ -260,6 +261,18 @@ export const LorenzoGame: Game<GameState> = {
       client: false,
       move: ({ G, playerID }, useAdvancedRules: boolean) => {
         const result = setLobbyAdvancedRules(G, playerID, useAdvancedRules);
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
+      },
+    },
+
+    kickLobbyPlayer: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }, targetPlayerId: string) => {
+        const result = kickLobbyPlayer(G, playerID, targetPlayerId);
         if (!result.ok) {
           return INVALID_MOVE;
         }

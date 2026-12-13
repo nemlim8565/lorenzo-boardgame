@@ -314,11 +314,14 @@ function initializeAdvancedSetupDraft(state: GameState, rng: RngFn): GameState {
 function createEmptyBoardSpaces(): GameState['boardSpaces'] {
   return {
     harvestSingle: null,
+    harvestSingleExtra: [],
     harvestMulti: [],
     productionSingle: null,
+    productionSingleExtra: [],
     productionMulti: [],
     councilPalace: [],
     market: [null, null, null, null],
+    marketExtra: [[], [], [], []],
   };
 }
 
@@ -356,13 +359,19 @@ function resolveImmediateEffects(
   effects.forEach((effect, idx) => {
     switch (effect.kind) {
       case 'gain_resources': {
+        // 依原版 FAQ：聖麗塔翻倍與第 1 時期減產絕罰同時存在時，先套用減產（每次獲得各少 1），再將基礎資源（木/石/金/僕）翻倍
+        const penalized = applyResourceGainPenalties(
+          state,
+          player.id,
+          effect.resources
+        );
         const effectiveBundle = applyDoubleBasicResourcesIfSantaRita(
           state,
           player.id,
-          effect.resources,
+          penalized,
           isCardImmediate
         );
-        grantResourcesWithPenalties(state, player, effectiveBundle);
+        addResourcesRaw(player.resources, effectiveBundle);
         break;
       }
       case 'gain_per_card': {
@@ -727,6 +736,7 @@ export function startRound(
       const nextCardId = periodQueue.shift() ?? null;
       state.towers[color][floorIdx].cardId = nextCardId;
       state.towers[color][floorIdx].worker = null;
+      state.towers[color][floorIdx].extraWorkers = [];
     }
   }
 
@@ -793,6 +803,8 @@ export function calculateFinalScores(state: GameState): PlayerScoreBreakdown[] {
       const excommTiles = getPlayerExcommunicationTiles(state, playerId);
 
       const inGameVp = player.resources.vp;
+      const period3FaithVp = player.period3FaithVp ?? 0;
+      const baseInGameVp = inGameVp - period3FaithVp;
       let territoryVp =
         TERRITORY_ENDGAME_VP[Math.min(6, player.cards.territory.length)];
       let characterVp =
@@ -817,14 +829,26 @@ export function calculateFinalScores(state: GameState): PlayerScoreBreakdown[] {
       const resourceVp = Math.floor(totalBasicResources / 5);
 
       let excommunicationPenaltyVp = 0;
+      const excommunicatedCategories: NonNullable<
+        PlayerScoreBreakdown['excommunicatedCategories']
+      > = {};
 
       // 資料驅動套用第 3 時期教會懲罰板塊（7 種終局計分懲罰）
       for (const tile of excommTiles) {
         const eff = tile.effect;
         if (eff.kind === 'no_endgame_vp_for_color') {
-          if (eff.color === 'territory') territoryVp = 0;
-          if (eff.color === 'character') characterVp = 0;
-          if (eff.color === 'venture') ventureVp = 0;
+          if (eff.color === 'territory') {
+            if (territoryVp > 0) excommunicatedCategories.territory = territoryVp;
+            territoryVp = 0;
+          }
+          if (eff.color === 'character') {
+            if (characterVp > 0) excommunicatedCategories.character = characterVp;
+            characterVp = 0;
+          }
+          if (eff.color === 'venture') {
+            if (ventureVp > 0) excommunicatedCategories.venture = ventureVp;
+            ventureVp = 0;
+          }
         } else if (eff.kind === 'endgame_vp_loss_per_vp') {
           excommunicationPenaltyVp -= Math.floor(inGameVp / eff.step);
         } else if (eff.kind === 'endgame_vp_loss_per_military') {
@@ -853,18 +877,23 @@ export function calculateFinalScores(state: GameState): PlayerScoreBreakdown[] {
         resourceVp +
         excommunicationPenaltyVp;
 
+      const hasExcommCategories = Object.keys(excommunicatedCategories).length > 0;
+
       return {
         playerId,
         playerName: player.name,
         rank: 0,
         turnOrderIndex,
         inGameVp,
+        baseInGameVp,
+        period3FaithVp,
         territoryVp,
         characterVp,
         ventureVp,
         militaryVp,
         resourceVp,
         excommunicationPenaltyVp,
+        ...(hasExcommCategories ? { excommunicatedCategories } : {}),
         totalVp,
       };
     }
@@ -1107,7 +1136,11 @@ export function placeWorker(
       const cardId = floorObj.cardId!;
       const card = getCardById(cardId)!;
 
-      floorObj.worker = placedWorker;
+      if (floorObj.worker === null) {
+        floorObj.worker = placedWorker;
+      } else {
+        floorObj.extraWorkers = [...(floorObj.extraWorkers ?? []), placedWorker];
+      }
       floorObj.cardId = null;
 
       payResources(player.resources, validation.totalCost);
@@ -1139,8 +1172,13 @@ export function placeWorker(
     case 'harvest': {
       if (target.isMulti) {
         state.boardSpaces.harvestMulti.push(placedWorker);
-      } else {
+      } else if (state.boardSpaces.harvestSingle === null) {
         state.boardSpaces.harvestSingle = placedWorker;
+      } else {
+        state.boardSpaces.harvestSingleExtra = [
+          ...(state.boardSpaces.harvestSingleExtra ?? []),
+          placedWorker,
+        ];
       }
 
       const triggeredNames = executeHarvestEffects(state, player, finalValue);
@@ -1157,8 +1195,13 @@ export function placeWorker(
     case 'production': {
       if (target.isMulti) {
         state.boardSpaces.productionMulti.push(placedWorker);
-      } else {
+      } else if (state.boardSpaces.productionSingle === null) {
         state.boardSpaces.productionSingle = placedWorker;
+      } else {
+        state.boardSpaces.productionSingleExtra = [
+          ...(state.boardSpaces.productionSingleExtra ?? []),
+          placedWorker,
+        ];
       }
 
       const triggeredNames = executeProductionEffects(
@@ -1178,7 +1221,17 @@ export function placeWorker(
     }
 
     case 'market': {
-      state.boardSpaces.market[target.slotIndex] = placedWorker;
+      if (state.boardSpaces.market[target.slotIndex] === null) {
+        state.boardSpaces.market[target.slotIndex] = placedWorker;
+      } else {
+        if (!state.boardSpaces.marketExtra) {
+          state.boardSpaces.marketExtra = [[], [], [], []];
+        }
+        state.boardSpaces.marketExtra[target.slotIndex] = [
+          ...(state.boardSpaces.marketExtra[target.slotIndex] ?? []),
+          placedWorker,
+        ];
+      }
       if (target.slotIndex === 0) {
         grantResourcesWithPenalties(state, player, { coin: 5 });
         pushLog(state, `${player.name} 進入市場格 1，獲得金錢`, playerId);
@@ -1630,6 +1683,9 @@ export function resolveVaticanDecision(
     const spentFaith = player.resources.faith;
     player.resources.vp += vpGain;
     player.resources.faith = 0;
+    if (period === 3) {
+      player.period3FaithVp = vpGain;
+    }
     pushLog(
       state,
       `${player.name} 支持教會！消耗 ${spentFaith} 點信仰點數，獲得 ${vpGain} 點勝利點數${
@@ -1741,6 +1797,29 @@ export function setLobbyAdvancedRules(
   }
   const state = cloneState(inputState);
   state.settings.useAdvancedRules = useAdvancedRules;
+  return { ok: true, state };
+}
+
+export function kickLobbyPlayer(
+  inputState: GameState,
+  hostPlayerId: string,
+  targetPlayerId: string
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return { ok: false, state: inputState, error: '遊戲已開始，無法踢除玩家' };
+  }
+  if (hostPlayerId !== '0') {
+    return { ok: false, state: inputState, error: '僅房主可踢除席位' };
+  }
+  if (targetPlayerId === '0' || !inputState.players[targetPlayerId]) {
+    return { ok: false, state: inputState, error: '無法踢除房主或無效席位' };
+  }
+  const state = cloneState(inputState);
+  state.joinedPlayerIds = (state.joinedPlayerIds ?? []).filter(
+    (id) => id !== targetPlayerId
+  );
+  const seatIdx = state.turnOrder.indexOf(targetPlayerId);
+  state.players[targetPlayerId].name = `玩家 ${seatIdx >= 0 ? seatIdx + 1 : targetPlayerId}`;
   return { ok: true, state };
 }
 
@@ -1950,19 +2029,21 @@ export function playLeader(
         error: '打出羅倫佐·德·梅迪奇時必須指定要複製的已打出領袖卡',
       };
     }
-    const targetExists = Object.values(inputState.players).some((p) =>
-      p.leaders.some(
-        (l) =>
-          l.status === 'played' &&
-          l.leaderId === targetId &&
-          l.leaderId !== 'ldr_lorenzo_de_medici'
-      )
+    const targetExists = Object.values(inputState.players).some(
+      (p) =>
+        p.id !== playerId &&
+        p.leaders.some(
+          (l) =>
+            l.status === 'played' &&
+            l.leaderId === targetId &&
+            l.leaderId !== 'ldr_lorenzo_de_medici'
+        )
     );
     if (!targetExists) {
       return {
         ok: false,
         state: inputState,
-        error: '場上找不到指定要複製的已打出領袖卡',
+        error: '其他玩家場上找不到指定要複製的已打出領袖卡',
       };
     }
     copiedLeaderId = targetId;

@@ -4,37 +4,29 @@ import { ChevronRight, Crown } from 'lucide-react';
 import type { GameState, PlayerColor, PlayerState } from '../../engine/types';
 import { Die3D, ResourceIcon, TowerMiniIcon } from './icons/GameIcons';
 
-// 3D 木質玩家圓盤配色（高對比立體木片，多人堆疊時邊緣清楚可辨）
+// 3D 木質玩家圓盤配色（純色高對比立體木片，多人堆疊時邊緣清楚可辨）
 const DISC_THEME: Record<
   PlayerColor,
-  { top: string; rim: string; border: string; text: string; dot: string }
+  { top: string; rim: string; dot: string }
 > = {
   red: {
     top: 'from-[#ef4444] via-[#dc2626] to-[#b91c1c]',
     rim: '#7f1d1d',
-    border: '#fee2e2',
-    text: '#ffffff',
     dot: 'bg-[#dc2626] border-[#7f1d1d]',
   },
   blue: {
     top: 'from-[#3b82f6] via-[#2563eb] to-[#1d4ed8]',
     rim: '#1e3a8a',
-    border: '#dbeafe',
-    text: '#ffffff',
     dot: 'bg-[#2563eb] border-[#1e3a8a]',
   },
   green: {
     top: 'from-[#22c55e] via-[#16a34a] to-[#15803d]',
     rim: '#14532d',
-    border: '#dcfce7',
-    text: '#ffffff',
     dot: 'bg-[#16a34a] border-[#14532d]',
   },
   yellow: {
     top: 'from-[#fde047] via-[#eab308] to-[#ca8a04]',
     rim: '#713f12',
-    border: '#fef9c3',
-    text: '#2b170a',
     dot: 'bg-[#eab308] border-[#713f12]',
   },
 };
@@ -46,7 +38,7 @@ export interface TrackTokenItem {
 }
 
 /**
- * 單顆立體木質玩家計分圓盤
+ * 單顆立體木質玩家計分圓盤（純色表達，不顯示暱稱首字）
  */
 export const WoodenTrackDisc: React.FC<{
   player: PlayerState;
@@ -58,28 +50,24 @@ export const WoodenTrackDisc: React.FC<{
   const th = DISC_THEME[player.color];
   const dim =
     size === 'xs'
-      ? 'w-[14px] h-[14px] text-[8px]'
+      ? 'w-[14px] h-[14px]'
       : size === 'md'
-      ? 'w-[21px] h-[21px] text-[10px]'
-      : 'w-[18px] h-[18px] text-[9.5px]';
+      ? 'w-[21px] h-[21px]'
+      : 'w-[18px] h-[18px]';
 
   return (
     <motion.div
       layout
       transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      title={player.name}
+      aria-label={player.name}
       style={{
-        boxShadow: `0 1.5px 0 ${th.rim}, 0 2px 3px rgba(20,10,4,0.45)`,
+        boxShadow: `inset 0 1px 1px rgba(255,255,255,0.42), 0 1.5px 0 ${th.rim}, 0 2px 3px rgba(20,10,4,0.45)`,
       }}
-      className={`relative rounded-full bg-gradient-to-b ${th.top} border border-[#2b170a] flex items-center justify-center font-black leading-none select-none shrink-0 ${dim} ${
+      className={`relative rounded-full bg-gradient-to-b ${th.top} border border-[#2b170a] select-none shrink-0 ${dim} ${
         isMe ? 'ring-[1.5px] ring-[#fde047]' : ''
       } ${className}`}
     >
-      <span
-        style={{ color: th.text }}
-        className="drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]"
-      >
-        {player.name.slice(0, 1)}
-      </span>
       {lapBadge && (
         <span className="absolute -top-2 -right-2 px-1 rounded-full bg-[#143d22] border border-[#facc15] text-[#fde047] text-[7.5px] font-black leading-[11px] shadow">
           {lapBadge}

@@ -56,19 +56,21 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
   const playedLeaders = me.leaders.filter((l) => l.status === 'played');
   const handLeaders = me.leaders.filter((l) => l.status === 'in_hand');
 
-  // 場上可被羅倫佐·德·梅迪奇複製的已打出領袖
-  const copyableLeaders = Object.values(G.players).flatMap((p) =>
-    p.leaders
-      .filter(
-        (l) => l.status === 'played' && l.leaderId !== 'ldr_lorenzo_de_medici'
-      )
-      .map((l) => ({
-        ownerName: p.name,
-        leaderId: l.leaderId,
-        def: getLeaderById(l.leaderId),
-      }))
-      .filter((x) => x.def !== undefined)
-  );
+  // 場上可被羅倫佐·德·梅迪奇複製的「其他玩家」已打出領袖
+  const copyableLeaders = Object.values(G.players)
+    .filter((p) => p.id !== myPlayerID)
+    .flatMap((p) =>
+      p.leaders
+        .filter(
+          (l) => l.status === 'played' && l.leaderId !== 'ldr_lorenzo_de_medici'
+        )
+        .map((l) => ({
+          ownerName: p.name,
+          leaderId: l.leaderId,
+          def: getLeaderById(l.leaderId),
+        }))
+        .filter((x) => x.def !== undefined)
+    );
 
   const availableColoredDice = (['black', 'white', 'orange'] as ColoredDie[]).filter(
     (d) => me.availableWorkers.includes(d)
@@ -122,8 +124,13 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                           const effDef = getEffectiveLeaderDefinition(inst);
                           if (!baseDef || !effDef) return null;
                           const isOnce = effDef.timing === 'once_per_round';
+                          const isDieSixLeader =
+                            effDef.effect.kind === 'once_set_colored_die_to_six';
                           const canActivate =
-                            canActLeader && isOnce && !inst.usedThisRound;
+                            canActLeader &&
+                            isOnce &&
+                            !inst.usedThisRound &&
+                            (!isDieSixLeader || availableColoredDice.length > 0);
                           const effectLine =
                             effDef.description.split(/\s*｜\s*/)[1] ??
                             effDef.description;
@@ -170,47 +177,60 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                                     <div className="text-[10px] font-black text-[#3a2210] text-center">
                                       選擇設為 6 點的成員：
                                     </div>
-                                    <div className="flex items-center justify-center gap-2">
-                                      {availableColoredDice.map((die) => (
-                                        <button
-                                          key={die}
-                                          type="button"
-                                          onClick={() => {
-                                            onActivateLeader(inst.leaderId, {
-                                              dieColor: die,
-                                            });
-                                            setPickingDieFor(null);
-                                          }}
-                                          className="hover:scale-110 transition"
-                                        >
-                                          <Die3D
-                                            color={die}
-                                            value={G.dice[die]}
-                                            size={28}
-                                          />
-                                        </button>
-                                      ))}
+                                      <div className="flex items-center justify-center gap-2">
+                                        {availableColoredDice.map((die) => (
+                                          <button
+                                            key={die}
+                                            type="button"
+                                            onClick={() => {
+                                              onActivateLeader(inst.leaderId, {
+                                                dieColor: die,
+                                              });
+                                              setPickingDieFor(null);
+                                            }}
+                                            className="hover:scale-110 transition"
+                                          >
+                                            <Die3D
+                                              color={die}
+                                              value={G.dice[die]}
+                                              size={28}
+                                            />
+                                          </button>
+                                        ))}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setPickingDieFor(null)}
+                                        className="w-full py-0.5 rounded bg-[#e6d3ab] hover:bg-[#d8be89] text-[10px] font-black text-[#3a2210]"
+                                      >
+                                        取消
+                                      </button>
                                     </div>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={!canActivate}
-                                    onClick={() => {
-                                      if (
-                                        effDef.effect.kind ===
-                                        'once_set_colored_die_to_six'
-                                      ) {
-                                        setPickingDieFor(inst.leaderId);
-                                      } else {
-                                        onActivateLeader(inst.leaderId);
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!canActivate}
+                                      title={
+                                        isDieSixLeader &&
+                                        availableColoredDice.length === 0
+                                          ? '本輪已無可指定的有色家族成員'
+                                          : undefined
                                       }
-                                    }}
-                                    className="w-full py-1.5 rounded-lg bg-[#15803d] hover:bg-[#166534] disabled:opacity-45 text-white text-xs font-black flex items-center justify-center gap-1 transition"
-                                  >
-                                    <Play className="w-3.5 h-3.5" />
-                                    啟動能力
-                                  </button>
+                                      onClick={() => {
+                                        if (isDieSixLeader) {
+                                          setPickingDieFor(inst.leaderId);
+                                        } else {
+                                          onActivateLeader(inst.leaderId);
+                                        }
+                                      }}
+                                      className="w-full py-1.5 rounded-lg bg-[#15803d] hover:bg-[#166534] disabled:opacity-45 text-white text-xs font-black flex items-center justify-center gap-1 transition"
+                                    >
+                                      <Play className="w-3.5 h-3.5" />
+                                      {isDieSixLeader &&
+                                      availableColoredDice.length === 0
+                                        ? '本輪無可用有色成員'
+                                        : '啟動能力'}
+                                    </button>
                                 )
                               ) : (
                                 <div className="text-center py-1 rounded bg-[#e8d5ac] text-[#5c3917] text-[10px] font-black flex items-center justify-center gap-1">
