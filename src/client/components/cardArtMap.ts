@@ -1,6 +1,6 @@
 import type { CardColor, CardDefinition } from '../../engine/types';
 
-// 原創 32-bit 文藝復興像素風主題圖庫（640×360 輕量最佳化版，每色 5–6 張共用主題覆蓋全 96 張卡）
+// 原創 32-bit 文藝復興像素風主題圖庫（640×360 輕量最佳化版，23 張主題圖完整覆蓋全 96 張官方卡）
 const COLOR_ART_POOL: Record<CardColor, string[]> = {
   territory: [
     '/assets/cards/territory_forest.jpg',
@@ -16,12 +16,23 @@ const COLOR_ART_POOL: Record<CardColor, string[]> = {
     '/assets/cards/char_farmer.jpg',
     '/assets/cards/char_clergy.jpg',
     '/assets/cards/char_noble.jpg',
+    '/assets/cards/char_lady.jpg',
   ],
   building: [
     '/assets/cards/building_cathedral.jpg',
     '/assets/cards/building_palace.jpg',
+    '/assets/cards/building_bank.jpg',
+    '/assets/cards/building_guild.jpg',
+    '/assets/cards/building_fort.jpg',
+    '/assets/cards/building_culture.jpg',
   ],
-  venture: ['/assets/cards/venture_trade.jpg'],
+  venture: [
+    '/assets/cards/venture_trade.jpg',
+    '/assets/cards/venture_army.jpg',
+    '/assets/cards/venture_wall.jpg',
+    '/assets/cards/venture_church.jpg',
+    '/assets/cards/venture_crusade.jpg',
+  ],
 };
 
 const CARD_ART_OVERRIDES: Partial<Record<string, string>> = {
@@ -54,11 +65,11 @@ const CARD_ART_OVERRIDES: Partial<Record<string, string>> = {
   t3_8: '/assets/cards/territory_fortress.jpg', // 要塞城邦
 
   // =========================================================================
-  // 角色卡 Character（藍）— 現有 5 張主題圖（待補 char_lady.jpg 湊滿 6 張）
+  // 角色卡 Character（藍）— 6 張主題圖完整覆蓋 24 張官方卡
   // =========================================================================
   c1_1: '/assets/cards/char_military.jpg', // 傭兵隊長
   c1_2: '/assets/cards/char_artisan.jpg',  // 建築工匠
-  c1_3: '/assets/cards/char_noble.jpg',    // 貴婦（待切換 char_lady.jpg）
+  c1_3: '/assets/cards/char_lady.jpg',     // 貴婦
   c1_4: '/assets/cards/char_military.jpg', // 騎士
   c1_5: '/assets/cards/char_farmer.jpg',   // 農夫
   c1_6: '/assets/cards/char_artisan.jpg',  // 工藝師
@@ -74,7 +85,7 @@ const CARD_ART_OVERRIDES: Partial<Record<string, string>> = {
   c2_8: '/assets/cards/char_noble.jpg',    // 王室使節
   c3_1: '/assets/cards/char_noble.jpg',    // 貴族
   c3_2: '/assets/cards/char_noble.jpg',    // 總督
-  c3_3: '/assets/cards/char_noble.jpg',    // 宮廷貴婦（待切換 char_lady.jpg）
+  c3_3: '/assets/cards/char_lady.jpg',     // 宮廷貴婦
   c3_4: '/assets/cards/char_noble.jpg',    // 傳令官
   c3_5: '/assets/cards/char_clergy.jpg',   // 紅衣主教
   c3_6: '/assets/cards/char_clergy.jpg',   // 主教
@@ -82,60 +93,60 @@ const CARD_ART_OVERRIDES: Partial<Record<string, string>> = {
   c3_8: '/assets/cards/char_noble.jpg',    // 特使
 
   // =========================================================================
-  // 建築卡 Building（黃）— 現有 2 張主題圖（待補 bank/guild/fort/culture 共 4 張）
+  // 建築卡 Building（黃）— 6 張主題圖完整覆蓋 24 張官方卡
   // =========================================================================
-  b1_1: '/assets/cards/building_palace.jpg',    // 鑄幣廠（待切換 building_bank.jpg）
-  b1_2: '/assets/cards/building_palace.jpg',    // 稅務局（待切換 building_bank.jpg）
-  b1_3: '/assets/cards/building_palace.jpg',    // 凱旋門（待切換 building_culture.jpg）
-  b1_4: '/assets/cards/building_palace.jpg',    // 劇院（待切換 building_culture.jpg）
-  b1_5: '/assets/cards/building_cathedral.jpg', // 木匠工坊（待切換 building_guild.jpg）
-  b1_6: '/assets/cards/building_cathedral.jpg', // 石匠工坊（待切換 building_guild.jpg）
+  b1_1: '/assets/cards/building_bank.jpg',      // 鑄幣廠
+  b1_2: '/assets/cards/building_bank.jpg',      // 稅務局
+  b1_3: '/assets/cards/building_culture.jpg',   // 凱旋門
+  b1_4: '/assets/cards/building_culture.jpg',   // 劇院
+  b1_5: '/assets/cards/building_guild.jpg',     // 木匠工坊
+  b1_6: '/assets/cards/building_guild.jpg',     // 石匠工坊
   b1_7: '/assets/cards/building_cathedral.jpg', // 小禮拜堂
   b1_8: '/assets/cards/building_palace.jpg',    // 公館
   b2_1: '/assets/cards/building_palace.jpg',    // 市集廣場
-  b2_2: '/assets/cards/building_palace.jpg',    // 金庫（待切換 building_bank.jpg）
-  b2_3: '/assets/cards/building_cathedral.jpg', // 畫家公會（待切換 building_guild.jpg）
-  b2_4: '/assets/cards/building_cathedral.jpg', // 雕塑家公會（待切換 building_guild.jpg）
-  b2_5: '/assets/cards/building_cathedral.jpg', // 建築師公會（待切換 building_guild.jpg）
+  b2_2: '/assets/cards/building_bank.jpg',      // 金庫
+  b2_3: '/assets/cards/building_guild.jpg',     // 畫家公會
+  b2_4: '/assets/cards/building_guild.jpg',     // 雕塑家公會
+  b2_5: '/assets/cards/building_guild.jpg',     // 建築師公會
   b2_6: '/assets/cards/building_cathedral.jpg', // 洗禮堂
-  b2_7: '/assets/cards/building_palace.jpg',    // 兵營（待切換 building_fort.jpg）
-  b2_8: '/assets/cards/building_palace.jpg',    // 堅固堡壘（待切換 building_fort.jpg）
-  b3_1: '/assets/cards/building_palace.jpg',    // 銀行（待切換 building_bank.jpg）
+  b2_7: '/assets/cards/building_fort.jpg',      // 兵營
+  b2_8: '/assets/cards/building_fort.jpg',      // 堅固堡壘
+  b3_1: '/assets/cards/building_bank.jpg',      // 銀行
   b3_2: '/assets/cards/building_palace.jpg',    // 商展集市
-  b3_3: '/assets/cards/building_palace.jpg',    // 文藝花園（待切換 building_culture.jpg）
-  b3_4: '/assets/cards/building_palace.jpg',    // 小堡壘（待切換 building_fort.jpg）
+  b3_3: '/assets/cards/building_culture.jpg',   // 文藝花園
+  b3_4: '/assets/cards/building_fort.jpg',      // 小堡壘
   b3_5: '/assets/cards/building_palace.jpg',    // 宮殿
   b3_6: '/assets/cards/building_cathedral.jpg', // 聖殿大教堂
-  b3_7: '/assets/cards/building_palace.jpg',    // 軍事學院（待切換 building_fort.jpg）
+  b3_7: '/assets/cards/building_fort.jpg',      // 軍事學院
   b3_8: '/assets/cards/building_cathedral.jpg', // 大教堂
 
   // =========================================================================
-  // 投資卡 Venture（紫）— 現有 1 張主題圖（待補 army/wall/church/crusade 共 4 張）
+  // 投資卡 Venture（紫）— 5 張主題圖完整覆蓋 24 張官方卡
   // =========================================================================
-  v1_1: '/assets/cards/venture_trade.jpg', // 招募新兵（待切換 venture_army.jpg）
-  v1_2: '/assets/cards/venture_trade.jpg', // 修繕教堂（待切換 venture_church.jpg）
-  v1_3: '/assets/cards/venture_trade.jpg', // 修築城牆（待切換 venture_wall.jpg）
-  v1_4: '/assets/cards/venture_trade.jpg', // 豎立雕像（待切換 venture_crusade.jpg）
-  v1_5: '/assets/cards/venture_trade.jpg', // 軍事遠征（待切換 venture_army.jpg）
-  v1_6: '/assets/cards/venture_trade.jpg', // 收容流民
-  v1_7: '/assets/cards/venture_trade.jpg', // 討伐異端（待切換 venture_crusade.jpg）
-  v1_8: '/assets/cards/venture_trade.jpg', // 支持主教（待切換 venture_church.jpg）
-  v2_1: '/assets/cards/venture_trade.jpg', // 招募士兵（待切換 venture_army.jpg）
-  v2_2: '/assets/cards/venture_trade.jpg', // 修繕修道院（待切換 venture_church.jpg）
-  v2_3: '/assets/cards/venture_trade.jpg', // 修築稜堡（待切換 venture_wall.jpg）
-  v2_4: '/assets/cards/venture_trade.jpg', // 效忠國王（待切換 venture_crusade.jpg）
-  v2_5: '/assets/cards/venture_trade.jpg', // 開鑿運河
-  v2_6: '/assets/cards/venture_trade.jpg', // 款待外賓
-  v2_7: '/assets/cards/venture_trade.jpg', // 十字軍東征（待切換 venture_crusade.jpg）
-  v2_8: '/assets/cards/venture_trade.jpg', // 支持紅衣主教（待切換 venture_church.jpg）
-  v3_1: '/assets/cards/venture_trade.jpg', // 僱傭傭兵團（待切換 venture_army.jpg）
-  v3_2: '/assets/cards/venture_trade.jpg', // 修繕大教堂（待切換 venture_church.jpg）
-  v3_3: '/assets/cards/venture_trade.jpg', // 修築高塔（待切換 venture_wall.jpg）
-  v3_4: '/assets/cards/venture_trade.jpg', // 委託聖藝（待切換 venture_crusade.jpg）
-  v3_5: '/assets/cards/venture_trade.jpg', // 軍事征服（待切換 venture_army.jpg）
-  v3_6: '/assets/cards/venture_trade.jpg', // 整修道路
-  v3_7: '/assets/cards/venture_trade.jpg', // 聖戰（待切換 venture_crusade.jpg）
-  v3_8: '/assets/cards/venture_trade.jpg', // 支持教宗（待切換 venture_church.jpg）
+  v1_1: '/assets/cards/venture_army.jpg',    // 招募新兵
+  v1_2: '/assets/cards/venture_church.jpg',  // 修繕教堂
+  v1_3: '/assets/cards/venture_wall.jpg',    // 修築城牆
+  v1_4: '/assets/cards/venture_crusade.jpg', // 豎立雕像
+  v1_5: '/assets/cards/venture_army.jpg',    // 軍事遠征
+  v1_6: '/assets/cards/venture_trade.jpg',   // 收容流民
+  v1_7: '/assets/cards/venture_crusade.jpg', // 討伐異端
+  v1_8: '/assets/cards/venture_church.jpg',  // 支持主教
+  v2_1: '/assets/cards/venture_army.jpg',    // 招募士兵
+  v2_2: '/assets/cards/venture_church.jpg',  // 修繕修道院
+  v2_3: '/assets/cards/venture_wall.jpg',    // 修築稜堡
+  v2_4: '/assets/cards/venture_crusade.jpg', // 效忠國王
+  v2_5: '/assets/cards/venture_trade.jpg',   // 開鑿運河
+  v2_6: '/assets/cards/venture_trade.jpg',   // 款待外賓
+  v2_7: '/assets/cards/venture_crusade.jpg', // 十字軍東征
+  v2_8: '/assets/cards/venture_church.jpg',  // 支持紅衣主教
+  v3_1: '/assets/cards/venture_army.jpg',    // 僱傭傭兵團
+  v3_2: '/assets/cards/venture_church.jpg',  // 修繕大教堂
+  v3_3: '/assets/cards/venture_wall.jpg',    // 修築高塔
+  v3_4: '/assets/cards/venture_crusade.jpg', // 委託聖藝
+  v3_5: '/assets/cards/venture_army.jpg',    // 軍事征服
+  v3_6: '/assets/cards/venture_trade.jpg',   // 整修道路
+  v3_7: '/assets/cards/venture_crusade.jpg', // 聖戰
+  v3_8: '/assets/cards/venture_church.jpg',  // 支持教宗
 };
 
 export function getCardArtPath(card: CardDefinition): string {
