@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   BookOpen,
   Crown,
-  FlaskConical,
   KeyRound,
   Library,
   LogIn,
@@ -388,17 +387,6 @@ export const App: React.FC = () => {
               <Library className="w-4 h-4 text-[#fde68a]" />
               完整卡片圖鑑
             </button>
-            {/* [DEV_PREVIEW_ONLY] 開發模式專用大廳預覽按鈕（正式建置自動隱藏） */}
-            {import.meta.env.DEV && (
-              <button
-                type="button"
-                onClick={() => setPreviewGameOver(true)}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#4a2b12] to-[#2e1a0a] hover:from-[#633a19] hover:to-[#3f240e] border-2 border-[#d4a442] text-[#fde68a] text-xs font-black inline-flex items-center gap-1.5 shadow-[0_6px_16px_rgba(12,5,2,0.75)] transition"
-              >
-                <FlaskConical className="w-4 h-4 text-[#f59e0b]" />
-                預覽終局結算
-              </button>
-            )}
           </div>
         </div>
 
