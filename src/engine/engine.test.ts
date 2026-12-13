@@ -58,6 +58,51 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
           expect(getCardsByColorAndPeriod(color, period)).toHaveLength(8);
         }
       }
+
+      // 驗證官方卡號 #1～#96 完整連續不缺號
+      const officialNums = ALL_CARDS.map((c) => c.officialNumber).sort(
+        (a, b) => (a ?? 0) - (b ?? 0)
+      );
+      expect(officialNums[0]).toBe(1);
+      expect(officialNums[95]).toBe(96);
+      expect(new Set(officialNums).size).toBe(96);
+
+      // 精準核對原版指標卡片（#4 砂礫採石場、#27 凱旋門、#56 修道院院長、#79 討伐異端、#80/#88/#96 雙付款）
+      const c4 = ALL_CARDS.find((c) => c.officialNumber === 4)!;
+      expect(c4.activationValue).toBe(4);
+      expect(c4.immediateEffects).toEqual([
+        { kind: 'gain_resources', resources: { stone: 2 } },
+      ]);
+      expect(c4.permanentEffects).toEqual([
+        { kind: 'gain_resources', resources: { stone: 2 } },
+      ]);
+
+      const c27 = ALL_CARDS.find((c) => c.officialNumber === 27)!;
+      expect(c27.cost).toEqual({ coin: 2, stone: 2 });
+      expect(c27.activationValue).toBe(6);
+      expect(c27.immediateEffects).toEqual([
+        { kind: 'gain_resources', resources: { vp: 6 } },
+      ]);
+      expect(c27.permanentEffects).toEqual([
+        { kind: 'gain_per_card', targetColor: 'venture', gain: { vp: 1 } },
+      ]);
+
+      const c56 = ALL_CARDS.find((c) => c.officialNumber === 56)!;
+      expect(c56.cost).toEqual({ coin: 3 });
+      expect(c56.immediateEffects).toEqual([
+        { kind: 'bonus_tower_action', allowedColors: [], baseValue: 4 },
+        { kind: 'gain_resources', resources: { faith: 1 } },
+      ]);
+
+      const c79 = ALL_CARDS.find((c) => c.officialNumber === 79)!;
+      expect(c79.militaryRequirement).toBe(5);
+      expect(c79.militaryCost).toBe(3);
+      expect(c79.endGameVp).toBe(5);
+
+      const c80 = ALL_CARDS.find((c) => c.officialNumber === 80)!;
+      expect(c80.cost).toEqual({ wood: 1, stone: 1, coin: 2 });
+      expect(c80.militaryRequirement).toBe(4);
+      expect(c80.militaryCost).toBe(2);
     });
 
     it('應包含精確 21 片教會懲罰板塊（3 時期 × 7 片）且 ID 均不重複', () => {
@@ -237,10 +282,11 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
 
     it('紫色投資卡支援「資源 vs 軍事」二選一付款，並檢查軍事門檻與消耗', () => {
       const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
-      // v1_5 資助修道會：費 3 金 或（需 5 軍事付 2 軍事），立即 +2 信仰 +1 僕
-      state.towers.venture[0].cardId = 'v1_5';
+      // v1_8 (#80 支持主教)：費 1木 1石 2金 或（需 4 軍事付 2 軍事），立即 +3 信仰
+      state.towers.venture[0].cardId = 'v1_8';
+      state.players['0'].resources.wood = 0; // 木頭不夠
       state.players['0'].resources.coin = 1; // 金錢不夠
-      state.players['0'].resources.military = 4; // 未達 5 門檻
+      state.players['0'].resources.military = 3; // 未達 4 門檻
 
       expect(
         validateAction(state, '0', {
@@ -260,7 +306,7 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
         }).isValid
       ).toBe(false);
 
-      state.players['0'].resources.military = 5;
+      state.players['0'].resources.military = 4;
       const exec = placeWorker(state, '0', {
         workerColor: 'black',
         target: { type: 'tower', color: 'venture', floor: 1 },
@@ -268,18 +314,18 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
         ventureCostChoice: 'military',
       });
       expect(exec.ok).toBe(true);
-      expect(exec.state.players['0'].resources.military).toBe(3); // 5 - 2
-      expect(exec.state.players['0'].resources.faith).toBe(2);
+      expect(exec.state.players['0'].resources.military).toBe(2); // 4 - 2
+      expect(exec.state.players['0'].resources.faith).toBe(3);
       expect(exec.state.players['0'].resources.coin).toBe(1); // 未扣金錢
     });
 
-    it('角色卡永久修正與折扣（石匠大師 +2 建築且折 1 木或 1 石；苦行傳教士禁 3/4 樓格獎）', () => {
+    it('角色卡永久修正與折扣（建築工匠 +2 建築且折 1 木或 1 石；傳教士禁 3/4 樓格獎）', () => {
       const state = makeControlledState(['0', '1'], { black: 3, white: 3, orange: 3 });
-      // c1_2 石匠大師：拿建築卡 +2 點，折抵 1 木或 1 石
+      // c1_2 (#50 建築工匠)：拿建築卡 +2 點，折抵 1 木或 1 石
       state.players['0'].cards.character = ['c1_2'];
-      // b1_4 木匠作坊：費 2 木 1 金，放 3 樓（需 5 點，黑骰 3 + 石匠 2 = 5）
-      state.towers.building[2].cardId = 'b1_4';
-      state.players['0'].resources.wood = 1; // 原需 2 木，靠石匠折 1 木只要 1 木
+      // b1_5 (#29 木匠工坊)：費 1 金 2 木，放 3 樓（需 5 點，黑骰 3 + 建築工匠 2 = 5）
+      state.towers.building[2].cardId = 'b1_5';
+      state.players['0'].resources.wood = 1; // 原需 2 木，靠建築工匠折 1 木只要 1 木
       state.players['0'].resources.coin = 1;
 
       const exec = placeWorker(state, '0', {
@@ -292,7 +338,7 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(exec.state.players['0'].resources.wood).toBe(0);
       expect(exec.state.players['0'].resources.military).toBe(1); // 建築塔 3 樓格獎 +1 軍事
 
-      // 苦行傳教士 c1_7：無法拿高塔 3、4 樓格獎
+      // 傳教士 c1_7 (#55)：無法拿高塔 3、4 樓格獎
       const s2 = makeControlledState(['0', '1'], { black: 6, white: 6, orange: 6 });
       s2.players['0'].cards.character = ['c1_7'];
       s2.towers.territory[2].cardId = 't1_4'; // 領地塔 3 樓原給 +1 木
@@ -308,47 +354,60 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
   });
 
   describe('3. 生產暫存區（Production Buffer）與多方案轉換', () => {
-    it('建築 A 產出的金錢不可供同一輪建築 B 消耗，且支援手動指定選項或略過', () => {
+    it('建築 A 產出的金錢不可供同一輪建築 B 消耗，且支援手動指定選項或略過，並支援生產直接觸發議會特權 (#44)', () => {
       const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
-      // b1_4 木匠作坊 (4): 1木→3金 或 2木→5金
-      // b1_1 鑄幣工坊 (5): 1金→3VP 或 2金→5VP
-      state.players['0'].cards.building = ['b1_4', 'b1_1'];
+      // b1_5 (#29 木匠工坊, 4): 1木→3金 或 2木→5金
+      // b2_2 (#34 金庫, 3): 1金→3VP 或 2金→5VP
+      state.players['0'].cards.building = ['b1_5', 'b2_2'];
       state.players['0'].resources.wood = 2;
       state.players['0'].resources.coin = 0; // 生產前沒有金錢
       state.players['0'].resources.vp = 0;
 
-      // 選擇 b1_4 方案 1（2木→5金），b1_1 看不到暫存區的 5 金與個人板塊 2 金 -> 無法發動
+      // 選擇 b1_5 方案 1（2木→5金），b2_2 看不到暫存區的 5 金與個人板塊 2 金 -> 無法發動
       const res = placeWorker(state, '0', {
         workerColor: 'black',
         target: { type: 'production', isMulti: false },
         servantsSpent: 0,
-        productionChoices: { b1_4: 1, b1_1: 0 },
+        productionChoices: { b1_5: 1, b2_2: 0 },
       });
       expect(res.ok).toBe(true);
       expect(res.state.players['0'].resources.wood).toBe(0);
-      expect(res.state.players['0'].resources.coin).toBe(7); // 2(個人板塊) + 5(b1_4)
-      expect(res.state.players['0'].resources.vp).toBe(0); // b1_1 未能使用暫存區金錢
+      expect(res.state.players['0'].resources.coin).toBe(7); // 2(個人板塊) + 5(b1_5)
+      expect(res.state.players['0'].resources.vp).toBe(0); // b2_2 未能使用暫存區金錢
 
       // 測試明確跳過轉換（null）
       const resSkip = placeWorker(state, '0', {
         workerColor: 'black',
         target: { type: 'production', isMulti: false },
         servantsSpent: 0,
-        productionChoices: { b1_4: null, b1_1: null },
+        productionChoices: { b1_5: null, b2_2: null },
       });
       expect(resSkip.ok).toBe(true);
       expect(resSkip.state.players['0'].resources.wood).toBe(2); // 未消耗木頭
       expect(resSkip.state.players['0'].resources.coin).toBe(2); // 僅個人板塊 2 金
+
+      // 測試 #44 小堡壘 (b3_4)：生產 5 同時給 +2 勝利點數與 +1 議會特權
+      const s44 = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
+      s44.players['0'].cards.building = ['b3_4'];
+      const r44 = placeWorker(s44, '0', {
+        workerColor: 'black',
+        target: { type: 'production', isMulti: false },
+        servantsSpent: 0,
+      });
+      expect(r44.ok).toBe(true);
+      expect(r44.state.players['0'].resources.vp).toBe(2);
+      expect(r44.state.pendingActions).toHaveLength(1);
+      expect(r44.state.pendingActions[0].type).toBe('COUNCIL_PRIVILEGE');
     });
   });
 
   describe('4. 連鎖動作堆疊（Action Stack）', () => {
-    it('拿取「城防司令 c2_1」→ 觸發免費領地塔行動 → 拿取「繁華大城 t3_2」→ 觸發議會特權，清空堆疊後才換人', () => {
+    it('拿取「軍團長 c2_1 (#57)」→ 觸發免費領地塔行動 → 拿取「行省 t3_5 (#21)」→ 觸發議會特權，清空堆疊後才換人', () => {
       const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
-      // c2_1 城防司令：費 4 金，立即 +2 軍事，免費點數 6 領地高塔行動
+      // c2_1 (#57 軍團長)：費 4 金，立即 +2 軍事，免費點數 6 領地高塔行動
       state.towers.character[0].cardId = 'c2_1';
-      // t3_2 繁華大城（放領地塔 3 樓，需 5 點）：立即 +1 議會特權
-      state.towers.territory[2].cardId = 't3_2';
+      // t3_5 (#21 行省，放領地塔 3 樓，需 5 點)：立即 +1 議會特權 + 1 石
+      state.towers.territory[2].cardId = 't3_5';
       state.players['0'].resources.coin = 5;
 
       // 1. 玩家 0 拿 c2_1
@@ -363,7 +422,7 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(step1.state.pendingActions[0].type).toBe('BONUS_TOWER_ACTION');
       expect(step1.state.players['0'].resources.military).toBe(2);
 
-      // 2. 執行連鎖免費領地高塔行動拿取 3 樓的 t3_2（點數 6 >= 5，免放工人）
+      // 2. 執行連鎖免費領地高塔行動拿取 3 樓的 t3_5（點數 6 >= 5，免放工人）
       const step2 = resolveBonusTowerAction(step1.state, '0', {
         color: 'territory',
         floor: 3,
@@ -373,7 +432,7 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(step2.state.currentPlayerIndex).toBe(0); // 連鎖推入議會特權，仍不換人！
       expect(step2.state.pendingActions).toHaveLength(1);
       expect(step2.state.pendingActions[0].type).toBe('COUNCIL_PRIVILEGE');
-      expect(step2.state.players['0'].cards.territory).toContain('t3_2');
+      expect(step2.state.players['0'].cards.territory).toContain('t3_5');
       expect(step2.state.towers.territory[2].worker).toBeNull(); // 免費拿卡不佔格
 
       // 3. 選擇議會特權 → 堆疊清空 → 正式交棒給玩家 1
@@ -386,12 +445,12 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
 
     it('免費收成／免費生產連鎖可加僕人、套用生產選項，亦允許選擇放棄', () => {
       const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
-      // v1_7 整修道路網：費 2木 1石，立即免費點數 4 收成
-      state.towers.venture[0].cardId = 'v1_7';
-      state.players['0'].cards.territory = ['t1_2']; // 收成(5)：+3 木頭
-      state.players['0'].resources.wood = 2;
-      state.players['0'].resources.stone = 1;
-      state.players['0'].resources.servant = 2;
+      // v2_5 (#85 開鑿運河)：費 2 僕 3 金，立即免費點數 4 收成
+      state.towers.venture[0].cardId = 'v2_5';
+      state.players['0'].cards.territory = ['t1_5']; // #5 森林，收成(5)：+3 木頭
+      state.players['0'].resources.wood = 0;
+      state.players['0'].resources.coin = 3;
+      state.players['0'].resources.servant = 3; // 2 僕付卡費 + 1 僕補收成點數
 
       const s1 = placeWorker(state, '0', {
         workerColor: 'black',
@@ -401,15 +460,17 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(s1.ok).toBe(true);
       expect(s1.state.pendingActions[0].type).toBe('BONUS_HARVEST');
 
-      // 補 1 僕人讓免費收成從 4 → 5，成功觸發 t1_2 (+3 木頭) + 個人板塊 (+1木+1石+1僕)
+      // 補 1 僕人讓免費收成從 4 → 5，成功觸發 t1_5 (+3 木頭) + 個人板塊 (+1木+1石+1僕)
       const s2 = resolveBonusHarvest(s1.state, '0', { servantsSpent: 1 });
       expect(s2.ok).toBe(true);
-      expect(s2.state.players['0'].resources.wood).toBe(4); // 0 + 1(個人) + 3(t1_2)
+      expect(s2.state.players['0'].resources.wood).toBe(4); // 0 + 1(個人) + 3(t1_5)
       expect(s2.state.currentPlayerIndex).toBe(1);
 
-      // 測試放棄免費連鎖（例如 v1_8 建設水道橋）
+      // 測試放棄免費連鎖（v3_6 #94 整修道路：費 3 僕 4 金，立即免費點數 3 生產）
       const sDecline0 = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
-      sDecline0.towers.venture[0].cardId = 'v1_8';
+      sDecline0.towers.venture[0].cardId = 'v3_6';
+      sDecline0.players['0'].resources.servant = 3;
+      sDecline0.players['0'].resources.coin = 4;
       const d1 = placeWorker(sDecline0, '0', {
         workerColor: 'black',
         target: { type: 'tower', color: 'venture', floor: 1 },

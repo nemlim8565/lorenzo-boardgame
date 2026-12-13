@@ -533,6 +533,18 @@ function executeProductionEffects(
           addToBundle(productionBuffer, adjusted);
           triggeredNames.push(card.name);
         }
+      } else if (effect.kind === 'council_privilege') {
+        newlyQueued.push({
+          id: makePendingId(state, 'prodpriv_direct', cardIdx),
+          playerId: player.id,
+          type: 'COUNCIL_PRIVILEGE',
+          payload: {
+            count: effect.count,
+            mustBeDifferent: effect.mustBeDifferent,
+            sourceName: card.name,
+          },
+        });
+        triggeredNames.push(card.name);
       } else if (effect.kind === 'convert') {
         if (explicitChoice === null) {
           // 玩家明確選擇本次不發動此建築轉換

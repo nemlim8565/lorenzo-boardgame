@@ -283,6 +283,7 @@ export type CardEffect =
 
 export interface CardDefinition {
   id: string;
+  officialNumber?: number;      // 原版實體桌遊卡號 #1～#96
   name: string;
   color: CardColor;
   period: Period;

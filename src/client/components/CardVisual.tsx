@@ -373,6 +373,7 @@ export const CardVisual: React.FC<{
           <div className="min-w-0">
             <div className="text-[10px] opacity-90 font-bold">
               {st.label} · 時期 {card.period}
+              {card.officialNumber ? ` · #${card.officialNumber}` : ''}
             </div>
             <div className="font-extrabold text-base leading-tight truncate">
               {card.name}

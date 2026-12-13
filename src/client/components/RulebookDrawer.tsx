@@ -78,7 +78,8 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
       if (devColor !== 'all' && c.color !== devColor) return false;
       if (periodFilter !== 'all' && c.period !== periodFilter) return false;
       if (trimmedQuery) {
-        const hay = `${c.name} ${c.description}`.toLowerCase();
+        const numTag = c.officialNumber ? `#${c.officialNumber} ${c.officialNumber}` : '';
+        const hay = `${c.name} ${numTag} ${c.description}`.toLowerCase();
         if (!hay.includes(trimmedQuery)) return false;
       }
       return true;
