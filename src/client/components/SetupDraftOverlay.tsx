@@ -1,0 +1,574 @@
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Check, Copy, Crown, ShieldCheck, Sparkles } from 'lucide-react';
+import { getLeaderById } from '../../engine/leaders';
+import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
+import type {
+  GameState,
+  LeaderDefinition,
+  LeaderRequirement,
+  ResourceType,
+} from '../../engine/types';
+import {
+  HarvestIcon,
+  ProductionIcon,
+  ResourceBundleIcons,
+  ResourceIcon,
+  TowerMiniIcon,
+} from './icons/GameIcons';
+import { WoodenTrackDisc } from './ScoreTracks';
+
+interface SetupDraftOverlayProps {
+  G: GameState;
+  matchID: string;
+  myPlayerID: string;
+  onSelectBonusTile: (tileId: string) => void;
+  onPickDraftLeader: (leaderId: string) => void;
+}
+
+export const LeaderRequirementVisual: React.FC<{ req: LeaderRequirement }> = ({
+  req,
+}) => {
+  switch (req.kind) {
+    case 'resources':
+      return <ResourceBundleIcons bundle={req.resources} size={26} compact />;
+    case 'card_count':
+      return (
+        <TowerMiniIcon color={req.color} size={28} label={`${req.count}`} />
+      );
+    case 'any_color_card_count':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#e8d3a5] border border-[#8f6c3d] text-xs font-black text-[#3a2210]">
+          任一色 {req.count} 張
+        </span>
+      );
+    case 'all_colors_card_count':
+      return (
+        <span className="inline-flex items-center gap-0.5">
+          {(['territory', 'character', 'building', 'venture'] as const).map(
+            (c) => (
+              <TowerMiniIcon
+                key={c}
+                color={c}
+                size={22}
+                label={`${req.countPerColor}`}
+              />
+            )
+          )}
+        </span>
+      );
+    case 'combined':
+      return (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          {req.items.map((item, idx) => (
+            <LeaderRequirementVisual key={idx} req={item} />
+          ))}
+        </span>
+      );
+  }
+};
+
+const LeaderDraftCard: React.FC<{
+  leader: LeaderDefinition;
+  staged: boolean;
+  locked: boolean;
+  onClick: () => void;
+}> = ({ leader, staged, locked, onClick }) => {
+  const parts = leader.description.split(/\s*｜\s*/);
+  const effectText = parts[1] ?? leader.description;
+
+  return (
+    <motion.button
+      type="button"
+      whileHover={{ y: -3 }}
+      whileTap={{ scale: 0.98 }}
+      onClick={onClick}
+      className={`text-left parchment-card rounded-xl overflow-hidden flex flex-col justify-between transition ${
+        locked
+          ? 'ring-4 ring-[#22c55e] shadow-[0_0_24px_rgba(34,197,94,0.45)]'
+          : staged
+          ? 'ring-4 ring-[#facc15] shadow-[0_0_24px_rgba(250,204,21,0.55)]'
+          : 'hover:ring-2 hover:ring-[#fde68a]'
+      }`}
+    >
+      {/* 頂部領袖金棕標題條 */}
+      <div className="bg-gradient-to-r from-[#4a2e19] via-[#6b4122] to-[#4a2e19] text-[#fff6df] px-3 py-2 border-b-2 border-[#2b170a] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Crown className="w-4 h-4 text-[#facc15] shrink-0" />
+          <span className="font-black text-sm truncate">{leader.name}</span>
+        </div>
+        <span
+          className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${
+            leader.timing === 'permanent'
+              ? 'bg-[#7c2d12] text-[#fde68a] border border-[#f59e0b]/60'
+              : 'bg-[#1e6038] text-[#d9f99d] border border-[#86efac]/50'
+          }`}
+        >
+          {leader.timing === 'permanent' ? '永久' : '每輪一次'}
+        </span>
+      </div>
+
+      {/* 中段：打出條件大圖示 */}
+      <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
+        <div className="rounded-lg bg-[#efe0bd] border border-[#bfa06e] px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold text-[#6b451c] shrink-0">
+            打出條件
+          </span>
+          <LeaderRequirementVisual req={leader.requirement} />
+        </div>
+
+        <p className="text-xs font-bold text-[#2b170a] leading-relaxed bg-[#f8eed6] border border-[#ccb07e] rounded-lg p-2.5 flex-1">
+          {effectText}
+        </p>
+
+        <div
+          className={`text-center py-1 rounded-lg text-xs font-black ${
+            locked
+              ? 'bg-[#15803d] text-white'
+              : staged
+              ? 'bg-[#b45309] text-[#fff7dc]'
+              : 'bg-[#e6d3ab] text-[#3a2210]'
+          }`}
+        >
+          {locked
+            ? '✓ 已鎖定保留'
+            : staged
+            ? '已預選 · 請按下方確認'
+            : '點選預覽並保留'}
+        </div>
+      </div>
+    </motion.button>
+  );
+};
+
+export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
+  G,
+  matchID,
+  myPlayerID,
+  onSelectBonusTile,
+  onPickDraftLeader,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const [stagedLeaderId, setStagedLeaderId] = useState<string | null>(null);
+  const draft = G.setupDraft;
+
+  // 每輪輪抽推進或切換階段時清除本地預選，避免殘留上一輪卡片 ID
+  useEffect(() => {
+    setStagedLeaderId(null);
+  }, [draft?.stage, draft?.leaderDraftRound]);
+
+  if (G.phase !== 'SETUP_DRAFT' || !draft) return null;
+
+  const me = G.players[myPlayerID];
+
+  const handleCopyMatchId = async () => {
+    try {
+      await navigator.clipboard.writeText(matchID);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  return (
+    <div className="fixed top-[50px] inset-x-0 bottom-0 z-30 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="wood-tray rounded-2xl p-2 max-w-[1040px] w-full shadow-2xl my-auto"
+      >
+        <div className="parchment-scroll rounded-xl overflow-hidden">
+          {/* 頂部深木標題帶（內嵌房號一鍵複製，且不遮擋上方 TopBar） */}
+          <div className="bg-gradient-to-r from-[#3b2414] via-[#54321a] to-[#3b2414] text-[#fff4d4] px-4 py-3 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#facc15]" />
+                <h2 className="text-base font-black tracking-wide">
+                  {draft.stage === 'BONUS_TILE'
+                    ? '挑選個人獎勵板塊'
+                    : `領袖卡輪抽 第 ${draft.leaderDraftRound} / 3 輪`}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCopyMatchId}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#241308] hover:bg-[#6b4122] border border-[#d6b272] text-[#fde68a] text-xs font-extrabold transition shadow"
+                title="點擊複製房號分享給其他玩家加入"
+              >
+                <span className="text-[#e5cfa6] font-bold">房號</span>
+                <code className="font-mono font-black tracking-wider">
+                  {matchID}
+                </code>
+                {copied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[#facc15]" />
+                )}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-bold">
+              {draft.stage === 'BONUS_TILE'
+                ? draft.bonusTileOrder.map((pid, idx) => {
+                    const p = G.players[pid];
+                    const done = idx < draft.bonusTileTurnIndex;
+                    const active = idx === draft.bonusTileTurnIndex;
+                    return (
+                      <span
+                        key={pid}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
+                          active
+                            ? 'bg-[#fde047] border-[#b45309] text-[#2b170a] font-black'
+                            : done
+                            ? 'bg-[#166534] border-[#86efac]/50 text-[#dcfce7]'
+                            : 'bg-[#2b170a]/60 border-[#8f6738] text-[#e5cfa6]'
+                        }`}
+                      >
+                        <WoodenTrackDisc
+                          player={p}
+                          isMe={pid === myPlayerID}
+                          size="xs"
+                        />
+                        <span>{p.name}</span>
+                        {done && <Check className="w-3 h-3" />}
+                      </span>
+                    );
+                  })
+                : G.turnOrder.map((pid) => {
+                    const p = G.players[pid];
+                    const locked = draft.leaderPendingPicks[pid] !== null;
+                    return (
+                      <span
+                        key={pid}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
+                          locked
+                            ? 'bg-[#166534] border-[#86efac]/60 text-[#dcfce7] font-black'
+                            : 'bg-[#2b170a]/60 border-[#8f6738] text-[#fde68a]'
+                        }`}
+                      >
+                        <WoodenTrackDisc
+                          player={p}
+                          isMe={pid === myPlayerID}
+                          size="xs"
+                        />
+                        <span>{p.name}</span>
+                        <span>{locked ? '✓ 已鎖定' : '思考中…'}</span>
+                      </span>
+                    );
+                  })}
+            </div>
+          </div>
+
+          {/* 內容區 */}
+          <div className="p-4 space-y-4">
+            {draft.stage === 'BONUS_TILE' ? (
+              <>
+                {(() => {
+                  const currentPickerId =
+                    draft.bonusTileOrder[draft.bonusTileTurnIndex];
+                  const isMyPick = currentPickerId === myPlayerID;
+                  const picker = G.players[currentPickerId];
+
+                  return (
+                    <>
+                      <div
+                        className={`rounded-xl px-4 py-2.5 border-2 text-sm font-black flex flex-wrap items-center justify-between gap-2 ${
+                          isMyPick
+                            ? 'bg-[#dcfce7] border-[#15803d] text-[#14532d]'
+                            : 'bg-[#f6ead0] border-[#b08f59] text-[#5c3917]'
+                        }`}
+                      >
+                        <span>
+                          {isMyPick
+                            ? '★ 輪到你挑選個人獎勵板塊，請點選下方其中 1 塊'
+                            : `等待 ${picker?.name ?? ''} 挑選個人獎勵板塊…`}
+                        </span>
+                        <span className="text-xs font-bold opacity-90">
+                          已隨機抽籤行動順位 · 依反向順位挑選
+                        </span>
+                      </div>
+
+                      <div className="rounded-xl bg-[#f4e5c3] border border-[#b08f59] px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs font-bold text-[#3a2210]">
+                        <span className="font-black text-[#6b451c]">
+                          本局抽籤順位：
+                        </span>
+                        {G.turnOrder.map((pid, idx) => {
+                          const p = G.players[pid];
+                          return (
+                            <span
+                              key={pid}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#faf1dc] border border-[#bfa06e]"
+                            >
+                              <span className="font-black text-[#7c2d12]">
+                                #{idx + 1}
+                              </span>
+                              <WoodenTrackDisc
+                                player={p}
+                                isMe={pid === myPlayerID}
+                                size="xs"
+                              />
+                              <span className="font-black">{p.name}</span>
+                              <span className="text-[11px] font-extrabold text-[#8c4b0f]">
+                                {p.resources.coin}金
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {draft.availableBonusTileIds.map((tileId) => {
+                          const tile = getPersonalBonusTileById(tileId);
+                          const harvestItems = Object.entries(
+                            tile.harvestGain
+                          ).filter(([, v]) => v && v > 0) as [
+                            ResourceType,
+                            number,
+                          ][];
+                          const prodItems = Object.entries(
+                            tile.productionGain
+                          ).filter(([, v]) => v && v > 0) as [
+                            ResourceType,
+                            number,
+                          ][];
+
+                          return (
+                            <motion.button
+                              key={tileId}
+                              type="button"
+                              disabled={!isMyPick}
+                              whileHover={isMyPick ? { y: -4 } : undefined}
+                              onClick={() => onSelectBonusTile(tileId)}
+                              className={`parchment-card rounded-xl p-3 flex flex-col gap-3 text-left transition ${
+                                isMyPick
+                                  ? 'cursor-pointer hover:ring-3 hover:ring-[#facc15]'
+                                  : 'opacity-80 cursor-not-allowed'
+                              }`}
+                            >
+                              <div className="text-center font-black text-sm text-[#2b170a] border-b border-[#bfa06e] pb-1.5">
+                                {tile.name}
+                              </div>
+
+                              <div className="rounded-lg border border-[#23633a]/60 bg-[#e4efe0] p-2.5 flex items-center justify-between gap-2">
+                                <HarvestIcon size={36} />
+                                <div className="flex items-center gap-1.5">
+                                  {harvestItems.map(([res, val]) => (
+                                    <ResourceIcon
+                                      key={res}
+                                      type={res}
+                                      value={val}
+                                      size={30}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="rounded-lg border border-[#945e14]/60 bg-[#f6e8cb] p-2.5 flex items-center justify-between gap-2">
+                                <ProductionIcon size={36} />
+                                <div className="flex items-center gap-1.5">
+                                  {prodItems.map(([res, val]) => (
+                                    <ResourceIcon
+                                      key={res}
+                                      type={res}
+                                      value={val}
+                                      size={30}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+
+                              {isMyPick && (
+                                <div className="text-center py-1.5 rounded-lg bg-[#15803d] text-white text-xs font-black">
+                                  選擇此板塊
+                                </div>
+                              )}
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()}
+              </>
+            ) : (
+              <>
+                {(() => {
+                  const myPackIds = draft.leaderPacks[myPlayerID] ?? [];
+                  const myPickId = draft.leaderPendingPicks[myPlayerID];
+                  const validStagedId =
+                    stagedLeaderId && myPackIds.includes(stagedLeaderId)
+                      ? stagedLeaderId
+                      : null;
+                  const stagedLeader = validStagedId
+                    ? getLeaderById(validStagedId)
+                    : undefined;
+                  const lockedLeader = myPickId
+                    ? getLeaderById(myPickId)
+                    : undefined;
+                  const canConfirmStaged =
+                    Boolean(validStagedId) && validStagedId !== myPickId;
+
+                  return (
+                    <>
+                      <div className="rounded-xl px-4 py-2 bg-[#f8eed6] border-2 border-[#b08f59] text-xs font-bold text-[#3a2210] flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          從手中 {myPackIds.length}{' '}
+                          張領袖卡中先點選預選 1 張，確認後再按下「確認保留」鎖定；其餘傳給下家，最後第 4 張將自動收入手牌。
+                        </span>
+                        {lockedLeader && (
+                          <span className="px-2 py-0.5 rounded bg-[#166534] text-[#fef08a] font-black shrink-0">
+                            已鎖定：{lockedLeader.name}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {myPackIds.map((lid) => {
+                          const leader = getLeaderById(lid);
+                          if (!leader) return null;
+                          return (
+                            <LeaderDraftCard
+                              key={lid}
+                              leader={leader}
+                              locked={myPickId === lid}
+                              staged={validStagedId === lid && myPickId !== lid}
+                              onClick={() => setStagedLeaderId(lid)}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      {/* 防誤按二次確認操作列 */}
+                      <div
+                        className={`rounded-xl border-2 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 transition ${
+                          canConfirmStaged
+                            ? 'bg-[#fef3c7] border-[#b45309]'
+                            : lockedLeader
+                            ? 'bg-[#e6f3e8] border-[#15803d]'
+                            : 'bg-[#f4e5c3] border-[#b08f59]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 text-xs font-black text-[#2b170a]">
+                          <ShieldCheck
+                            className={`w-4 h-4 shrink-0 ${
+                              canConfirmStaged
+                                ? 'text-[#b45309]'
+                                : lockedLeader
+                                ? 'text-[#15803d]'
+                                : 'text-[#7c5c39]'
+                            }`}
+                          />
+                          {canConfirmStaged && stagedLeader ? (
+                            <span>
+                              已預選「{stagedLeader.name}」，請點擊右側按鈕正式鎖定保留
+                            </span>
+                          ) : lockedLeader ? (
+                            <span>
+                              已鎖定保留「{lockedLeader.name}」，等待其他玩家完成選擇 · 全員完成前可改點他卡重新確認
+                            </span>
+                          ) : (
+                            <span>
+                              請先點擊上方任一張領袖卡進行預選，再確認保留以避免誤觸
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {canConfirmStaged && (
+                            <button
+                              type="button"
+                              onClick={() => setStagedLeaderId(null)}
+                              className="px-3 py-1.5 rounded-lg bg-[#e6d3ab] hover:bg-[#d8be89] border border-[#8f6c3d] text-xs font-black text-[#3a2210] transition"
+                            >
+                              取消預選
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!canConfirmStaged}
+                            onClick={() => {
+                              if (validStagedId) {
+                                onPickDraftLeader(validStagedId);
+                                setStagedLeaderId(null);
+                              }
+                            }}
+                            className={`px-4 py-1.5 rounded-lg border-2 text-xs font-black inline-flex items-center gap-1.5 transition shadow ${
+                              canConfirmStaged
+                                ? 'bg-[#15803d] hover:bg-[#166534] border-[#fde047] text-white cursor-pointer'
+                                : 'bg-[#ccb892] border-[#9c8258] text-[#6d5432] cursor-not-allowed'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            {canConfirmStaged && stagedLeader
+                              ? `確認保留「${stagedLeader.name}」`
+                              : '確認保留此領袖'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 已保留領袖完整清單（顯示名稱、類型、打出條件與能力，方便搭配判斷） */}
+                      {me && me.leaders.length > 0 && (
+                        <div className="rounded-xl bg-[#efe0bd] border-2 border-[#b08f59] p-3 space-y-2">
+                          <div className="flex items-center gap-1.5 text-xs font-black text-[#5c3917]">
+                            <Crown className="w-4 h-4 text-[#b45309]" />
+                            <span>已保留領袖 · {me.leaders.length} 張</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {me.leaders.map((inst) => {
+                              const l = getLeaderById(inst.leaderId);
+                              if (!l) return null;
+                              const effectText =
+                                l.description.split(/\s*｜\s*/)[1] ??
+                                l.description;
+                              return (
+                                <div
+                                  key={inst.leaderId}
+                                  className="parchment-card rounded-lg p-2.5 flex flex-col gap-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    <span className="inline-flex items-center gap-1 font-black text-xs text-[#2b170a] truncate">
+                                      <Crown className="w-3.5 h-3.5 text-[#b45309] shrink-0" />
+                                      {l.name}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                                        l.timing === 'permanent'
+                                          ? 'bg-[#7c2d12] text-[#fde68a]'
+                                          : 'bg-[#1e6038] text-[#d9f99d]'
+                                      }`}
+                                    >
+                                      {l.timing === 'permanent'
+                                        ? '永久'
+                                        : '每輪一次'}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-1 rounded bg-[#efe0bd] border border-[#c5a673] px-2 py-0.5">
+                                    <span className="text-[10px] font-extrabold text-[#6b451c] shrink-0">
+                                      條件
+                                    </span>
+                                    <LeaderRequirementVisual
+                                      req={l.requirement}
+                                    />
+                                  </div>
+                                  <p className="text-[11px] font-bold text-[#3a2210] leading-snug">
+                                    {effectText}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </>
+            )}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+};

@@ -1,0 +1,153 @@
+import React, { useState } from 'react';
+import {
+  BookOpen,
+  Check,
+  Copy,
+  Crown,
+  LogOut,
+  ScrollText,
+  Users,
+} from 'lucide-react';
+import type { GameState } from '../../engine/types';
+
+interface TopBarProps {
+  G: GameState;
+  matchID: string;
+  isConnected: boolean;
+  showInfoDrawer: boolean;
+  showRulebook: boolean;
+  onToggleInfoDrawer: () => void;
+  onToggleRulebook: () => void;
+  onLeave: () => void;
+}
+
+const SPECIAL_PHASE_LABEL: Partial<Record<GameState['phase'], string>> = {
+  LOBBY: '等待加入',
+  SETUP_DRAFT: '開局輪抽',
+  VATICAN_REPORT: '教廷開示',
+  GAME_OVER: '遊戲結束',
+};
+
+export const TopBar: React.FC<TopBarProps> = ({
+  G,
+  matchID,
+  isConnected,
+  showInfoDrawer,
+  showRulebook,
+  onToggleInfoDrawer,
+  onToggleRulebook,
+  onLeave,
+}) => {
+  const [copied, setCopied] = useState(false);
+
+  const specialPhase = SPECIAL_PHASE_LABEL[G.phase];
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(matchID);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-30 px-2 pt-1.5 pb-0.5 pointer-events-none">
+      {/* 精簡文藝復興羊皮紙頂部卷軸（骰子已移至左上欄、移除行動階段／縮放／P1） */}
+      <div className="pointer-events-auto max-w-[1820px] mx-auto flex items-center justify-center">
+        {/* 左卷軸捲耳 */}
+        <div className="hidden sm:block w-3 h-9 rounded-l-md bg-gradient-to-r from-[#b9955e] via-[#ebd7ab] to-[#c7a36a] border-2 border-r-0 border-[#3b2414] shadow-md shrink-0" />
+
+        <div className="parchment-scroll flex-1 rounded-lg sm:rounded-none px-3 py-1 flex flex-wrap items-center justify-between gap-2">
+          {/* 左段：時期 / 輪次 / 特殊階段提醒 */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#3b2414] text-[#f7e7bf] border border-[#8f6738] shadow-sm">
+              <Crown className="w-3.5 h-3.5 text-[#facc15]" />
+              <span className="font-extrabold text-xs tracking-wide">
+                時期 {G.period} · 第 {G.round}/6 輪
+              </span>
+            </div>
+
+            {specialPhase && (
+              <span className="px-2 py-0.5 rounded bg-[#8c1d18] text-[#fff2d6] text-[11px] font-extrabold">
+                {specialPhase}
+              </span>
+            )}
+
+            {(G.round === 2 || G.round === 4 || G.round === 6) &&
+              G.phase === 'ACTION' && (
+                <span className="px-2 py-0.5 rounded bg-[#8c1d18] text-[#fff2d6] text-[11px] font-extrabold">
+                  本輪教廷開示 · 需 {G.period + 2} 信仰
+                </span>
+              )}
+
+            {!isConnected && (
+              <span className="px-2 py-0.5 rounded bg-rose-700 text-white text-[11px] font-extrabold animate-pulse">
+                連線中斷
+              </span>
+            )}
+          </div>
+
+          {/* 右段：說明書 ＋ 勢力與紀錄 ＋ 房號 ＋ 離開 */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleRulebook}
+              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-extrabold transition ${
+                showRulebook
+                  ? 'bg-[#3b2414] border-[#24140a] text-[#fde68a]'
+                  : 'bg-[#e6d3ab] hover:bg-[#dbc18c] border-[#7c5a34] text-[#3a2210]'
+              }`}
+              title="圖示字典與遊戲說明書"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">說明書</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleInfoDrawer}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-extrabold transition ${
+                showInfoDrawer
+                  ? 'bg-[#3b2414] border-[#24140a] text-[#fde68a]'
+                  : 'bg-[#e6d3ab] hover:bg-[#dbc18c] border-[#7c5a34] text-[#3a2210]'
+              }`}
+              title="展開／收合場上勢力與行動紀錄"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <ScrollText className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">勢力與紀錄</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="flex items-center gap-1 px-2 py-1 rounded bg-[#e6d3ab] hover:bg-[#dbc18c] border border-[#7c5a34] text-[11px] font-extrabold text-[#3a2210]"
+              title="點擊複製房號"
+            >
+              <code className="font-mono">{matchID}</code>
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-emerald-700" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[#6d4b26]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onLeave}
+              className="p-1 rounded bg-[#e6d3ab] hover:bg-rose-200 border border-[#7c5a34] text-[#3a2210]"
+              title="離開房間"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* 右卷軸捲耳 */}
+        <div className="hidden sm:block w-3 h-9 rounded-r-md bg-gradient-to-l from-[#b9955e] via-[#ebd7ab] to-[#c7a36a] border-2 border-l-0 border-[#3b2414] shadow-md shrink-0" />
+      </div>
+    </header>
+  );
+};

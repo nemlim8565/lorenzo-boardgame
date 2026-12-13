@@ -1,0 +1,729 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useDraggable } from '@dnd-kit/core';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Crown,
+  Eye,
+  EyeOff,
+  SkipForward,
+} from 'lucide-react';
+import { getCardById } from '../../engine/cards';
+import {
+  getEffectiveBaseDieValue,
+  hasPlayableOrActivatableLeader,
+} from '../../engine/modifiers';
+import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
+import {
+  CHARACTER_ENDGAME_VP,
+  TERRITORY_ENDGAME_VP,
+} from '../../engine/reducers';
+import type {
+  CardDefinition,
+  DieColor,
+  GameState,
+  ResourceType,
+} from '../../engine/types';
+import {
+  hasAnyLegalMove,
+  TERRITORY_MILITARY_REQUIREMENTS,
+} from '../../engine/validators';
+import { HarvestBackdrop, ProductionBackdrop } from './BoardZoneBackdrops';
+import { CardVisual } from './CardVisual';
+import { pawnToDragId } from './dndTypes';
+import {
+  FamilyPawn,
+  HarvestIcon,
+  ProductionIcon,
+  ResourceIcon,
+  ResourcePileGraphic,
+  TowerMiniIcon,
+} from './icons/GameIcons';
+import { DIE_LABELS, RESOURCE_LABELS } from './uiHelpers';
+
+interface PersonalBoardProps {
+  G: GameState;
+  myPlayerID: string;
+  selectedWorker: DieColor | null;
+  isDraggingPawn?: boolean;
+  leaderOpen?: boolean;
+  onToggleLeaderTray?: () => void;
+  onEndTurnAfterMain?: () => void;
+  onSelectWorker: (color: DieColor) => void;
+  onPassTurn: () => void;
+  onHoverCard: (card: CardDefinition | null) => void;
+}
+
+const PRIMARY_PILES: ResourceType[] = ['wood', 'stone', 'servant', 'coin'];
+const TRACK_RESOURCES: ResourceType[] = ['vp', 'military', 'faith'];
+const ALL_RESOURCE_KEYS: ResourceType[] = [...PRIMARY_PILES, ...TRACK_RESOURCES];
+
+const DraggablePawnSlot: React.FC<{
+  playerColor: GameState['players'][string]['color'];
+  workerColor: DieColor;
+  value: number;
+  selected: boolean;
+  canDrag: boolean;
+  onClick: () => void;
+}> = ({ playerColor, workerColor, value, selected, canDrag, onClick }) => {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: pawnToDragId(workerColor),
+    disabled: !canDrag,
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      onClick={onClick}
+      className={`flex flex-col items-center justify-center px-1 py-0.5 rounded-lg transition select-none ${
+        canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+      } ${isDragging ? 'opacity-20' : 'hover:-translate-y-1'}`}
+      title={
+        canDrag
+          ? `按住拖曳或點擊「${DIE_LABELS[workerColor]}成員」（基礎點數 ${value}）`
+          : `${DIE_LABELS[workerColor]}成員（目前等待他家行動）`
+      }
+    >
+      <FamilyPawn
+        playerColor={playerColor}
+        workerColor={workerColor}
+        value={value}
+        size="md"
+        selected={selected}
+      />
+    </div>
+  );
+};
+
+export const PersonalBoard: React.FC<PersonalBoardProps> = ({
+  G,
+  myPlayerID,
+  selectedWorker,
+  isDraggingPawn = false,
+  leaderOpen = false,
+  onToggleLeaderTray,
+  onEndTurnAfterMain,
+  onSelectWorker,
+  onPassTurn,
+  onHoverCard,
+}) => {
+  const me = G.players[myPlayerID];
+  const [expanded, setExpanded] = useState(false);
+  // 預設開啟整板均勻半透明，清楚看見後方主圖板，點擊左側眼睛圖示可切換不透明
+  const [translucent, setTranslucent] = useState(true);
+
+  const prevResRef = useRef<Record<ResourceType, number> | null>(null);
+  const [deltas, setDeltas] = useState<Partial<Record<ResourceType, number>>>(
+    {}
+  );
+
+  useEffect(() => {
+    if (!me) return;
+    const prev = prevResRef.current;
+    if (prev) {
+      const nextDeltas: Partial<Record<ResourceType, number>> = {};
+      let changed = false;
+      for (const k of ALL_RESOURCE_KEYS) {
+        const diff = me.resources[k] - prev[k];
+        if (diff !== 0) {
+          nextDeltas[k] = diff;
+          changed = true;
+        }
+      }
+      if (changed) {
+        setDeltas(nextDeltas);
+        const timer = setTimeout(() => setDeltas({}), 1600);
+        prevResRef.current = { ...me.resources };
+        return () => clearTimeout(timer);
+      }
+    }
+    prevResRef.current = { ...me.resources };
+  }, [me]);
+
+  if (!me) return null;
+
+  const isMyActionTurn =
+    G.phase === 'ACTION' &&
+    G.pendingActions.length === 0 &&
+    G.turnOrder[G.currentPlayerIndex] === myPlayerID;
+
+  const canMakeMove = isMyActionTurn ? hasAnyLegalMove(G, myPlayerID) : true;
+
+  const ventureEndgameVpTotal = me.cards.venture.reduce(
+    (sum, cid) => sum + (getCardById(cid)?.endGameVp ?? 0),
+    0
+  );
+
+  const characterEndgameVp =
+    CHARACTER_ENDGAME_VP[Math.min(6, me.cards.character.length)];
+
+  const myBonusTile = getPersonalBonusTileById(me.personalBonusTileId);
+  const harvestEntries = Object.entries(myBonusTile.harvestGain).filter(
+    ([, v]) => typeof v === 'number' && v > 0
+  ) as [ResourceType, number][];
+
+  const productionEntries = Object.entries(myBonusTile.productionGain).filter(
+    ([, v]) => typeof v === 'number' && v > 0
+  ) as [ResourceType, number][];
+
+  const hasLeaderPrompt =
+    isMyActionTurn && hasPlayableOrActivatableLeader(G, myPlayerID);
+  const myPlayedLeaderCount = me.leaders.filter(
+    (l) => l.status === 'played'
+  ).length;
+  const myHandLeaderCount = me.leaders.filter(
+    (l) => l.status === 'in_hand'
+  ).length;
+
+  // 整板統一透明度（包含所有內部卡片與圖示一起透明，絕無模糊遮擋）
+  const targetOpacity = isDraggingPawn ? 0.14 : translucent ? 0.56 : 1;
+
+  return (
+    <section className="sticky bottom-0 z-20 px-2 pb-1.5 pt-0.5 pointer-events-none">
+      <div className="pointer-events-auto max-w-[1460px] mx-auto relative flex flex-col items-center">
+        {/* ================= 展開態：完整置中於拉耳上方（不遮擋底部展開/收合鈕）＋ 整板均勻透明 ================= */}
+        <AnimatePresence>
+          {expanded && (
+            <div className="fixed bottom-[116px] inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
+              <motion.div
+                initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                animate={{
+                  opacity: targetOpacity,
+                  y: 0,
+                  scale: 1,
+                }}
+                exit={{ opacity: 0, y: 12, scale: 0.98 }}
+                transition={{ duration: 0.16 }}
+                className={`w-[min(1040px,100%)] ${
+                  isDraggingPawn ? 'pointer-events-none' : 'pointer-events-auto'
+                }`}
+              >
+                <div className="wood-tray rounded-2xl p-1.5 shadow-[0_14px_34px_rgba(12,6,2,0.7)]">
+                  <div className="parchment-scroll rounded-xl p-1.5 flex items-stretch gap-1.5 max-h-[52vh] overflow-y-auto">
+                    {/* 最左側集中控制條：2 顆純圖示按鈕（半透明切換 ＋ 收合） */}
+                    <div className="w-[34px] shrink-0 flex flex-col items-center justify-start gap-1.5 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setTranslucent((v) => !v)}
+                        className={`w-8 h-8 rounded-lg border-2 flex items-center justify-center transition shadow-sm ${
+                          translucent
+                            ? 'bg-[#3b2414] border-[#d6b272] text-[#fde68a]'
+                            : 'bg-[#e6d3ab] hover:bg-[#dac08c] border-[#5c3917] text-[#2b170a]'
+                        }`}
+                        title={
+                          translucent
+                            ? '目前為半透明（點擊切換不透明）'
+                            : '目前為不透明（點擊切換半透明）'
+                        }
+                      >
+                        {translucent ? (
+                          <Eye className="w-4 h-4" />
+                        ) : (
+                          <EyeOff className="w-4 h-4" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(false)}
+                        className="w-8 h-8 rounded-lg bg-[#3b2414] hover:bg-[#52321c] border-2 border-[#241308] text-[#f7e7bf] flex items-center justify-center transition shadow-sm"
+                        title="收合個人板"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* 左側極細直列個人獎勵板塊拼條（52px） */}
+                    <div className="w-[52px] shrink-0 rounded-xl border-2 border-[#4d2f16] bg-gradient-to-b from-[#e9d5ac] via-[#dfc590] to-[#d4b67c] p-1 flex flex-col justify-between gap-1.5 shadow-inner">
+                      <div className="flex-1 rounded-lg border border-[#23633a]/60 bg-[#e4efe0] py-1 px-0.5 flex flex-col items-center justify-center gap-1">
+                        <HarvestIcon size={28} />
+                        <div className="w-6 h-[1px] bg-[#23633a]/35" />
+                        <div className="flex flex-col items-center gap-0.5">
+                          {harvestEntries.map(([res, val]) => (
+                            <span
+                              key={res}
+                              title={`個人收成獎勵：${val} ${RESOURCE_LABELS[res]}`}
+                            >
+                              <ResourceIcon type={res} value={val} size={23} />
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex-1 rounded-lg border border-[#945e14]/60 bg-[#f6e8cb] py-1 px-0.5 flex flex-col items-center justify-center gap-1">
+                        <ProductionIcon size={28} />
+                        <div className="w-6 h-[1px] bg-[#945e14]/35" />
+                        <div className="flex flex-col items-center gap-0.5">
+                          {productionEntries.map(([res, val]) => (
+                            <span
+                              key={res}
+                              title={`個人生產獎勵：${val} ${RESOURCE_LABELS[res]}`}
+                            >
+                              <ResourceIcon type={res} value={val} size={23} />
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 右側四大卡槽區 */}
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      {/* 1. 領地 6 槽（右上角不顯示統計分數） */}
+                      <div className="relative overflow-hidden rounded-xl border-2 border-[#23633a] bg-[#e5efe0] p-1.5 space-y-1">
+                        <HarvestBackdrop />
+                        <div className="relative z-10 flex items-center gap-1.5">
+                          <TowerMiniIcon
+                            color="territory"
+                            size={18}
+                            label={`${me.cards.territory.length}`}
+                          />
+                          <span className="text-xs font-black text-[#174a29]">
+                            領地
+                          </span>
+                        </div>
+
+                        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                          {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
+                            const cid = me.cards.territory[slotIdx];
+                            const card = cid ? getCardById(cid) : undefined;
+                            const milReq = TERRITORY_MILITARY_REQUIREMENTS[slotIdx];
+                            const ladderVp = TERRITORY_ENDGAME_VP[slotIdx + 1];
+                            const milMet = me.resources.military >= milReq;
+
+                            return (
+                              <div key={slotIdx} className="flex flex-col gap-0.5">
+                                <div className="h-[22px] flex items-center justify-between px-0.5">
+                                  <div className="flex items-center">
+                                    {milReq > 0 && (
+                                      <span
+                                        className={milMet ? '' : 'opacity-65'}
+                                        title={`需達 ${milReq} 點軍事點數才可放置第 ${slotIdx + 1} 張領地卡`}
+                                      >
+                                        <ResourceIcon
+                                          type="military"
+                                          value={milReq}
+                                          size={21}
+                                        />
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center">
+                                    {ladderVp > 0 && (
+                                      <span
+                                        className={
+                                          me.cards.territory.length >= slotIdx + 1
+                                            ? ''
+                                            : 'opacity-55'
+                                        }
+                                        title={`持有 ${slotIdx + 1} 張領地卡，遊戲結束時獲得 ${ladderVp} 點勝利點數`}
+                                      >
+                                        <ResourceIcon
+                                          type="vp"
+                                          value={ladderVp}
+                                          size={22}
+                                          isEndgame
+                                        />
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {card ? (
+                                  <CardVisual
+                                    card={card}
+                                    variant="mini"
+                                    onHover={onHoverCard}
+                                  />
+                                ) : (
+                                  <div className="h-[60px] rounded-md border-2 border-dashed border-[#5c8c64]/65 bg-[#eef5e9]/75 flex flex-col items-center justify-center">
+                                    {milReq > 0 ? (
+                                      <ResourceIcon
+                                        type="military"
+                                        value={milReq}
+                                        size={26}
+                                        className={milMet ? 'opacity-75' : 'opacity-45'}
+                                      />
+                                    ) : (
+                                      <TowerMiniIcon
+                                        color="territory"
+                                        size={21}
+                                        className="opacity-35"
+                                      />
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 2. 建築 6 槽 */}
+                      <div className="relative overflow-hidden rounded-xl border-2 border-[#945e14] bg-[#f4e5c8] p-1.5 space-y-1">
+                        <ProductionBackdrop />
+                        <div className="relative z-10 flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <TowerMiniIcon
+                              color="building"
+                              size={18}
+                              label={`${me.cards.building.length}`}
+                            />
+                            <span className="text-xs font-black text-[#6b3f08]">
+                              建築
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-black text-[#7c4a12]">
+                            {me.cards.building.length} / 6
+                          </span>
+                        </div>
+
+                        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                          {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
+                            const cid = me.cards.building[slotIdx];
+                            const card = cid ? getCardById(cid) : undefined;
+                            return card ? (
+                              <CardVisual
+                                key={slotIdx}
+                                card={card}
+                                variant="mini"
+                                onHover={onHoverCard}
+                              />
+                            ) : (
+                              <div
+                                key={slotIdx}
+                                className="h-[60px] rounded-md border-2 border-dashed border-[#a67c44]/65 bg-[#fbf2dd]/75 flex items-center justify-center"
+                              >
+                                <TowerMiniIcon
+                                  color="building"
+                                  size={21}
+                                  className="opacity-35"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 3. 角色與投資雙欄區 */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                        <div className="rounded-xl border-2 border-[#1f508a] bg-[#e3ecf7] p-1.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <TowerMiniIcon
+                                color="character"
+                                size={18}
+                                label={`${me.cards.character.length}`}
+                              />
+                              <span className="text-xs font-black text-[#173c69]">
+                                角色
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5, 6].map((cnt) => {
+                                const reached = me.cards.character.length === cnt;
+                                return (
+                                  <span
+                                    key={cnt}
+                                    title={`持有 ${cnt} 張角色卡，遊戲結束時獲得 ${CHARACTER_ENDGAME_VP[cnt]} 點勝利點數`}
+                                    className={
+                                      reached
+                                        ? 'scale-110 transition-transform'
+                                        : 'opacity-45'
+                                    }
+                                  >
+                                    <ResourceIcon
+                                      type="vp"
+                                      value={CHARACTER_ENDGAME_VP[cnt]}
+                                      size={reached ? 23 : 19}
+                                      isEndgame={reached}
+                                    />
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {me.cards.character.length > 0 ? (
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {me.cards.character.map((cid, idx) => {
+                                const card = getCardById(cid);
+                                return card ? (
+                                  <CardVisual
+                                    key={`${cid}-${idx}`}
+                                    card={card}
+                                    variant="mini"
+                                    onHover={onHoverCard}
+                                  />
+                                ) : null;
+                              })}
+                            </div>
+                          ) : (
+                            <div
+                              className="h-[44px] rounded-md border-2 border-dashed border-[#7096c4]/60 bg-[#eef4fb]/75 flex items-center justify-center"
+                              title={`目前角色卡遊戲結束獎勵：${characterEndgameVp} 點勝利點數`}
+                            >
+                              <TowerMiniIcon
+                                color="character"
+                                size={20}
+                                className="opacity-35"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="rounded-xl border-2 border-[#5d2685] bg-[#ede3f7] p-1.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <TowerMiniIcon
+                                color="venture"
+                                size={18}
+                                label={`${me.cards.venture.length}`}
+                              />
+                              <span className="text-xs font-black text-[#441963]">
+                                投資
+                              </span>
+                            </div>
+                            <div title="持有投資卡遊戲結束時累計獲得的勝利點數">
+                              <ResourceIcon
+                                type="vp"
+                                value={ventureEndgameVpTotal}
+                                size={24}
+                                isEndgame
+                              />
+                            </div>
+                          </div>
+
+                          {me.cards.venture.length > 0 ? (
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {me.cards.venture.map((cid, idx) => {
+                                const card = getCardById(cid);
+                                return card ? (
+                                  <CardVisual
+                                    key={`${cid}-${idx}`}
+                                    card={card}
+                                    variant="mini"
+                                    onHover={onHoverCard}
+                                  />
+                                ) : null;
+                              })}
+                            </div>
+                          ) : (
+                            <div className="h-[44px] rounded-md border-2 border-dashed border-[#9670b5]/60 bg-[#f4eefb]/75 flex items-center justify-center">
+                              <TowerMiniIcon
+                                color="venture"
+                                size={20}
+                                className="opacity-35"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* ================= 頂部中央羊皮紙拉耳（純圖示：四色持卡數 ＋ 展開/收合箭頭） ================= */}
+        <div className="flex items-center gap-2 -mb-0.5 z-10">
+          <button
+            type="button"
+            onClick={() => {
+              if (!expanded && leaderOpen) onToggleLeaderTray?.();
+              setExpanded((v) => !v);
+            }}
+            title={expanded ? '收合個人板' : '展開個人板'}
+            className="parchment-scroll rounded-t-xl border-b-0 px-3.5 py-1 text-[#2b170a] flex items-center gap-2 hover:brightness-105 transition shadow"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {(
+                ['territory', 'character', 'building', 'venture'] as const
+              ).map((c) => (
+                <TowerMiniIcon
+                  key={c}
+                  color={c}
+                  size={20}
+                  label={`${me.cards[c].length}`}
+                />
+              ))}
+            </span>
+            {expanded ? (
+              <ChevronDown className="w-4 h-4 text-[#5c3917]" />
+            ) : (
+              <ChevronUp className="w-4 h-4 text-[#5c3917]" />
+            )}
+          </button>
+
+          {/* 領袖卡抽屜按鈕（進階模式持有或打出領袖時顯示） */}
+          {me.leaders.length > 0 && onToggleLeaderTray && (
+            <button
+              type="button"
+              onClick={() => {
+                if (expanded) setExpanded(false);
+                onToggleLeaderTray();
+              }}
+              className={`rounded-t-xl border-2 border-b-0 px-3 py-1 text-xs font-black flex items-center gap-1.5 transition shadow ${
+                leaderOpen
+                  ? 'bg-[#3b2414] border-[#d6b272] text-[#fde68a]'
+                  : hasLeaderPrompt
+                  ? 'bg-gradient-to-r from-[#b45309] to-[#d97706] border-[#fde047] text-white animate-pulse'
+                  : 'parchment-scroll text-[#3a2210] hover:brightness-105'
+              }`}
+              title="展開／收合領袖卡"
+            >
+              <Crown className="w-3.5 h-3.5 text-[#facc15]" />
+              <span>
+                領袖 {myPlayedLeaderCount}/{myPlayedLeaderCount + myHandLeaderCount}
+              </span>
+            </button>
+          )}
+
+          {/* 方案 A：已放置棋子但有可執行領袖時，提供醒目結束回合按鈕 */}
+          {isMyActionTurn && G.turnMainActionDone && onEndTurnAfterMain && (
+            <button
+              type="button"
+              onClick={onEndTurnAfterMain}
+              className="flex items-center gap-1 px-3.5 py-1 rounded-t-xl bg-[#15803d] hover:bg-[#166534] border-2 border-b-0 border-[#fde047] text-white font-black text-xs shadow-lg"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#fde047]" />
+              結束回合
+            </button>
+          )}
+
+          {isMyActionTurn && !G.turnMainActionDone && !canMakeMove && (
+            <button
+              type="button"
+              onClick={onPassTurn}
+              className="flex items-center gap-1 px-3 py-1 rounded-t-xl bg-amber-400 hover:bg-amber-300 border-2 border-b-0 border-[#3b2414] text-[#2b170a] font-extrabold text-xs shadow"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              無合法格・跳過回合
+            </button>
+          )}
+        </div>
+
+        {/* ================= 底部雕刻橡木實體托盤（資源堆 ＋ 一體化大圖示指標 ＋ 4 枚立體大棋子） ================= */}
+        <div
+          className={`wood-tray w-full rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 transition-shadow ${
+            isMyActionTurn
+              ? 'ring-2 ring-[#fde047]/80 shadow-[0_0_24px_rgba(250,204,21,0.3)]'
+              : ''
+          }`}
+        >
+          {/* 左段：4 格實體資源凹槽 */}
+          <div className="flex flex-wrap items-center gap-2">
+            {PRIMARY_PILES.map((res) => {
+              const delta = deltas[res];
+              return (
+                <div
+                  key={res}
+                  title={`${RESOURCE_LABELS[res]}：${me.resources[res]}`}
+                  className="wood-well relative rounded-lg px-2.5 py-1 flex items-center gap-2 min-w-[88px] justify-between"
+                >
+                  <ResourcePileGraphic type={res} />
+                  <motion.span
+                    key={`${res}-${me.resources[res]}`}
+                    initial={delta ? { scale: 1.4 } : false}
+                    animate={{ scale: 1 }}
+                    className="text-lg font-black text-[#fff3d6] tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]"
+                  >
+                    {me.resources[res]}
+                  </motion.span>
+
+                  <AnimatePresence>
+                    {delta !== undefined && delta !== 0 && (
+                      <motion.span
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: -18 }}
+                        exit={{ opacity: 0, y: -26 }}
+                        transition={{ duration: 0.9 }}
+                        className={`absolute -top-2 right-1.5 text-xs font-black pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${
+                          delta > 0 ? 'text-emerald-300' : 'text-rose-300'
+                        }`}
+                      >
+                        {delta > 0 ? `+${delta}` : delta}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+
+            {/* 中左：三大軌跡數值（一體化大號無框實體圖示） */}
+            <div className="wood-well rounded-lg px-2.5 py-1 flex items-center gap-2.5">
+              {TRACK_RESOURCES.map((res) => {
+                const delta = deltas[res];
+                return (
+                  <div
+                    key={res}
+                    title={`${RESOURCE_LABELS[res]}：${me.resources[res]}`}
+                    className="relative flex items-center justify-center"
+                  >
+                    <motion.div
+                      key={`${res}-${me.resources[res]}`}
+                      initial={delta ? { scale: 1.3 } : false}
+                      animate={{ scale: 1 }}
+                    >
+                      <ResourceIcon
+                        type={res}
+                        value={me.resources[res]}
+                        size={36}
+                      />
+                    </motion.div>
+                    <AnimatePresence>
+                      {delta !== undefined && delta !== 0 && (
+                        <motion.span
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: -18 }}
+                          exit={{ opacity: 0, y: -26 }}
+                          transition={{ duration: 0.9 }}
+                          className={`absolute -top-3 right-0 text-xs font-black pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                            delta > 0 ? 'text-emerald-300' : 'text-rose-300'
+                          }`}
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 右段：4 枚放大版立體圓柱木質家族成員棋子凹槽 */}
+          <div
+            className={`wood-well rounded-lg px-2.5 py-0.5 flex items-center gap-1.5 min-h-[58px] ${
+              isMyActionTurn ? 'ring-1 ring-[#fde047]/65' : ''
+            }`}
+          >
+            {me.availableWorkers.length === 0 ? (
+              <span className="text-xs font-bold text-[#e5cfa6]/70 px-3">
+                本輪成員已全數落子
+              </span>
+            ) : (
+              me.availableWorkers.map((color) => (
+                <DraggablePawnSlot
+                  key={color}
+                  playerColor={me.color}
+                  workerColor={color}
+                  value={getEffectiveBaseDieValue(G, myPlayerID, color)}
+                  selected={selectedWorker === color}
+                  canDrag={isMyActionTurn && !G.turnMainActionDone}
+                  onClick={() => onSelectWorker(color)}
+                />
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

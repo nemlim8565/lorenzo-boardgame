@@ -1,0 +1,740 @@
+import { describe, expect, it } from 'vitest';
+import { ALL_CARDS, getCardsByColorAndPeriod } from './cards';
+import {
+  EXCOMMUNICATION_TILES,
+  getExcommunicationsByPeriod,
+} from './excommunications';
+import { calculateActionValue } from './modifiers';
+import {
+  CARD_COLORS,
+  calculateFinalScores,
+  chooseCouncilPrivilege,
+  createInitialState,
+  declinePendingAction,
+  getFaithTrackVp,
+  passUnplayableTurn,
+  placeWorker,
+  reorderTurnOrder,
+  resolveBonusHarvest,
+  resolveBonusProduction,
+  resolveBonusTowerAction,
+  resolveVaticanDecision,
+} from './reducers';
+import { scanBoardHighlights, simulateAction } from './simulator';
+import type { ActionDraft, GameState, Period, RngFn } from './types';
+import { hasAnyLegalMove, validateAction } from './validators';
+
+function createSeededRng(seed = 42): RngFn {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+function makeControlledState(
+  playerIds: string[],
+  dice = { black: 5, white: 3, orange: 1 },
+  excommunicationTiles?: [string, string, string]
+): GameState {
+  const state = createInitialState({
+    playerIds,
+    excommunicationTiles,
+    rng: createSeededRng(100),
+  });
+  state.dice = { ...dice };
+  return state;
+}
+
+describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
+  describe('0. 完整基礎版資料完整性校對（96 張發展卡 + 21 片教會懲罰板塊）', () => {
+    it('應包含精確 96 張發展卡（4 色 × 3 時期 × 8 張）且 ID 均不重複', () => {
+      expect(ALL_CARDS).toHaveLength(96);
+      const idSet = new Set(ALL_CARDS.map((c) => c.id));
+      expect(idSet.size).toBe(96);
+
+      for (const color of CARD_COLORS) {
+        for (const period of [1, 2, 3] as Period[]) {
+          expect(getCardsByColorAndPeriod(color, period)).toHaveLength(8);
+        }
+      }
+    });
+
+    it('應包含精確 21 片教會懲罰板塊（3 時期 × 7 片）且 ID 均不重複', () => {
+      expect(EXCOMMUNICATION_TILES).toHaveLength(21);
+      const idSet = new Set(EXCOMMUNICATION_TILES.map((t) => t.id));
+      expect(idSet.size).toBe(21);
+
+      for (const period of [1, 2, 3] as Period[]) {
+        expect(getExcommunicationsByPeriod(period)).toHaveLength(7);
+      }
+    });
+  });
+
+  describe('1. 初始設置與人數差異規則', () => {
+    it('2/3/4 人局應發放正確初始資源（2木2石3僕）與順位金錢（5/6/7/8）', () => {
+      const s2 = createInitialState({
+        playerIds: ['0', '1'],
+        rng: createSeededRng(1),
+      });
+      expect(s2.players['0'].resources).toMatchObject({
+        wood: 2,
+        stone: 2,
+        servant: 3,
+        coin: 5,
+        vp: 0,
+        military: 0,
+        faith: 0,
+      });
+      expect(s2.players['1'].resources.coin).toBe(6);
+
+      const s4 = createInitialState({
+        playerIds: ['0', '1', '2', '3'],
+        rng: createSeededRng(2),
+      });
+      expect(s4.players['0'].resources.coin).toBe(5);
+      expect(s4.players['1'].resources.coin).toBe(6);
+      expect(s4.players['2'].resources.coin).toBe(7);
+      expect(s4.players['3'].resources.coin).toBe(8);
+      expect(s4.excommunicationTiles).toHaveLength(3);
+    });
+
+    it('2 人局應禁用收成/生產右側大行動格，3 人局開放大行動格但套用 -3 懲罰', () => {
+      const s2 = makeControlledState(['0', '1'], { black: 6, white: 4, orange: 2 });
+      expect(
+        validateAction(s2, '0', {
+          workerColor: 'black',
+          target: { type: 'harvest', isMulti: true },
+          servantsSpent: 0,
+        }).isValid
+      ).toBe(false);
+
+      const s3 = makeControlledState(['0', '1', '2'], { black: 6, white: 3, orange: 1 });
+      const breakdownValid = calculateActionValue(s3, '0', {
+        workerColor: 'black',
+        target: { type: 'harvest', isMulti: true },
+        servantsSpent: 0,
+      });
+      expect(breakdownValid.finalValue).toBe(3);
+      expect(
+        validateAction(s3, '0', {
+          workerColor: 'white',
+          target: { type: 'production', isMulti: true },
+          servantsSpent: 0,
+        }).isValid
+      ).toBe(false);
+      expect(
+        validateAction(s3, '0', {
+          workerColor: 'white',
+          target: { type: 'production', isMulti: true },
+          servantsSpent: 1,
+        }).isValid
+      ).toBe(true);
+    });
+
+    it('未滿 4 人局僅開放前 2 格市場，4 人局開放全部 4 格（含市場格 4 雙特權）', () => {
+      const s3 = makeControlledState(['0', '1', '2'], { black: 4, white: 4, orange: 4 });
+      expect(
+        validateAction(s3, '0', {
+          workerColor: 'black',
+          target: { type: 'market', slotIndex: 2 },
+          servantsSpent: 0,
+        }).isValid
+      ).toBe(false);
+
+      const s4 = makeControlledState(['0', '1', '2', '3'], { black: 4, white: 4, orange: 4 });
+      const resMarket4 = placeWorker(s4, '0', {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 3 },
+        servantsSpent: 0,
+      });
+      expect(resMarket4.ok).toBe(true);
+      expect(resMarket4.state.pendingActions).toHaveLength(1);
+      expect(
+        chooseCouncilPrivilege(resMarket4.state, '0', ['coins', 'coins']).ok
+      ).toBe(false);
+      const good = chooseCouncilPrivilege(resMarket4.state, '0', ['coins', 'faith']);
+      expect(good.ok).toBe(true);
+      expect(good.state.players['0'].resources.coin).toBe(7);
+      expect(good.state.players['0'].resources.faith).toBe(1);
+    });
+  });
+
+  describe('2. 高塔規則、塔稅、同塔限制、領地軍事門檻與投資雙付款', () => {
+    it('1~4 樓點數檢核（1/3/5/7）、塔稅、同塔有色限制與中立成員例外', () => {
+      const state = makeControlledState(['0', '1'], { black: 6, white: 6, orange: 6 });
+      state.towers.territory[0].cardId = 't1_1';
+      state.towers.territory[1].cardId = 't1_2';
+      state.players['0'].resources.coin = 5;
+      state.players['1'].resources.coin = 2;
+
+      const r1 = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 1 },
+        servantsSpent: 0,
+      });
+      expect(r1.ok).toBe(true);
+
+      // 玩家 1 付不起 3 元塔稅
+      const vTaxFail = validateAction(r1.state, '1', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 2 },
+        servantsSpent: 0,
+      });
+      expect(vTaxFail.isValid).toBe(false);
+      expect(vTaxFail.towerTax).toBe(3);
+
+      const r2 = placeWorker(r1.state, '1', {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      });
+      expect(r2.ok).toBe(true);
+
+      // 玩家 0 同塔第二枚有色成員禁止
+      expect(
+        validateAction(r2.state, '0', {
+          workerColor: 'white',
+          target: { type: 'tower', color: 'territory', floor: 2 },
+          servantsSpent: 0,
+        }).isValid
+      ).toBe(false);
+
+      // 中立成員 + 3 僕人可進且付 3 元塔稅
+      r2.state.players['0'].resources.servant = 4;
+      const r3 = placeWorker(r2.state, '0', {
+        workerColor: 'neutral',
+        target: { type: 'tower', color: 'territory', floor: 2 },
+        servantsSpent: 3,
+      });
+      expect(r3.ok).toBe(true);
+      expect(r3.state.players['0'].resources.coin).toBe(2);
+    });
+
+    it('領地卡軍事門檻（0/0/3/7/12/18）且不消耗軍事點數', () => {
+      const state = makeControlledState(['0', '1'], { black: 6, white: 6, orange: 6 });
+      state.towers.territory[0].cardId = 't1_4';
+      state.players['0'].cards.territory = ['t1_1', 't1_2'];
+      state.players['0'].resources.military = 2;
+
+      expect(
+        validateAction(state, '0', {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'territory', floor: 1 },
+          servantsSpent: 0,
+        }).isValid
+      ).toBe(false);
+
+      state.players['0'].resources.military = 3;
+      const exec = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 1 },
+        servantsSpent: 0,
+      });
+      expect(exec.ok).toBe(true);
+      expect(exec.state.players['0'].resources.military).toBe(3);
+    });
+
+    it('紫色投資卡支援「資源 vs 軍事」二選一付款，並檢查軍事門檻與消耗', () => {
+      const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
+      // v1_5 資助修道會：費 3 金 或（需 5 軍事付 2 軍事），立即 +2 信仰 +1 僕
+      state.towers.venture[0].cardId = 'v1_5';
+      state.players['0'].resources.coin = 1; // 金錢不夠
+      state.players['0'].resources.military = 4; // 未達 5 門檻
+
+      expect(
+        validateAction(state, '0', {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'venture', floor: 1 },
+          servantsSpent: 0,
+          ventureCostChoice: 'resource',
+        }).isValid
+      ).toBe(false);
+
+      expect(
+        validateAction(state, '0', {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'venture', floor: 1 },
+          servantsSpent: 0,
+          ventureCostChoice: 'military',
+        }).isValid
+      ).toBe(false);
+
+      state.players['0'].resources.military = 5;
+      const exec = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'venture', floor: 1 },
+        servantsSpent: 0,
+        ventureCostChoice: 'military',
+      });
+      expect(exec.ok).toBe(true);
+      expect(exec.state.players['0'].resources.military).toBe(3); // 5 - 2
+      expect(exec.state.players['0'].resources.faith).toBe(2);
+      expect(exec.state.players['0'].resources.coin).toBe(1); // 未扣金錢
+    });
+
+    it('角色卡永久修正與折扣（石匠大師 +2 建築且折 1 木或 1 石；苦行傳教士禁 3/4 樓格獎）', () => {
+      const state = makeControlledState(['0', '1'], { black: 3, white: 3, orange: 3 });
+      // c1_2 石匠大師：拿建築卡 +2 點，折抵 1 木或 1 石
+      state.players['0'].cards.character = ['c1_2'];
+      // b1_4 木匠作坊：費 2 木 1 金，放 3 樓（需 5 點，黑骰 3 + 石匠 2 = 5）
+      state.towers.building[2].cardId = 'b1_4';
+      state.players['0'].resources.wood = 1; // 原需 2 木，靠石匠折 1 木只要 1 木
+      state.players['0'].resources.coin = 1;
+
+      const exec = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'building', floor: 3 },
+        servantsSpent: 0,
+        discountAllocations: { wood: 1 },
+      });
+      expect(exec.ok).toBe(true);
+      expect(exec.state.players['0'].resources.wood).toBe(0);
+      expect(exec.state.players['0'].resources.military).toBe(1); // 建築塔 3 樓格獎 +1 軍事
+
+      // 苦行傳教士 c1_7：無法拿高塔 3、4 樓格獎
+      const s2 = makeControlledState(['0', '1'], { black: 6, white: 6, orange: 6 });
+      s2.players['0'].cards.character = ['c1_7'];
+      s2.towers.territory[2].cardId = 't1_4'; // 領地塔 3 樓原給 +1 木
+      const beforeWood = s2.players['0'].resources.wood;
+      const rPreacher = placeWorker(s2, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 3 },
+        servantsSpent: 0,
+      });
+      expect(rPreacher.ok).toBe(true);
+      expect(rPreacher.state.players['0'].resources.wood).toBe(beforeWood); // 未領到 3 樓格獎
+    });
+  });
+
+  describe('3. 生產暫存區（Production Buffer）與多方案轉換', () => {
+    it('建築 A 產出的金錢不可供同一輪建築 B 消耗，且支援手動指定選項或略過', () => {
+      const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
+      // b1_4 木匠作坊 (4): 1木→3金 或 2木→5金
+      // b1_1 鑄幣工坊 (5): 1金→3VP 或 2金→5VP
+      state.players['0'].cards.building = ['b1_4', 'b1_1'];
+      state.players['0'].resources.wood = 2;
+      state.players['0'].resources.coin = 0; // 生產前沒有金錢
+      state.players['0'].resources.vp = 0;
+
+      // 選擇 b1_4 方案 1（2木→5金），b1_1 看不到暫存區的 5 金與個人板塊 2 金 -> 無法發動
+      const res = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'production', isMulti: false },
+        servantsSpent: 0,
+        productionChoices: { b1_4: 1, b1_1: 0 },
+      });
+      expect(res.ok).toBe(true);
+      expect(res.state.players['0'].resources.wood).toBe(0);
+      expect(res.state.players['0'].resources.coin).toBe(7); // 2(個人板塊) + 5(b1_4)
+      expect(res.state.players['0'].resources.vp).toBe(0); // b1_1 未能使用暫存區金錢
+
+      // 測試明確跳過轉換（null）
+      const resSkip = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'production', isMulti: false },
+        servantsSpent: 0,
+        productionChoices: { b1_4: null, b1_1: null },
+      });
+      expect(resSkip.ok).toBe(true);
+      expect(resSkip.state.players['0'].resources.wood).toBe(2); // 未消耗木頭
+      expect(resSkip.state.players['0'].resources.coin).toBe(2); // 僅個人板塊 2 金
+    });
+  });
+
+  describe('4. 連鎖動作堆疊（Action Stack）', () => {
+    it('拿取「城防司令 c2_1」→ 觸發免費領地塔行動 → 拿取「繁華大城 t3_2」→ 觸發議會特權，清空堆疊後才換人', () => {
+      const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
+      // c2_1 城防司令：費 4 金，立即 +2 軍事，免費點數 6 領地高塔行動
+      state.towers.character[0].cardId = 'c2_1';
+      // t3_2 繁華大城（放領地塔 3 樓，需 5 點）：立即 +1 議會特權
+      state.towers.territory[2].cardId = 't3_2';
+      state.players['0'].resources.coin = 5;
+
+      // 1. 玩家 0 拿 c2_1
+      const step1 = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'character', floor: 1 },
+        servantsSpent: 0,
+      });
+      expect(step1.ok).toBe(true);
+      expect(step1.state.currentPlayerIndex).toBe(0); // 堆疊未空，不換人
+      expect(step1.state.pendingActions).toHaveLength(1);
+      expect(step1.state.pendingActions[0].type).toBe('BONUS_TOWER_ACTION');
+      expect(step1.state.players['0'].resources.military).toBe(2);
+
+      // 2. 執行連鎖免費領地高塔行動拿取 3 樓的 t3_2（點數 6 >= 5，免放工人）
+      const step2 = resolveBonusTowerAction(step1.state, '0', {
+        color: 'territory',
+        floor: 3,
+        servantsSpent: 0,
+      });
+      expect(step2.ok).toBe(true);
+      expect(step2.state.currentPlayerIndex).toBe(0); // 連鎖推入議會特權，仍不換人！
+      expect(step2.state.pendingActions).toHaveLength(1);
+      expect(step2.state.pendingActions[0].type).toBe('COUNCIL_PRIVILEGE');
+      expect(step2.state.players['0'].cards.territory).toContain('t3_2');
+      expect(step2.state.towers.territory[2].worker).toBeNull(); // 免費拿卡不佔格
+
+      // 3. 選擇議會特權 → 堆疊清空 → 正式交棒給玩家 1
+      const step3 = chooseCouncilPrivilege(step2.state, '0', ['faith']);
+      expect(step3.ok).toBe(true);
+      expect(step3.state.pendingActions).toHaveLength(0);
+      expect(step3.state.players['0'].resources.faith).toBe(1);
+      expect(step3.state.currentPlayerIndex).toBe(1);
+    });
+
+    it('免費收成／免費生產連鎖可加僕人、套用生產選項，亦允許選擇放棄', () => {
+      const state = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
+      // v1_7 整修道路網：費 2木 1石，立即免費點數 4 收成
+      state.towers.venture[0].cardId = 'v1_7';
+      state.players['0'].cards.territory = ['t1_2']; // 收成(5)：+3 木頭
+      state.players['0'].resources.wood = 2;
+      state.players['0'].resources.stone = 1;
+      state.players['0'].resources.servant = 2;
+
+      const s1 = placeWorker(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'venture', floor: 1 },
+        servantsSpent: 0,
+      });
+      expect(s1.ok).toBe(true);
+      expect(s1.state.pendingActions[0].type).toBe('BONUS_HARVEST');
+
+      // 補 1 僕人讓免費收成從 4 → 5，成功觸發 t1_2 (+3 木頭) + 個人板塊 (+1木+1石+1僕)
+      const s2 = resolveBonusHarvest(s1.state, '0', { servantsSpent: 1 });
+      expect(s2.ok).toBe(true);
+      expect(s2.state.players['0'].resources.wood).toBe(4); // 0 + 1(個人) + 3(t1_2)
+      expect(s2.state.currentPlayerIndex).toBe(1);
+
+      // 測試放棄免費連鎖（例如 v1_8 建設水道橋）
+      const sDecline0 = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
+      sDecline0.towers.venture[0].cardId = 'v1_8';
+      const d1 = placeWorker(sDecline0, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'venture', floor: 1 },
+        servantsSpent: 0,
+      });
+      expect(d1.ok).toBe(true);
+      expect(d1.state.pendingActions[0].type).toBe('BONUS_PRODUCTION');
+      const d2 = declinePendingAction(d1.state, '0');
+      expect(d2.ok).toBe(true);
+      expect(d2.state.pendingActions).toHaveLength(0);
+      expect(d2.state.currentPlayerIndex).toBe(1);
+
+      // 測試 resolveBonusProduction
+      const bProdState = placeWorker(sDecline0, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'venture', floor: 1 },
+        servantsSpent: 0,
+      }).state;
+      const pDone = resolveBonusProduction(bProdState, '0', { servantsSpent: 0 });
+      expect(pDone.ok).toBe(true);
+      expect(pDone.state.currentPlayerIndex).toBe(1);
+    });
+  });
+
+  describe('5. 21 片教會懲罰板塊核心機制驗證', () => {
+    it('第 1 時期懲罰：金錢減產 (ex_1_2) 與有色骰 -1 (ex_1_7)', () => {
+      const s1 = makeControlledState(
+        ['0', '1'],
+        { black: 4, white: 4, orange: 4 },
+        ['ex_1_2', 'ex_2_5', 'ex_3_1']
+      );
+      s1.players['0'].excommunicatedPeriods = [1];
+      const beforeCoin = s1.players['0'].resources.coin;
+      // 進市場格 1 原得 5 金，受 ex_1_2 減 1 金 -> 只得 4 金
+      const r1 = placeWorker(s1, '0', {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      });
+      expect(r1.ok).toBe(true);
+      expect(r1.state.players['0'].resources.coin).toBe(beforeCoin + 4);
+
+      const s2 = makeControlledState(
+        ['0', '1'],
+        { black: 4, white: 4, orange: 4 },
+        ['ex_1_7', 'ex_2_5', 'ex_3_1']
+      );
+      s2.players['0'].excommunicatedPeriods = [1];
+      const bdColored = calculateActionValue(s2, '0', {
+        workerColor: 'black',
+        target: { type: 'council' },
+        servantsSpent: 0,
+      });
+      expect(bdColored.finalValue).toBe(3); // 4 - 1
+      const bdNeutral = calculateActionValue(s2, '0', {
+        workerColor: 'neutral',
+        target: { type: 'council' },
+        servantsSpent: 1,
+      });
+      expect(bdNeutral.finalValue).toBe(1); // 中立成員不受有色骰 -1 影響
+    });
+
+    it('第 2 時期懲罰：逐出市集 (ex_2_5)、僕人 2:1 (ex_2_6) 與遲緩受罰 (ex_2_7)', () => {
+      const sMarketBan = makeControlledState(
+        ['0', '1'],
+        { black: 4, white: 4, orange: 4 },
+        ['ex_1_1', 'ex_2_5', 'ex_3_1']
+      );
+      sMarketBan.players['0'].excommunicatedPeriods = [2];
+      const vBan = validateAction(sMarketBan, '0', {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      });
+      expect(vBan.isValid).toBe(false);
+      expect(vBan.reasons.some((r) => r.includes('逐出市集'))).toBe(true);
+
+      const sServant2x = makeControlledState(
+        ['0', '1'],
+        { black: 3, white: 3, orange: 3 },
+        ['ex_1_1', 'ex_2_6', 'ex_3_1']
+      );
+      sServant2x.players['0'].excommunicatedPeriods = [2];
+      const bd = calculateActionValue(sServant2x, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 3 },
+        servantsSpent: 3, // 3 僕人 / 2 = +1 點 -> 3 + 1 = 4 < 5
+      });
+      expect(bd.servantRatio).toBe(2);
+      expect(bd.servants).toBe(1);
+      expect(bd.finalValue).toBe(4);
+
+      // 遲緩受罰 ex_2_7：玩家 0 在該輪跳過首次行動，由玩家 1 先動
+      const sSkip = makeControlledState(
+        ['0', '1'],
+        { black: 5, white: 5, orange: 5 },
+        ['ex_1_1', 'ex_2_7', 'ex_3_1']
+      );
+      sSkip.players['1'].excommunicatedPeriods = [2];
+      // 玩家 0 動完第 1 動，輪到受罰的玩家 1 -> 應自動跳過並輪回玩家 0！
+      const afterP0 = placeWorker(sSkip, '0', {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      });
+      expect(afterP0.ok).toBe(true);
+      expect(afterP0.state.players['1'].skippedFirstTurnThisRound).toBe(true);
+      expect(afterP0.state.currentPlayerIndex).toBe(0);
+    });
+
+    it('第 3 時期懲罰：抹除角色卡計分 (ex_3_1)、每 5 VP 扣 1 (ex_3_4) 與建築木石扣分 (ex_3_6)', () => {
+      const s1 = makeControlledState(
+        ['p1', 'p2'],
+        { black: 4, white: 4, orange: 4 },
+        ['ex_1_1', 'ex_2_1', 'ex_3_1']
+      );
+      s1.players['p1'].cards.character = ['c1_1', 'c1_2', 'c1_3']; // 原 6 VP -> 應變 0
+      s1.players['p1'].excommunicatedPeriods = [3];
+      const sc1 = calculateFinalScores(s1).find((x) => x.playerId === 'p1')!;
+      expect(sc1.characterVp).toBe(0);
+
+      const s4 = makeControlledState(
+        ['p1', 'p2'],
+        { black: 4, white: 4, orange: 4 },
+        ['ex_1_1', 'ex_2_1', 'ex_3_4']
+      );
+      s4.players['p1'].resources.vp = 23; // floor(23/5) = 4 -> 扣 4 VP
+      s4.players['p1'].excommunicatedPeriods = [3];
+      const sc4 = calculateFinalScores(s4).find((x) => x.playerId === 'p1')!;
+      expect(sc4.excommunicationPenaltyVp).toBe(-4);
+
+      const s6 = makeControlledState(
+        ['p1', 'p2'],
+        { black: 4, white: 4, orange: 4 },
+        ['ex_1_1', 'ex_2_1', 'ex_3_6']
+      );
+      // b1_1 費 1木3石 (=4), b1_2 費 3木1石 (=4) -> 合計扣 8 VP
+      s6.players['p1'].cards.building = ['b1_1', 'b1_2'];
+      s6.players['p1'].excommunicatedPeriods = [3];
+      const sc6 = calculateFinalScores(s6).find((x) => x.playerId === 'p1')!;
+      expect(sc6.excommunicationPenaltyVp).toBe(-8);
+    });
+  });
+
+  describe('6. 沙盒預演（simulateAction）與三色高亮掃描（scanBoardHighlights）', () => {
+    it('應正確區分綠（直接可去）、黃（補僕人可去含 +N 僕）、灰（不可去含原因）並計算精確 resourceDelta', () => {
+      const state = makeControlledState(['0', '1'], { black: 5, white: 3, orange: 1 });
+      state.towers.territory[0].cardId = 't1_2'; // 1F (需1), 立即 +1 木
+      state.towers.territory[3].cardId = 't1_4'; // 4F (需7), 樓層獎 +2 木
+      state.players['0'].resources.servant = 2; // 黑骰 5 + 2 僕 = 7
+
+      const highlights = scanBoardHighlights(state, '0', 'black')!;
+      expect(highlights.towers.territory[0]).toMatchObject({
+        status: 'green',
+        minServantsNeeded: 0,
+      });
+      expect(highlights.towers.territory[3]).toMatchObject({
+        status: 'yellow',
+        minServantsNeeded: 2,
+      });
+      // 2 人局市場格 3 為灰暗不可去
+      expect(highlights.market[2].status).toBe('gray');
+      expect(highlights.market[2].reasons.length).toBeGreaterThan(0);
+
+      // 預演拿取領地 4F（花 2 僕人）：應精確算出 servant -2、wood +2
+      const sim = simulateAction(state, '0', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'territory', floor: 4 },
+        servantsSpent: 2,
+      });
+      expect(sim.isValid).toBe(true);
+      expect(sim.minServantsNeeded).toBe(2);
+      expect(sim.resourceDelta.servant).toBe(-2);
+      expect(sim.resourceDelta.wood).toBe(2);
+    });
+  });
+
+  describe('7. 議會順位、教會報告、終局計分平手與完整 96 卡 6 輪模擬', () => {
+    it('議會宮殿順位重排、教會報告與軍事/總分平手規則正確', () => {
+      expect(
+        reorderTurnOrder(['p1', 'p2', 'p3', 'p4'], [
+          { playerId: 'p3' },
+          { playerId: 'p1' },
+          { playerId: 'p3' },
+        ])
+      ).toEqual(['p3', 'p1', 'p2', 'p4']);
+
+      const rng = createSeededRng(77);
+      const state = makeControlledState(['0', '1', '2'], { black: 5, white: 5, orange: 5 });
+      state.round = 2;
+      state.period = 1;
+      state.players['0'].availableWorkers = ['black'];
+      state.players['1'].availableWorkers = ['black'];
+      state.players['2'].availableWorkers = ['black'];
+      state.players['0'].resources.faith = 2;
+      state.players['1'].resources.faith = 4;
+      state.players['2'].resources.faith = 5;
+
+      let cur = state;
+      for (const pid of ['0', '1', '2']) {
+        const placed = placeWorker(
+          cur,
+          pid,
+          { workerColor: 'black', target: { type: 'council' }, servantsSpent: 0 },
+          rng
+        );
+        cur = chooseCouncilPrivilege(placed.state, pid, ['coins'], rng).state;
+      }
+
+      expect(cur.phase).toBe('VATICAN_REPORT');
+      expect(cur.players['0'].excommunicatedPeriods).toEqual([1]);
+      const d1 = resolveVaticanDecision(cur, '1', true, rng);
+      expect(d1.state.players['1'].resources.vp).toBe(getFaithTrackVp(4));
+      const d2 = resolveVaticanDecision(d1.state, '2', false, rng);
+      expect(d2.state.round).toBe(3);
+      expect(d2.state.period).toBe(2);
+
+      // 軍事第 1 名平手取消第 2 名 + 總分平手比第 6 輪順位
+      const tieState = makeControlledState(['p1', 'p2']);
+      tieState.turnOrder = ['p2', 'p1'];
+      tieState.players['p1'].resources = {
+        wood: 0, stone: 0, servant: 0, coin: 0, vp: 20, military: 5, faith: 0,
+      };
+      tieState.players['p2'].resources = {
+        wood: 0, stone: 0, servant: 0, coin: 0, vp: 20, military: 5, faith: 0,
+      };
+      const scores = calculateFinalScores(tieState);
+      expect(scores[0].playerId).toBe('p2');
+      expect(scores[0].militaryVp).toBe(5);
+      expect(scores[1].militaryVp).toBe(5);
+    });
+
+    it('使用完整 96 張發展卡與 21 片懲罰板塊自動跑完 6 輪（各時期不重複發牌並正確進 GAME_OVER）', () => {
+      const rng = createSeededRng(202602);
+      let state = createInitialState({
+        matchId: 'sim-96-cards',
+        playerIds: ['alice', 'bob'],
+        playerNames: { alice: '愛麗絲', bob: '鮑伯' },
+        rng,
+      });
+
+      const seenCardIds = new Set<string>();
+      let lastRoundRecorded = 0;
+      let safetySteps = 0;
+
+      while (state.phase !== 'GAME_OVER' && safetySteps < 400) {
+        safetySteps++;
+
+        if (state.round !== lastRoundRecorded) {
+          lastRoundRecorded = state.round;
+          for (const color of CARD_COLORS) {
+            for (const floor of state.towers[color]) {
+              expect(floor.cardId).not.toBeNull();
+              expect(seenCardIds.has(floor.cardId!)).toBe(false); // 96 張全場絕不重複！
+              seenCardIds.add(floor.cardId!);
+            }
+          }
+        }
+
+        if (state.phase === 'VATICAN_REPORT') {
+          const pending = state.pendingActions[0];
+          const res = resolveVaticanDecision(state, pending.playerId, true, rng);
+          expect(res.ok).toBe(true);
+          state = res.state;
+          continue;
+        }
+
+        if (state.pendingActions.length > 0) {
+          const pending = state.pendingActions[0];
+          if (pending.type === 'COUNCIL_PRIVILEGE') {
+            const count = Number(pending.payload.count ?? 1);
+            const pool = ['faith', 'coins', 'servants', 'wood_stone', 'military'] as const;
+            const res = chooseCouncilPrivilege(
+              state,
+              pending.playerId,
+              [...pool.slice(0, count)],
+              rng
+            );
+            expect(res.ok).toBe(true);
+            state = res.state;
+          } else {
+            const res = declinePendingAction(state, pending.playerId, rng);
+            expect(res.ok).toBe(true);
+            state = res.state;
+          }
+          continue;
+        }
+
+        const pid = state.turnOrder[state.currentPlayerIndex];
+        if (!hasAnyLegalMove(state, pid)) {
+          const passed = passUnplayableTurn(state, pid, rng);
+          expect(passed.ok).toBe(true);
+          state = passed.state;
+          continue;
+        }
+
+        const player = state.players[pid];
+        const workerColor = player.availableWorkers[0];
+
+        const candidates: ActionDraft[] = [
+          { workerColor, target: { type: 'tower', color: 'territory', floor: 1 }, servantsSpent: 0 },
+          { workerColor, target: { type: 'tower', color: 'character', floor: 1 }, servantsSpent: 0 },
+          { workerColor, target: { type: 'tower', color: 'building', floor: 1 }, servantsSpent: 0 },
+          { workerColor, target: { type: 'tower', color: 'venture', floor: 1 }, servantsSpent: 0 },
+          { workerColor, target: { type: 'harvest', isMulti: false }, servantsSpent: 0 },
+          { workerColor, target: { type: 'production', isMulti: false }, servantsSpent: 0 },
+          { workerColor, target: { type: 'market', slotIndex: 0 }, servantsSpent: 0 },
+          { workerColor, target: { type: 'market', slotIndex: 1 }, servantsSpent: 0 },
+          { workerColor, target: { type: 'council' }, servantsSpent: 0 },
+          { workerColor, target: { type: 'council' }, servantsSpent: player.resources.servant },
+        ];
+
+        const chosenDraft = candidates.find(
+          (draft) => validateAction(state, pid, draft).isValid
+        );
+        expect(chosenDraft).toBeDefined();
+        const res = placeWorker(state, pid, chosenDraft!, rng);
+        expect(res.ok).toBe(true);
+        state = res.state;
+      }
+
+      expect(state.phase).toBe('GAME_OVER');
+      expect(seenCardIds.size).toBe(96); // 6 輪 × 16 張 = 96 張完全發完且零重複！
+      expect(state.finalScores).toHaveLength(2);
+      expect(state.winnerId).toBe(state.finalScores![0].playerId);
+    });
+  });
+});

@@ -1,0 +1,53 @@
+import type { PersonalBonusTile } from './types';
+
+export const BASIC_PERSONAL_BONUS_TILE: PersonalBonusTile = {
+  id: 'basic_tile',
+  name: '基礎獎勵板塊',
+  isAdvanced: false,
+  harvestGain: { wood: 1, stone: 1, servant: 1 },
+  productionGain: { coin: 2, military: 1 },
+};
+
+// 進階模式 4 組非對稱個人獎勵板塊（開局依反向初始順位輪流挑選）
+export const ADVANCED_PERSONAL_BONUS_TILES: PersonalBonusTile[] = [
+  {
+    id: 'adv_tile_1',
+    name: '商貿工坊板塊',
+    isAdvanced: true,
+    harvestGain: { wood: 1, stone: 1, servant: 1 },
+    productionGain: { coin: 2, military: 1 },
+  },
+  {
+    id: 'adv_tile_2',
+    name: '軍備領主板塊',
+    isAdvanced: true,
+    harvestGain: { servant: 1, military: 2 },
+    productionGain: { wood: 1, stone: 1, coin: 1 },
+  },
+  {
+    id: 'adv_tile_3',
+    name: '修道院派板塊',
+    isAdvanced: true,
+    harvestGain: { wood: 1, stone: 1, faith: 1 },
+    productionGain: { coin: 2, servant: 1 },
+  },
+  {
+    id: 'adv_tile_4',
+    name: '城邦總督板塊',
+    isAdvanced: true,
+    harvestGain: { wood: 1, coin: 1, servant: 1 },
+    productionGain: { stone: 1, military: 1, faith: 1 },
+  },
+];
+
+export const ALL_PERSONAL_BONUS_TILES: PersonalBonusTile[] = [
+  BASIC_PERSONAL_BONUS_TILE,
+  ...ADVANCED_PERSONAL_BONUS_TILES,
+];
+
+export const PERSONAL_BONUS_TILE_BY_ID: Record<string, PersonalBonusTile> =
+  Object.fromEntries(ALL_PERSONAL_BONUS_TILES.map((t) => [t.id, t]));
+
+export function getPersonalBonusTileById(tileId: string): PersonalBonusTile {
+  return PERSONAL_BONUS_TILE_BY_ID[tileId] ?? BASIC_PERSONAL_BONUS_TILE;
+}

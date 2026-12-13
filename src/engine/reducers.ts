@@ -1,0 +1,2170 @@
+import { getCardById, getCardsByColorAndPeriod } from './cards';
+import { getExcommunicationsByPeriod } from './excommunications';
+import {
+  ALL_LEADERS,
+  checkLeaderRequirement,
+  getEffectiveLeaderDefinition,
+  getLeaderById,
+} from './leaders';
+import {
+  COUNCIL_PRIVILEGE_OPTIONS,
+  DEFAULT_PERSONAL_BONUS_TILE,
+} from './mockCards';
+import {
+  applyResourceGainPenalties,
+  calculateActionValue,
+  getPlayerExcommunicationTiles,
+  getVaticanSupportBonusVp,
+  hasDoubleCardImmediateResources,
+  hasNoTowerFloorBonus,
+  hasPlayableOrActivatableLeader,
+  hasSkipFirstTurnPenalty,
+} from './modifiers';
+import {
+  ADVANCED_PERSONAL_BONUS_TILES,
+  getPersonalBonusTileById,
+} from './personalBonusTiles';
+import type {
+  ActionDraft,
+  CardColor,
+  CardEffect,
+  ColoredDie,
+  CostDiscount,
+  CouncilPrivilegeOptionId,
+  DieColor,
+  FloorNumber,
+  GameState,
+  PendingAction,
+  Period,
+  PlayerColor,
+  PlayerScoreBreakdown,
+  PlayerState,
+  ResourceBundle,
+  ResourceType,
+  RngFn,
+  RoomSettings,
+  RoundNumber,
+  TowerFloor,
+} from './types';
+import {
+  type BonusTowerSelection,
+  hasAnyLegalMove,
+  validateAction,
+  validateBonusTowerAction,
+} from './validators';
+
+export const CARD_COLORS: CardColor[] = [
+  'territory',
+  'character',
+  'building',
+  'venture',
+];
+
+export const ALL_WORKERS: DieColor[] = ['black', 'white', 'orange', 'neutral'];
+export const PLAYER_COLORS: PlayerColor[] = ['red', 'blue', 'green', 'yellow'];
+export const INITIAL_COINS_BY_ORDER = [5, 6, 7, 8] as const;
+
+export const TERRITORY_ENDGAME_VP = [0, 0, 0, 1, 4, 10, 20] as const;
+export const CHARACTER_ENDGAME_VP = [0, 1, 3, 6, 10, 15, 21] as const;
+
+export const VATICAN_FAITH_REQUIREMENT: Record<Period, number> = {
+  1: 3,
+  2: 4,
+  3: 5,
+};
+
+// 官方《輝煌的羅倫佐》信仰軌對照表（0~15+ FP）
+export const FAITH_TRACK_VP = [
+  0, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 17, 19, 22, 25, 30,
+] as const;
+
+export const TOWER_FLOOR_BONUSES: Record<
+  CardColor,
+  Partial<Record<FloorNumber, ResourceBundle>>
+> = {
+  territory: { 3: { wood: 1 }, 4: { wood: 2 } },
+  character: { 3: { stone: 1 }, 4: { stone: 2 } },
+  building: { 3: { military: 1 }, 4: { military: 2 } },
+  venture: { 3: { coin: 1 }, 4: { coin: 2 } },
+};
+
+export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
+  useAdvancedRules: false,
+  timerMode: 'NONE',
+  baseTurnSeconds: 90,
+  initialTimeBankSeconds: 600,
+  periodTimeBankBonusSeconds: 180,
+  extendSeconds: 60,
+  maxExtendsPerTurn: 2,
+  showLiveEstimatedScore: false,
+};
+
+export interface ActionExecutionResult {
+  ok: boolean;
+  state: GameState;
+  error?: string;
+  reasons?: string[];
+}
+
+export interface CreateInitialStateOptions {
+  matchId?: string;
+  playerIds: string[];
+  playerNames?: Record<string, string>;
+  settings?: Partial<RoomSettings>;
+  excommunicationTiles?: [string, string, string];
+  startInLobby?: boolean;
+  randomizeTurnOrder?: boolean;
+  rng?: RngFn;
+}
+
+function cloneState(state: GameState): GameState {
+  // 使用 JSON 深拷貝而非 structuredClone，確保傳入 boardgame.io Immer Proxy 時不會拋出 DataCloneError
+  return JSON.parse(JSON.stringify(state)) as GameState;
+}
+
+function shuffle<T>(items: T[], rng: RngFn): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function rollDie(rng: RngFn): number {
+  return Math.floor(rng() * 6) + 1;
+}
+
+export function getFaithTrackVp(faith: number): number {
+  if (faith <= 0) return 0;
+  if (faith >= FAITH_TRACK_VP.length) {
+    return FAITH_TRACK_VP[FAITH_TRACK_VP.length - 1];
+  }
+  return FAITH_TRACK_VP[faith];
+}
+
+function addResourcesRaw(
+  target: Record<ResourceType, number>,
+  bundle: ResourceBundle
+): void {
+  for (const [key, amount] of Object.entries(bundle)) {
+    const res = key as ResourceType;
+    if (!amount) continue;
+    target[res] = Math.max(0, target[res] + amount);
+  }
+}
+
+function grantResourcesWithPenalties(
+  state: GameState,
+  player: PlayerState,
+  bundle: ResourceBundle
+): ResourceBundle {
+  const adjusted = applyResourceGainPenalties(state, player.id, bundle);
+  addResourcesRaw(player.resources, adjusted);
+  return adjusted;
+}
+
+function addToBundle(target: ResourceBundle, bundle: ResourceBundle): void {
+  for (const [key, amount] of Object.entries(bundle)) {
+    const res = key as ResourceType;
+    if (!amount) continue;
+    target[res] = (target[res] ?? 0) + amount;
+  }
+}
+
+function scaleBundle(bundle: ResourceBundle, factor: number): ResourceBundle {
+  if (factor <= 0) return {};
+  const scaled: ResourceBundle = {};
+  for (const [k, v] of Object.entries(bundle)) {
+    if (v && v > 0) {
+      scaled[k as ResourceType] = v * factor;
+    }
+  }
+  return scaled;
+}
+
+function canAfford(
+  resources: Record<ResourceType, number>,
+  cost: ResourceBundle
+): boolean {
+  for (const [key, amount] of Object.entries(cost)) {
+    const res = key as ResourceType;
+    if (!amount) continue;
+    if (resources[res] < amount) return false;
+  }
+  return true;
+}
+
+function payResources(
+  resources: Record<ResourceType, number>,
+  cost: ResourceBundle
+): void {
+  for (const [key, amount] of Object.entries(cost)) {
+    const res = key as ResourceType;
+    if (!amount) continue;
+    resources[res] = Math.max(0, resources[res] - amount);
+  }
+}
+
+function pushLog(state: GameState, message: string, playerId?: string): void {
+  state.actionLog.push({
+    id: `log_${state.actionLog.length + 1}`,
+    round: state.round,
+    playerId,
+    message,
+  });
+}
+
+function makePendingId(state: GameState, prefix: string, seq: number): string {
+  return `pa_${prefix}_r${state.round}_l${state.actionLog.length}_${seq}_${state.pendingActions.length}`;
+}
+
+function createEmptyTowers(): Record<CardColor, TowerFloor[]> {
+  const requiredValues: [1, 3, 5, 7] = [1, 3, 5, 7];
+  const floors: FloorNumber[] = [1, 2, 3, 4];
+  const towers = {} as Record<CardColor, TowerFloor[]>;
+
+  for (const color of CARD_COLORS) {
+    towers[color] = floors.map((floor, idx) => ({
+      floor,
+      requiredValue: requiredValues[idx],
+      cardId: null,
+      worker: null,
+      floorBonus: TOWER_FLOOR_BONUSES[color][floor],
+    }));
+  }
+  return towers;
+}
+
+function buildPeriodDecks(
+  rng: RngFn
+): Record<CardColor, Record<Period, string[]>> {
+  // 完整 96 張發展卡：每色每時期 8 張洗牌（2 輪各翻 4 張，絕不重複）
+  const decks = {} as Record<CardColor, Record<Period, string[]>>;
+  for (const color of CARD_COLORS) {
+    decks[color] = {
+      1: shuffle(
+        getCardsByColorAndPeriod(color, 1).map((c) => c.id),
+        rng
+      ),
+      2: shuffle(
+        getCardsByColorAndPeriod(color, 2).map((c) => c.id),
+        rng
+      ),
+      3: shuffle(
+        getCardsByColorAndPeriod(color, 3).map((c) => c.id),
+        rng
+      ),
+    };
+  }
+  return decks;
+}
+
+function drawExcommunicationTiles(rng: RngFn): [string, string, string] {
+  const pick = (period: Period): string => {
+    const pool = getExcommunicationsByPeriod(period);
+    return pool[Math.floor(rng() * pool.length)].id;
+  };
+  return [pick(1), pick(2), pick(3)];
+}
+
+function randomizeInitialTurnOrder(state: GameState, rng: RngFn): void {
+  state.turnOrder = shuffle(state.turnOrder, rng);
+  state.turnOrder.forEach((pid, idx) => {
+    state.players[pid].resources.coin = INITIAL_COINS_BY_ORDER[idx];
+  });
+  const orderSummary = state.turnOrder
+    .map(
+      (pid, idx) =>
+        `${idx + 1}. ${state.players[pid].name}（${INITIAL_COINS_BY_ORDER[idx]}金）`
+    )
+    .join(' → ');
+  pushLog(state, `隨機抽籤決定初始行動順位：${orderSummary}`);
+}
+
+function initializeAdvancedSetupDraft(state: GameState, rng: RngFn): GameState {
+  const playerIds = state.turnOrder;
+  const shuffledLeaders = shuffle(
+    ALL_LEADERS.map((l) => l.id),
+    rng
+  );
+  const leaderPacks: Record<string, string[]> = {};
+  const leaderPendingPicks: Record<string, string | null> = {};
+  playerIds.forEach((pid, idx) => {
+    leaderPacks[pid] = shuffledLeaders.slice(idx * 4, idx * 4 + 4);
+    leaderPendingPicks[pid] = null;
+  });
+
+  state.phase = 'SETUP_DRAFT';
+  state.setupDraft = {
+    stage: 'BONUS_TILE',
+    bonusTileOrder: [...playerIds].reverse(),
+    bonusTileTurnIndex: 0,
+    availableBonusTileIds: ADVANCED_PERSONAL_BONUS_TILES.map((t) => t.id),
+    leaderDraftRound: 1,
+    leaderPacks,
+    leaderPendingPicks,
+  };
+  pushLog(
+    state,
+    '進入進階模式開局準備：依反向順位挑選個人獎勵板塊，接著進行領袖卡私密輪抽'
+  );
+  return state;
+}
+function createEmptyBoardSpaces(): GameState['boardSpaces'] {
+  return {
+    harvestSingle: null,
+    harvestMulti: [],
+    productionSingle: null,
+    productionMulti: [],
+    councilPalace: [],
+    market: [null, null, null, null],
+  };
+}
+
+const BASIC_MATERIAL_KEYS: ResourceType[] = ['wood', 'stone', 'coin', 'servant'];
+
+function applyDoubleBasicResourcesIfSantaRita(
+  state: GameState,
+  playerId: string,
+  bundle: ResourceBundle,
+  isCardImmediate: boolean
+): ResourceBundle {
+  if (!isCardImmediate || !hasDoubleCardImmediateResources(state, playerId)) {
+    return bundle;
+  }
+  const doubled: ResourceBundle = { ...bundle };
+  for (const res of BASIC_MATERIAL_KEYS) {
+    const val = doubled[res];
+    if (val && val > 0) {
+      doubled[res] = val * 2;
+    }
+  }
+  return doubled;
+}
+
+// 通用資料驅動效果解析器（EffectResolver）：禁止依單卡 ID 硬編碼 if/else
+function resolveImmediateEffects(
+  state: GameState,
+  player: PlayerState,
+  effects: CardEffect[],
+  sourceName: string,
+  isCardImmediate = false
+): void {
+  const newlyQueued: PendingAction[] = [];
+
+  effects.forEach((effect, idx) => {
+    switch (effect.kind) {
+      case 'gain_resources': {
+        const effectiveBundle = applyDoubleBasicResourcesIfSantaRita(
+          state,
+          player.id,
+          effect.resources,
+          isCardImmediate
+        );
+        grantResourcesWithPenalties(state, player, effectiveBundle);
+        break;
+      }
+      case 'gain_per_card': {
+        const count = player.cards[effect.targetColor].length;
+        if (count > 0) {
+          grantResourcesWithPenalties(
+            state,
+            player,
+            scaleBundle(effect.gain, count)
+          );
+        }
+        break;
+      }
+      case 'gain_per_resource': {
+        const units = Math.floor(
+          player.resources[effect.sourceResource] / effect.step
+        );
+        if (units > 0) {
+          grantResourcesWithPenalties(
+            state,
+            player,
+            scaleBundle(effect.gain, units)
+          );
+        }
+        break;
+      }
+      case 'council_privilege': {
+        newlyQueued.push({
+          id: makePendingId(state, 'priv', idx),
+          playerId: player.id,
+          type: 'COUNCIL_PRIVILEGE',
+          payload: {
+            count: effect.count,
+            mustBeDifferent: effect.mustBeDifferent,
+            sourceName,
+          },
+        });
+        break;
+      }
+      case 'bonus_tower_action': {
+        newlyQueued.push({
+          id: makePendingId(state, 'btower', idx),
+          playerId: player.id,
+          type: 'BONUS_TOWER_ACTION',
+          payload: {
+            allowedColors: effect.allowedColors,
+            baseValue: effect.baseValue,
+            discount: effect.discount,
+            sourceName,
+          },
+        });
+        break;
+      }
+      case 'bonus_harvest': {
+        newlyQueued.push({
+          id: makePendingId(state, 'bharvest', idx),
+          playerId: player.id,
+          type: 'BONUS_HARVEST',
+          payload: {
+            baseValue: effect.baseValue,
+            sourceName,
+          },
+        });
+        break;
+      }
+      case 'bonus_production': {
+        newlyQueued.push({
+          id: makePendingId(state, 'bprod', idx),
+          playerId: player.id,
+          type: 'BONUS_PRODUCTION',
+          payload: {
+            baseValue: effect.baseValue,
+            sourceName,
+          },
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  });
+
+  // 推入連鎖動作堆疊頂端（保持同卡內由左至右順序，且子連鎖優先於外層未處理項目）
+  if (newlyQueued.length > 0) {
+    state.pendingActions.unshift(...newlyQueued);
+  }
+}
+
+function executeHarvestEffects(
+  state: GameState,
+  player: PlayerState,
+  finalValue: number
+): string[] {
+  const tile = getPersonalBonusTileById(player.personalBonusTileId);
+  grantResourcesWithPenalties(state, player, tile.harvestGain);
+
+  const triggeredNames: string[] = [];
+  for (const cardId of player.cards.territory) {
+    const card = getCardById(cardId);
+    if (
+      card &&
+      card.activationValue !== undefined &&
+      finalValue >= card.activationValue
+    ) {
+      triggeredNames.push(card.name);
+      resolveImmediateEffects(state, player, card.permanentEffects, card.name);
+    }
+  }
+  return triggeredNames;
+}
+
+function executeProductionEffects(
+  state: GameState,
+  player: PlayerState,
+  finalValue: number,
+  productionChoices?: Record<string, number | null>
+): string[] {
+  // 嚴格執行「生產暫存區（Production Buffer）」：
+  // 建築 A 產出的資源先寫入暫存區，不可支付同一輪建築 B 的轉換費用，全部確認後才併入玩家資源庫
+  const productionBuffer: ResourceBundle = {};
+  const tile = getPersonalBonusTileById(player.personalBonusTileId);
+  const personalGain = applyResourceGainPenalties(
+    state,
+    player.id,
+    tile.productionGain
+  );
+  addToBundle(productionBuffer, personalGain);
+
+  const triggeredNames: string[] = [];
+  const newlyQueued: PendingAction[] = [];
+
+  player.cards.building.forEach((cardId, cardIdx) => {
+    const card = getCardById(cardId);
+    if (
+      !card ||
+      card.activationValue === undefined ||
+      finalValue < card.activationValue
+    ) {
+      return;
+    }
+
+    const choiceKey =
+      productionChoices && `${cardId}#${cardIdx}` in productionChoices
+        ? `${cardId}#${cardIdx}`
+        : cardId;
+    const explicitChoice =
+      productionChoices && choiceKey in productionChoices
+        ? productionChoices[choiceKey]
+        : undefined;
+
+    for (const effect of card.permanentEffects) {
+      if (effect.kind === 'gain_resources') {
+        const adjusted = applyResourceGainPenalties(
+          state,
+          player.id,
+          effect.resources
+        );
+        addToBundle(productionBuffer, adjusted);
+        triggeredNames.push(card.name);
+      } else if (effect.kind === 'gain_per_card') {
+        const count = player.cards[effect.targetColor].length;
+        if (count > 0) {
+          const adjusted = applyResourceGainPenalties(
+            state,
+            player.id,
+            scaleBundle(effect.gain, count)
+          );
+          addToBundle(productionBuffer, adjusted);
+          triggeredNames.push(card.name);
+        }
+      } else if (effect.kind === 'convert') {
+        if (explicitChoice === null) {
+          // 玩家明確選擇本次不發動此建築轉換
+          continue;
+        }
+        const chosenOption =
+          explicitChoice !== undefined
+            ? effect.options[explicitChoice]
+            : effect.options.find((opt) =>
+                canAfford(player.resources, opt.cost)
+              );
+
+        if (chosenOption && canAfford(player.resources, chosenOption.cost)) {
+          payResources(player.resources, chosenOption.cost);
+          const adjustedGain = applyResourceGainPenalties(
+            state,
+            player.id,
+            chosenOption.gain
+          );
+          addToBundle(productionBuffer, adjustedGain);
+          if (chosenOption.privilegeCount && chosenOption.privilegeCount > 0) {
+            newlyQueued.push({
+              id: makePendingId(state, 'prodpriv', cardIdx),
+              playerId: player.id,
+              type: 'COUNCIL_PRIVILEGE',
+              payload: {
+                count: chosenOption.privilegeCount,
+                mustBeDifferent: true,
+                sourceName: card.name,
+              },
+            });
+          }
+          triggeredNames.push(`${card.name}(${chosenOption.label})`);
+        }
+      }
+    }
+  });
+
+  // 全部建築確認完畢後才統一合併暫存區進入玩家資源庫
+  addResourcesRaw(player.resources, productionBuffer);
+
+  if (newlyQueued.length > 0) {
+    state.pendingActions.unshift(...newlyQueued);
+  }
+
+  return triggeredNames;
+}
+
+export function createInitialState(
+  options: CreateInitialStateOptions
+): GameState {
+  const {
+    matchId = 'local-match',
+    playerIds,
+    playerNames = {},
+    settings: partialSettings = {},
+    excommunicationTiles,
+    startInLobby = false,
+    randomizeTurnOrder = false,
+    rng = Math.random,
+  } = options;
+
+  if (playerIds.length < 2 || playerIds.length > 4) {
+    throw new Error('玩家人數必須為 2 至 4 人');
+  }
+
+  const settings: RoomSettings = {
+    ...DEFAULT_ROOM_SETTINGS,
+    ...partialSettings,
+  };
+
+  const players: Record<string, PlayerState> = {};
+  playerIds.forEach((id, index) => {
+    players[id] = {
+      id,
+      name: playerNames[id] ?? `玩家 ${index + 1}`,
+      color: PLAYER_COLORS[index],
+      resources: {
+        wood: 2,
+        stone: 2,
+        servant: 3,
+        coin: INITIAL_COINS_BY_ORDER[index],
+        vp: 0,
+        military: 0,
+        faith: 0,
+      },
+      availableWorkers: [...ALL_WORKERS],
+      cards: {
+        territory: [],
+        character: [],
+        building: [],
+        venture: [],
+      },
+      excommunicatedPeriods: [],
+      personalBonusTileId: DEFAULT_PERSONAL_BONUS_TILE.id,
+      leaders: [],
+      timeBankRemaining: settings.initialTimeBankSeconds,
+      skippedFirstTurnThisRound: false,
+    };
+  });
+
+  const baseState: GameState = {
+    matchId,
+    settings,
+    period: 1,
+    round: 1,
+    phase: startInLobby ? 'LOBBY' : 'ROUND_START',
+    turnOrder: [...playerIds],
+    currentPlayerIndex: 0,
+    dice: { black: 1, white: 1, orange: 1 },
+    towers: createEmptyTowers(),
+    boardSpaces: createEmptyBoardSpaces(),
+    excommunicationTiles: excommunicationTiles ?? drawExcommunicationTiles(rng),
+    pendingActions: [],
+    players,
+    actionLog: [],
+    decks: buildPeriodDecks(rng),
+    vaticanResolvedPlayers: [],
+    joinedPlayerIds: startInLobby ? [playerIds[0]] : [...playerIds],
+    turnMainActionDone: false,
+  };
+
+  if (startInLobby) {
+    return baseState;
+  }
+
+  if (randomizeTurnOrder) {
+    randomizeInitialTurnOrder(baseState, rng);
+  }
+
+  if (settings.useAdvancedRules) {
+    return initializeAdvancedSetupDraft(baseState, rng);
+  }
+
+  return startRound(baseState, rng);
+}
+
+function resolveSkipFirstTurnIfNeeded(state: GameState): void {
+  const totalPlayers = state.turnOrder.length;
+  for (let tries = 0; tries < totalPlayers; tries++) {
+    const pid = state.turnOrder[state.currentPlayerIndex];
+    const player = state.players[pid];
+    const othersHaveWorkers = state.turnOrder.some(
+      (otherId) =>
+        otherId !== pid && state.players[otherId].availableWorkers.length > 0
+    );
+
+    if (
+      hasSkipFirstTurnPenalty(state, pid) &&
+      !player.skippedFirstTurnThisRound &&
+      player.availableWorkers.length === 4 &&
+      othersHaveWorkers
+    ) {
+      player.skippedFirstTurnThisRound = true;
+      pushLog(
+        state,
+        `${player.name} 受「遲緩受罰」影響，跳過本輪首次行動（將於本輪末補行）`,
+        pid
+      );
+      state.currentPlayerIndex = (state.currentPlayerIndex + 1) % totalPlayers;
+    } else {
+      break;
+    }
+  }
+}
+
+export function startRound(
+  inputState: GameState,
+  rng: RngFn = Math.random
+): GameState {
+  const state = cloneState(inputState);
+  state.phase = 'ROUND_START';
+  state.period = Math.ceil(state.round / 2) as Period;
+  state.vaticanResolvedPlayers = [];
+
+  // 1. 依當前時期從 96 張牌庫中各翻 4 張填入四座高塔（1 樓至 4 樓）
+  for (const color of CARD_COLORS) {
+    const periodQueue = state.decks[color][state.period];
+    for (let floorIdx = 0; floorIdx < 4; floorIdx++) {
+      const nextCardId = periodQueue.shift() ?? null;
+      state.towers[color][floorIdx].cardId = nextCardId;
+      state.towers[color][floorIdx].worker = null;
+    }
+  }
+
+  // 2. 擲三顆公用骰子
+  state.dice = {
+    black: rollDie(rng),
+    white: rollDie(rng),
+    orange: rollDie(rng),
+  };
+
+  // 3. 歸還所有玩家 4 枚家族成員並重置每輪狀態
+  for (const playerId of state.turnOrder) {
+    const player = state.players[playerId];
+    player.availableWorkers = [...ALL_WORKERS];
+    player.skippedFirstTurnThisRound = false;
+    for (const leader of player.leaders) {
+      leader.usedThisRound = false;
+      leader.boostedDieColor = undefined;
+    }
+    if (
+      (state.round === 3 || state.round === 5) &&
+      state.settings.timerMode === 'TURN_BANK'
+    ) {
+      player.timeBankRemaining += state.settings.periodTimeBankBonusSeconds;
+    }
+  }
+
+  state.turnMainActionDone = false;
+  state.currentPlayerIndex = 0;
+  state.phase = 'ACTION';
+
+  pushLog(
+    state,
+    `第 ${state.round} 輪（時期 ${state.period}）開始！骰子：黑 ${state.dice.black}、白 ${state.dice.white}、橘 ${state.dice.orange}`
+  );
+
+  // 若順位首家受第 2 時期「遲緩受罰 (ex_2_7)」影響，立即跳過其首次行動
+  resolveSkipFirstTurnIfNeeded(state);
+
+  return state;
+}
+
+export function calculateFinalScores(state: GameState): PlayerScoreBreakdown[] {
+  const playerIds = state.turnOrder;
+  const militaryValues = playerIds.map(
+    (id) => state.players[id].resources.military
+  );
+  const uniqueDesc = Array.from(new Set(militaryValues)).sort((a, b) => b - a);
+  const firstMil = uniqueDesc[0];
+  const firstPlaceIds = playerIds.filter(
+    (id) => state.players[id].resources.military === firstMil
+  );
+
+  const secondPlaceIds =
+    firstPlaceIds.length === 1 && uniqueDesc.length >= 2
+      ? playerIds.filter(
+          (id) => state.players[id].resources.military === uniqueDesc[1]
+        )
+      : [];
+
+  const scores: PlayerScoreBreakdown[] = playerIds.map(
+    (playerId, turnOrderIndex) => {
+      const player = state.players[playerId];
+      const excommTiles = getPlayerExcommunicationTiles(state, playerId);
+
+      const inGameVp = player.resources.vp;
+      let territoryVp =
+        TERRITORY_ENDGAME_VP[Math.min(6, player.cards.territory.length)];
+      let characterVp =
+        CHARACTER_ENDGAME_VP[Math.min(6, player.cards.character.length)];
+      let ventureVp = player.cards.venture.reduce((sum, cardId) => {
+        const card = getCardById(cardId);
+        return sum + (card?.endGameVp ?? 0);
+      }, 0);
+
+      let militaryVp = 0;
+      if (firstPlaceIds.includes(playerId)) {
+        militaryVp = 5;
+      } else if (secondPlaceIds.includes(playerId)) {
+        militaryVp = 2;
+      }
+
+      const totalBasicResources =
+        player.resources.wood +
+        player.resources.stone +
+        player.resources.servant +
+        player.resources.coin;
+      const resourceVp = Math.floor(totalBasicResources / 5);
+
+      let excommunicationPenaltyVp = 0;
+
+      // 資料驅動套用第 3 時期教會懲罰板塊（7 種終局計分懲罰）
+      for (const tile of excommTiles) {
+        const eff = tile.effect;
+        if (eff.kind === 'no_endgame_vp_for_color') {
+          if (eff.color === 'territory') territoryVp = 0;
+          if (eff.color === 'character') characterVp = 0;
+          if (eff.color === 'venture') ventureVp = 0;
+        } else if (eff.kind === 'endgame_vp_loss_per_vp') {
+          excommunicationPenaltyVp -= Math.floor(inGameVp / eff.step);
+        } else if (eff.kind === 'endgame_vp_loss_per_military') {
+          excommunicationPenaltyVp -= Math.floor(
+            player.resources.military / eff.step
+          );
+        } else if (eff.kind === 'endgame_vp_loss_per_building_wood_stone') {
+          let woodStoneSum = 0;
+          for (const cid of player.cards.building) {
+            const card = getCardById(cid);
+            if (!card?.cost) continue;
+            woodStoneSum += (card.cost.wood ?? 0) + (card.cost.stone ?? 0);
+          }
+          excommunicationPenaltyVp -= woodStoneSum;
+        } else if (eff.kind === 'endgame_vp_loss_per_resource') {
+          excommunicationPenaltyVp -= totalBasicResources;
+        }
+      }
+
+      const totalVp =
+        inGameVp +
+        territoryVp +
+        characterVp +
+        ventureVp +
+        militaryVp +
+        resourceVp +
+        excommunicationPenaltyVp;
+
+      return {
+        playerId,
+        playerName: player.name,
+        rank: 0,
+        turnOrderIndex,
+        inGameVp,
+        territoryVp,
+        characterVp,
+        ventureVp,
+        militaryVp,
+        resourceVp,
+        excommunicationPenaltyVp,
+        totalVp,
+      };
+    }
+  );
+
+  scores.sort((a, b) => {
+    if (b.totalVp !== a.totalVp) return b.totalVp - a.totalVp;
+    return a.turnOrderIndex - b.turnOrderIndex;
+  });
+
+  scores.forEach((entry, idx) => {
+    entry.rank = idx + 1;
+  });
+
+  return scores;
+}
+
+export function reorderTurnOrder(
+  currentOrder: string[],
+  councilPalace: { playerId: string }[]
+): string[] {
+  const nextOrder: string[] = [];
+  for (const placed of councilPalace) {
+    if (!nextOrder.includes(placed.playerId)) {
+      nextOrder.push(placed.playerId);
+    }
+  }
+  for (const playerId of currentOrder) {
+    if (!nextOrder.includes(playerId)) {
+      nextOrder.push(playerId);
+    }
+  }
+  return nextOrder;
+}
+
+function endRound(state: GameState, rng: RngFn): GameState {
+  state.phase = 'ROUND_END';
+
+  for (const color of CARD_COLORS) {
+    for (const floor of state.towers[color]) {
+      floor.cardId = null;
+      floor.worker = null;
+    }
+  }
+
+  state.turnOrder = reorderTurnOrder(
+    state.turnOrder,
+    state.boardSpaces.councilPalace
+  );
+
+  state.boardSpaces = createEmptyBoardSpaces();
+
+  pushLog(
+    state,
+    `第 ${state.round} 輪結束，新順位：${state.turnOrder
+      .map((id) => state.players[id].name)
+      .join(' → ')}`
+  );
+
+  if (state.round === 6) {
+    state.phase = 'GAME_OVER';
+    const scores = calculateFinalScores(state);
+    state.finalScores = scores;
+    state.winnerId = scores[0]?.playerId;
+    pushLog(
+      state,
+      `遊戲結束！獲勝者為 ${scores[0]?.playerName ?? ''}（${scores[0]?.totalVp ?? 0} VP）`
+    );
+    return state;
+  }
+
+  state.round = (state.round + 1) as RoundNumber;
+  state.period = Math.ceil(state.round / 2) as Period;
+  return startRound(state, rng);
+}
+
+function beginVaticanReport(state: GameState, rng: RngFn): GameState {
+  state.phase = 'VATICAN_REPORT';
+  state.vaticanResolvedPlayers = [];
+  const requiredFaith = VATICAN_FAITH_REQUIREMENT[state.period];
+
+  pushLog(
+    state,
+    `進入第 ${state.period} 時期教會報告（信仰門檻：${requiredFaith} FP）`
+  );
+
+  for (const playerId of state.turnOrder) {
+    const player = state.players[playerId];
+    if (player.resources.faith < requiredFaith) {
+      if (!player.excommunicatedPeriods.includes(state.period)) {
+        player.excommunicatedPeriods.push(state.period);
+      }
+      state.vaticanResolvedPlayers.push(playerId);
+      pushLog(
+        state,
+        `${player.name} 信仰點數不足（${player.resources.faith}/${requiredFaith}），強制承受第 ${state.period} 時期教會懲罰`,
+        playerId
+      );
+    } else {
+      state.pendingActions.push({
+        id: `vatican_p${state.period}_${playerId}`,
+        playerId,
+        type: 'VATICAN_DECISION',
+        payload: {
+          period: state.period,
+          requiredFaith,
+          currentFaith: player.resources.faith,
+          vpReward:
+            getFaithTrackVp(player.resources.faith) +
+            getVaticanSupportBonusVp(state, playerId),
+        },
+      });
+    }
+  }
+
+  if (state.pendingActions.length === 0) {
+    return endRound(state, rng);
+  }
+
+  const nextDecisionPlayerId = state.pendingActions[0].playerId;
+  state.currentPlayerIndex = state.turnOrder.indexOf(nextDecisionPlayerId);
+  return state;
+}
+
+function finishTurnIfReady(
+  state: GameState,
+  playerId: string,
+  rng: RngFn
+): GameState {
+  if (state.pendingActions.length > 0 || state.phase !== 'ACTION') {
+    return state;
+  }
+  // 若玩家僅執行了主行動前的領袖動作，保留回合繼續放置家族成員
+  if (!state.turnMainActionDone) {
+    return state;
+  }
+  // 方案 A：若剛放完棋子後仍有可打出／可啟動的領袖，暫停讓玩家決定或點擊結束回合
+  if (hasPlayableOrActivatableLeader(state, playerId)) {
+    return state;
+  }
+  state.turnMainActionDone = false;
+  return advanceTurnOrPhase(state, rng);
+}
+
+function advanceTurnOrPhase(state: GameState, rng: RngFn): GameState {
+  state.turnMainActionDone = false;
+  const totalPlayers = state.turnOrder.length;
+  const anyWorkersLeft = state.turnOrder.some(
+    (id) => state.players[id].availableWorkers.length > 0
+  );
+
+  if (anyWorkersLeft) {
+    for (let offset = 1; offset <= totalPlayers; offset++) {
+      const candidateIdx = (state.currentPlayerIndex + offset) % totalPlayers;
+      const candidateId = state.turnOrder[candidateIdx];
+      const candidate = state.players[candidateId];
+      if (candidate.availableWorkers.length === 0) continue;
+
+      const othersHaveWorkers = state.turnOrder.some(
+        (otherId) =>
+          otherId !== candidateId &&
+          state.players[otherId].availableWorkers.length > 0
+      );
+
+      // 若該玩家受「遲緩受罰」且本輪尚未跳過第 1 次行動，略過一次交棒給下一位
+      if (
+        hasSkipFirstTurnPenalty(state, candidateId) &&
+        !candidate.skippedFirstTurnThisRound &&
+        candidate.availableWorkers.length === 4 &&
+        othersHaveWorkers
+      ) {
+        candidate.skippedFirstTurnThisRound = true;
+        pushLog(
+          state,
+          `${candidate.name} 受「遲緩受罰」影響，跳過本輪首次行動（將於本輪末補行）`,
+          candidateId
+        );
+        continue;
+      }
+
+      state.currentPlayerIndex = candidateIdx;
+      return state;
+    }
+
+    // 若所有人都被跳過一輪後仍剩工人（例如所有人都受遲緩受罰），選第一位仍有工人的玩家
+    const fallbackIdx = state.turnOrder.findIndex(
+      (id) => state.players[id].availableWorkers.length > 0
+    );
+    if (fallbackIdx !== -1) {
+      state.currentPlayerIndex = fallbackIdx;
+      return state;
+    }
+  }
+
+  if (state.round === 2 || state.round === 4 || state.round === 6) {
+    return beginVaticanReport(state, rng);
+  }
+
+  return endRound(state, rng);
+}
+
+export function placeWorker(
+  inputState: GameState,
+  playerId: string,
+  draft: ActionDraft,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const validation = validateAction(inputState, playerId, draft);
+  if (!validation.isValid) {
+    return {
+      ok: false,
+      state: inputState,
+      error: validation.reasons.join('；'),
+      reasons: validation.reasons,
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const { finalValue } = validation.actionValueBreakdown;
+
+  if (draft.servantsSpent > 0) {
+    player.resources.servant -= draft.servantsSpent;
+  }
+  player.availableWorkers = player.availableWorkers.filter(
+    (w) => w !== draft.workerColor
+  );
+
+  const placedWorker = {
+    playerId,
+    workerColor: draft.workerColor,
+    actionValue: finalValue,
+  };
+
+  const { target } = draft;
+
+  switch (target.type) {
+    case 'tower': {
+      const floorObj = state.towers[target.color][target.floor - 1];
+      const cardId = floorObj.cardId!;
+      const card = getCardById(cardId)!;
+
+      floorObj.worker = placedWorker;
+      floorObj.cardId = null;
+
+      payResources(player.resources, validation.totalCost);
+
+      // 領取 3/4 樓圖板格獎勵（若擁有苦行傳教士 c1_7 則無法領取）
+      if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId)) {
+        grantResourcesWithPenalties(state, player, floorObj.floorBonus);
+      }
+
+      player.cards[target.color].push(cardId);
+      resolveImmediateEffects(
+        state,
+        player,
+        card.immediateEffects,
+        card.name,
+        true
+      );
+
+      const taxInfo =
+        validation.towerTax > 0 ? `（含 ${validation.towerTax} 元塔稅）` : '';
+      pushLog(
+        state,
+        `${player.name} 派遣 ${draft.workerColor} 成員（點數 ${finalValue}）拿取「${card.name}」${taxInfo}`,
+        playerId
+      );
+      break;
+    }
+
+    case 'harvest': {
+      if (target.isMulti) {
+        state.boardSpaces.harvestMulti.push(placedWorker);
+      } else {
+        state.boardSpaces.harvestSingle = placedWorker;
+      }
+
+      const triggeredNames = executeHarvestEffects(state, player, finalValue);
+      pushLog(
+        state,
+        `${player.name} 執行收成（點數 ${finalValue}）${
+          triggeredNames.length > 0 ? `，觸發：${triggeredNames.join('、')}` : ''
+        }`,
+        playerId
+      );
+      break;
+    }
+
+    case 'production': {
+      if (target.isMulti) {
+        state.boardSpaces.productionMulti.push(placedWorker);
+      } else {
+        state.boardSpaces.productionSingle = placedWorker;
+      }
+
+      const triggeredNames = executeProductionEffects(
+        state,
+        player,
+        finalValue,
+        draft.productionChoices
+      );
+      pushLog(
+        state,
+        `${player.name} 執行生產（點數 ${finalValue}）${
+          triggeredNames.length > 0 ? `，觸發：${triggeredNames.join('、')}` : ''
+        }`,
+        playerId
+      );
+      break;
+    }
+
+    case 'market': {
+      state.boardSpaces.market[target.slotIndex] = placedWorker;
+      if (target.slotIndex === 0) {
+        grantResourcesWithPenalties(state, player, { coin: 5 });
+        pushLog(state, `${player.name} 進入市場格 1，獲得金錢`, playerId);
+      } else if (target.slotIndex === 1) {
+        grantResourcesWithPenalties(state, player, { servant: 5 });
+        pushLog(state, `${player.name} 進入市場格 2，獲得僕人`, playerId);
+      } else if (target.slotIndex === 2) {
+        grantResourcesWithPenalties(state, player, { military: 3, coin: 2 });
+        pushLog(
+          state,
+          `${player.name} 進入市場格 3，獲得軍事點數與金錢`,
+          playerId
+        );
+      } else if (target.slotIndex === 3) {
+        state.pendingActions.unshift({
+          id: makePendingId(state, 'market4', 0),
+          playerId,
+          type: 'COUNCIL_PRIVILEGE',
+          payload: { count: 2, mustBeDifferent: true, sourceName: '市場格 4' },
+        });
+        pushLog(
+          state,
+          `${player.name} 進入市場格 4，獲得 2 個不同種類的議會特權`,
+          playerId
+        );
+      }
+      break;
+    }
+
+    case 'council': {
+      state.boardSpaces.councilPalace.push(placedWorker);
+      grantResourcesWithPenalties(state, player, { coin: 1 });
+      state.pendingActions.unshift({
+        id: makePendingId(state, 'council', 0),
+        playerId,
+        type: 'COUNCIL_PRIVILEGE',
+        payload: { count: 1, mustBeDifferent: true, sourceName: '議會宮殿' },
+      });
+      pushLog(
+        state,
+        `${player.name} 進入議會宮殿，獲得金錢與 1 個議會特權`,
+        playerId
+      );
+      break;
+    }
+  }
+
+  state.turnMainActionDone = true;
+
+  if (state.pendingActions.length === 0) {
+    return {
+      ok: true,
+      state: finishTurnIfReady(state, playerId, rng),
+    };
+  }
+
+  return { ok: true, state };
+}
+
+export function chooseCouncilPrivilege(
+  inputState: GameState,
+  playerId: string,
+  choices: CouncilPrivilegeOptionId[],
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const pending = inputState.pendingActions[0];
+  if (!pending || pending.type !== 'COUNCIL_PRIVILEGE') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前沒有待處理的議會特權選擇',
+    };
+  }
+
+  if (pending.playerId !== playerId) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前議會特權屬於其他玩家',
+    };
+  }
+
+  const requiredCount = Number(pending.payload.count ?? 1);
+  const mustBeDifferent = Boolean(pending.payload.mustBeDifferent ?? true);
+
+  if (choices.length !== requiredCount) {
+    return {
+      ok: false,
+      state: inputState,
+      error: `請選擇剛好 ${requiredCount} 個議會特權`,
+    };
+  }
+
+  for (const choice of choices) {
+    if (!COUNCIL_PRIVILEGE_OPTIONS[choice]) {
+      return {
+        ok: false,
+        state: inputState,
+        error: `無效的議會特權選項：${choice}`,
+      };
+    }
+  }
+
+  if (mustBeDifferent && new Set(choices).size !== choices.length) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '多個議會特權必須選擇不同種類',
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const labels: string[] = [];
+
+  for (const choice of choices) {
+    const option = COUNCIL_PRIVILEGE_OPTIONS[choice];
+    grantResourcesWithPenalties(state, player, option.reward);
+    labels.push(option.label);
+  }
+
+  state.pendingActions.shift();
+  pushLog(
+    state,
+    `${player.name} 選擇議會特權：${labels.join('、')}`,
+    playerId
+  );
+
+  if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
+    return {
+      ok: true,
+      state: finishTurnIfReady(state, playerId, rng),
+    };
+  }
+
+  return { ok: true, state };
+}
+
+export function resolveBonusTowerAction(
+  inputState: GameState,
+  playerId: string,
+  selection: BonusTowerSelection,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const pending = inputState.pendingActions[0];
+  if (!pending || pending.type !== 'BONUS_TOWER_ACTION') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前沒有待處理的免費高塔行動',
+    };
+  }
+  if (pending.playerId !== playerId) {
+    return { ok: false, state: inputState, error: '此連鎖行動屬於其他玩家' };
+  }
+
+  const payload = {
+    allowedColors: (pending.payload.allowedColors as CardColor[]) ?? [],
+    baseValue: Number(pending.payload.baseValue ?? 1),
+    discount: pending.payload.discount as CostDiscount | undefined,
+  };
+
+  const validation = validateBonusTowerAction(
+    inputState,
+    playerId,
+    payload,
+    selection
+  );
+  if (!validation.isValid) {
+    return {
+      ok: false,
+      state: inputState,
+      error: validation.reasons.join('；'),
+      reasons: validation.reasons,
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+
+  // 先彈出目前正在執行的 BONUS_TOWER_ACTION，讓新卡觸發的連鎖能乾淨推上堆疊頂端
+  state.pendingActions.shift();
+
+  if (selection.servantsSpent > 0) {
+    player.resources.servant -= selection.servantsSpent;
+  }
+
+  const floorObj = state.towers[selection.color][selection.floor - 1];
+  const cardId = floorObj.cardId!;
+  const card = getCardById(cardId)!;
+  floorObj.cardId = null;
+
+  payResources(player.resources, validation.totalCost);
+
+  if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId)) {
+    grantResourcesWithPenalties(state, player, floorObj.floorBonus);
+  }
+
+  player.cards[selection.color].push(cardId);
+  resolveImmediateEffects(
+    state,
+    player,
+    card.immediateEffects,
+    card.name,
+    true
+  );
+
+  pushLog(
+    state,
+    `${player.name} 透過連鎖免費高塔行動（點數 ${validation.actionValueBreakdown.finalValue}）拿取「${card.name}」`,
+    playerId
+  );
+
+  if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
+    return { ok: true, state: finishTurnIfReady(state, playerId, rng) };
+  }
+
+  return { ok: true, state };
+}
+
+export function resolveBonusHarvest(
+  inputState: GameState,
+  playerId: string,
+  selection: { servantsSpent: number },
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const pending = inputState.pendingActions[0];
+  if (!pending || pending.type !== 'BONUS_HARVEST') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前沒有待處理的免費收成行動',
+    };
+  }
+  if (pending.playerId !== playerId) {
+    return { ok: false, state: inputState, error: '此連鎖行動屬於其他玩家' };
+  }
+
+  const playerOrig = inputState.players[playerId];
+  const servantsSpent = Math.max(0, Math.floor(selection.servantsSpent));
+  if (servantsSpent > playerOrig.resources.servant) {
+    return { ok: false, state: inputState, error: '僕人數量不足' };
+  }
+
+  const baseValue = Number(pending.payload.baseValue ?? 1);
+  const breakdown = calculateActionValue(inputState, playerId, {
+    overrideBaseValue: baseValue,
+    target: { type: 'harvest', isMulti: false },
+    servantsSpent,
+  });
+
+  if (breakdown.finalValue < 1) {
+    return {
+      ok: false,
+      state: inputState,
+      error: `免費收成最終點數不足（目前 ${breakdown.finalValue}，需求 1）`,
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  state.pendingActions.shift();
+
+  if (servantsSpent > 0) {
+    player.resources.servant -= servantsSpent;
+  }
+
+  const triggeredNames = executeHarvestEffects(
+    state,
+    player,
+    breakdown.finalValue
+  );
+  pushLog(
+    state,
+    `${player.name} 執行連鎖免費收成（點數 ${breakdown.finalValue}）${
+      triggeredNames.length > 0 ? `，觸發：${triggeredNames.join('、')}` : ''
+    }`,
+    playerId
+  );
+
+  if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
+    return { ok: true, state: finishTurnIfReady(state, playerId, rng) };
+  }
+
+  return { ok: true, state };
+}
+
+export function resolveBonusProduction(
+  inputState: GameState,
+  playerId: string,
+  selection: {
+    servantsSpent: number;
+    productionChoices?: Record<string, number | null>;
+  },
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const pending = inputState.pendingActions[0];
+  if (!pending || pending.type !== 'BONUS_PRODUCTION') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前沒有待處理的免費生產行動',
+    };
+  }
+  if (pending.playerId !== playerId) {
+    return { ok: false, state: inputState, error: '此連鎖行動屬於其他玩家' };
+  }
+
+  const playerOrig = inputState.players[playerId];
+  const servantsSpent = Math.max(0, Math.floor(selection.servantsSpent));
+  if (servantsSpent > playerOrig.resources.servant) {
+    return { ok: false, state: inputState, error: '僕人數量不足' };
+  }
+
+  const baseValue = Number(pending.payload.baseValue ?? 1);
+  const breakdown = calculateActionValue(inputState, playerId, {
+    overrideBaseValue: baseValue,
+    target: { type: 'production', isMulti: false },
+    servantsSpent,
+  });
+
+  if (breakdown.finalValue < 1) {
+    return {
+      ok: false,
+      state: inputState,
+      error: `免費生產最終點數不足（目前 ${breakdown.finalValue}，需求 1）`,
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  state.pendingActions.shift();
+
+  if (servantsSpent > 0) {
+    player.resources.servant -= servantsSpent;
+  }
+
+  const triggeredNames = executeProductionEffects(
+    state,
+    player,
+    breakdown.finalValue,
+    selection.productionChoices
+  );
+  pushLog(
+    state,
+    `${player.name} 執行連鎖免費生產（點數 ${breakdown.finalValue}）${
+      triggeredNames.length > 0 ? `，觸發：${triggeredNames.join('、')}` : ''
+    }`,
+    playerId
+  );
+
+  if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
+    return { ok: true, state: finishTurnIfReady(state, playerId, rng) };
+  }
+
+  return { ok: true, state };
+}
+
+export function declinePendingAction(
+  inputState: GameState,
+  playerId: string,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const pending = inputState.pendingActions[0];
+  if (!pending) {
+    return { ok: false, state: inputState, error: '目前沒有待處理的連鎖行動' };
+  }
+  if (pending.playerId !== playerId) {
+    return { ok: false, state: inputState, error: '此連鎖行動屬於其他玩家' };
+  }
+  if (
+    pending.type === 'COUNCIL_PRIVILEGE' &&
+    typeof pending.payload.discardedLeaderId === 'string'
+  ) {
+    const state = cloneState(inputState);
+    const player = state.players[playerId];
+    const discardedLeaderId = pending.payload.discardedLeaderId;
+    const leaderInst = player.leaders.find(
+      (l) => l.leaderId === discardedLeaderId && l.status === 'discarded'
+    );
+    if (!leaderInst) {
+      return { ok: false, state: inputState, error: '找不到對應的已棄置領袖卡' };
+    }
+    leaderInst.status = 'in_hand';
+    state.pendingActions.shift();
+    pushLog(state, `${player.name} 取消棄置領袖卡並收回手牌`, playerId);
+    return { ok: true, state };
+  }
+
+  if (
+    pending.type !== 'BONUS_TOWER_ACTION' &&
+    pending.type !== 'BONUS_HARVEST' &&
+    pending.type !== 'BONUS_PRODUCTION'
+  ) {
+    return { ok: false, state: inputState, error: '此類待辦項目不可放棄' };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  state.pendingActions.shift();
+  pushLog(
+    state,
+    `${player.name} 選擇放棄本次連鎖免費行動（${String(
+      pending.payload.sourceName ?? pending.type
+    )}）`,
+    playerId
+  );
+
+  if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
+    return { ok: true, state: finishTurnIfReady(state, playerId, rng) };
+  }
+  return { ok: true, state };
+}
+
+export function resolveVaticanDecision(
+  inputState: GameState,
+  playerId: string,
+  supportChurch: boolean,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  if (inputState.phase !== 'VATICAN_REPORT') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前並非教會報告階段',
+    };
+  }
+
+  const pendingIdx = inputState.pendingActions.findIndex(
+    (p) => p.type === 'VATICAN_DECISION' && p.playerId === playerId
+  );
+
+  if (pendingIdx === -1) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '你目前沒有待決定的教會報告選項',
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const period = state.period;
+
+  if (supportChurch) {
+    const baseVp = getFaithTrackVp(player.resources.faith);
+    const leaderBonusVp = getVaticanSupportBonusVp(state, playerId);
+    const vpGain = baseVp + leaderBonusVp;
+    const spentFaith = player.resources.faith;
+    player.resources.vp += vpGain;
+    player.resources.faith = 0;
+    pushLog(
+      state,
+      `${player.name} 支持教會！消耗 ${spentFaith} 點信仰點數，獲得 ${vpGain} 點勝利點數${
+        leaderBonusVp > 0 ? `（含領袖額外 +${leaderBonusVp}）` : ''
+      }`,
+      playerId
+    );
+  } else {
+    if (!player.excommunicatedPeriods.includes(period)) {
+      player.excommunicatedPeriods.push(period);
+    }
+    pushLog(
+      state,
+      `${player.name} 拒絕支持教會，保留 ${player.resources.faith} 信仰點數並承受第 ${period} 時期懲罰`,
+      playerId
+    );
+  }
+
+  state.pendingActions.splice(pendingIdx, 1);
+  if (!state.vaticanResolvedPlayers.includes(playerId)) {
+    state.vaticanResolvedPlayers.push(playerId);
+  }
+
+  if (state.pendingActions.length === 0) {
+    return {
+      ok: true,
+      state: endRound(state, rng),
+    };
+  }
+
+  const nextPlayerId = state.pendingActions[0].playerId;
+  state.currentPlayerIndex = state.turnOrder.indexOf(nextPlayerId);
+  return { ok: true, state };
+}
+
+export function passUnplayableTurn(
+  inputState: GameState,
+  playerId: string,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.pendingActions.length > 0) {
+    return { ok: false, state: inputState, error: '請先完成待處理的選擇' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你的回合' };
+  }
+  if (hasAnyLegalMove(inputState, playerId)) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '你仍有可執行的合法行動，無法跳過',
+    };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const discarded = player.availableWorkers.shift();
+  pushLog(
+    state,
+    `${player.name} 無任何合法行動格（棄置 ${discarded ?? '剩餘'} 成員）並跳過本回合`,
+    playerId
+  );
+  return {
+    ok: true,
+    state: advanceTurnOrPhase(state, rng),
+  };
+}
+
+export function updatePlayerName(
+  inputState: GameState,
+  playerId: string,
+  name: string
+): GameState {
+  if (!inputState.players[playerId]) {
+    return inputState;
+  }
+  const trimmed = name.trim();
+  const alreadyJoined = inputState.joinedPlayerIds?.includes(playerId) ?? false;
+  const nameUnchanged = !trimmed || inputState.players[playerId].name === trimmed;
+  if (alreadyJoined && nameUnchanged) {
+    return inputState;
+  }
+  const state = cloneState(inputState);
+  if (trimmed) {
+    state.players[playerId].name = trimmed;
+  }
+  if (!state.joinedPlayerIds) {
+    state.joinedPlayerIds = [];
+  }
+  if (!state.joinedPlayerIds.includes(playerId)) {
+    state.joinedPlayerIds.push(playerId);
+  }
+  return state;
+}
+
+export function setLobbyAdvancedRules(
+  inputState: GameState,
+  playerId: string,
+  useAdvancedRules: boolean
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return { ok: false, state: inputState, error: '遊戲已開始，無法變更規則模式' };
+  }
+  if (playerId !== '0') {
+    return { ok: false, state: inputState, error: '僅房主可調整規則模式' };
+  }
+  const state = cloneState(inputState);
+  state.settings.useAdvancedRules = useAdvancedRules;
+  return { ok: true, state };
+}
+
+export function startMatchFromLobby(
+  inputState: GameState,
+  playerId: string,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return { ok: false, state: inputState, error: '遊戲已經開始' };
+  }
+  if (playerId !== '0') {
+    return { ok: false, state: inputState, error: '請等待房主點擊開始遊戲' };
+  }
+  const joined = inputState.joinedPlayerIds ?? [];
+  const allJoined = inputState.turnOrder.every((id) => joined.includes(id));
+  if (!allJoined) {
+    return {
+      ok: false,
+      state: inputState,
+      error: `尚有玩家尚未加入房間（目前 ${joined.length}/${inputState.turnOrder.length} 人）`,
+    };
+  }
+
+  const state = cloneState(inputState);
+  randomizeInitialTurnOrder(state, rng);
+  if (state.settings.useAdvancedRules) {
+    return { ok: true, state: initializeAdvancedSetupDraft(state, rng) };
+  }
+  return { ok: true, state: startRound(state, rng) };
+}
+
+// =========================================================================
+// Milestone 3：進階個人獎勵板塊挑選 ＋ 領袖卡私密輪抽 ＋ 領袖卡自由行動
+// =========================================================================
+
+export function selectPersonalBonusTile(
+  inputState: GameState,
+  playerId: string,
+  tileId: string
+): ActionExecutionResult {
+  const draft = inputState.setupDraft;
+  if (
+    inputState.phase !== 'SETUP_DRAFT' ||
+    !draft ||
+    draft.stage !== 'BONUS_TILE'
+  ) {
+    return { ok: false, state: inputState, error: '目前並非個人獎勵板塊挑選階段' };
+  }
+
+  const expectedPlayerId = draft.bonusTileOrder[draft.bonusTileTurnIndex];
+  if (expectedPlayerId !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你挑選個人獎勵板塊' };
+  }
+
+  if (!draft.availableBonusTileIds.includes(tileId)) {
+    return { ok: false, state: inputState, error: '該個人獎勵板塊已被選走或不存在' };
+  }
+
+  const state = cloneState(inputState);
+  const nextDraft = state.setupDraft!;
+  const player = state.players[playerId];
+  const tile = getPersonalBonusTileById(tileId);
+
+  player.personalBonusTileId = tileId;
+  nextDraft.availableBonusTileIds = nextDraft.availableBonusTileIds.filter(
+    (id) => id !== tileId
+  );
+  nextDraft.bonusTileTurnIndex += 1;
+
+  pushLog(state, `${player.name} 挑選了「${tile.name}」`, playerId);
+
+  if (nextDraft.bonusTileTurnIndex >= nextDraft.bonusTileOrder.length) {
+    nextDraft.stage = 'LEADERS';
+    pushLog(state, '全員完成個人獎勵板塊挑選，進入領袖卡私密輪抽（第 1 輪）');
+  }
+
+  return { ok: true, state };
+}
+
+export function pickDraftLeader(
+  inputState: GameState,
+  playerId: string,
+  leaderId: string,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const draft = inputState.setupDraft;
+  if (
+    inputState.phase !== 'SETUP_DRAFT' ||
+    !draft ||
+    draft.stage !== 'LEADERS'
+  ) {
+    return { ok: false, state: inputState, error: '目前並非領袖卡輪抽階段' };
+  }
+
+  const pack = draft.leaderPacks[playerId];
+  if (!pack || !pack.includes(leaderId)) {
+    return { ok: false, state: inputState, error: '你目前的輪抽卡包中沒有這張領袖卡' };
+  }
+
+  const state = cloneState(inputState);
+  const nextDraft = state.setupDraft!;
+  nextDraft.leaderPendingPicks[playerId] = leaderId;
+
+  // 檢查是否所有玩家皆已完成本輪密選
+  const allPicked = state.turnOrder.every(
+    (pid) => nextDraft.leaderPendingPicks[pid] !== null
+  );
+  if (!allPicked) {
+    return { ok: true, state };
+  }
+
+  const n = state.turnOrder.length;
+  const remainingPacks: Record<string, string[]> = {};
+
+  for (const pid of state.turnOrder) {
+    const pickedId = nextDraft.leaderPendingPicks[pid]!;
+    state.players[pid].leaders.push({
+      leaderId: pickedId,
+      status: 'in_hand',
+      usedThisRound: false,
+    });
+    remainingPacks[pid] = nextDraft.leaderPacks[pid].filter(
+      (id) => id !== pickedId
+    );
+  }
+
+  // 順時針傳牌給下一位玩家
+  const passedPacks: Record<string, string[]> = {};
+  state.turnOrder.forEach((pid, idx) => {
+    const nextPid = state.turnOrder[(idx + 1) % n];
+    passedPacks[nextPid] = remainingPacks[pid];
+  });
+
+  if (nextDraft.leaderDraftRound < 3) {
+    nextDraft.leaderPacks = passedPacks;
+    nextDraft.leaderDraftRound = (nextDraft.leaderDraftRound + 1) as 1 | 2 | 3;
+    for (const pid of state.turnOrder) {
+      nextDraft.leaderPendingPicks[pid] = null;
+    }
+    pushLog(
+      state,
+      `領袖卡輪抽第 ${nextDraft.leaderDraftRound - 1} 輪完成，進入第 ${nextDraft.leaderDraftRound} 輪`
+    );
+    return { ok: true, state };
+  }
+
+  // 第 3 輪結束後，每人自動收下最後傳來的第 4 張領袖卡並正式開局
+  for (const pid of state.turnOrder) {
+    for (const lastLeaderId of passedPacks[pid] ?? []) {
+      state.players[pid].leaders.push({
+        leaderId: lastLeaderId,
+        status: 'in_hand',
+        usedThisRound: false,
+      });
+    }
+  }
+  state.setupDraft = undefined;
+  pushLog(state, '領袖卡輪抽完成，每位玩家皆持有 4 張私密領袖卡，正式開始第 1 輪');
+  return { ok: true, state: startRound(state, rng) };
+}
+
+export function playLeader(
+  inputState: GameState,
+  playerId: string,
+  leaderId: string,
+  options?: { copiedLeaderId?: string }
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.pendingActions.length > 0) {
+    return { ok: false, state: inputState, error: '請先完成待處理的連鎖選擇' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你的回合' };
+  }
+
+  const origPlayer = inputState.players[playerId];
+  const instIdx = origPlayer.leaders.findIndex(
+    (l) => l.leaderId === leaderId && l.status === 'in_hand'
+  );
+  if (instIdx === -1) {
+    return { ok: false, state: inputState, error: '你手中沒有這張可打出的領袖卡' };
+  }
+
+  const def = getLeaderById(leaderId);
+  if (!def) {
+    return { ok: false, state: inputState, error: '找不到領袖卡定義' };
+  }
+
+  if (!checkLeaderRequirement(origPlayer, def.requirement)) {
+    return {
+      ok: false,
+      state: inputState,
+      error: `尚未達成「${def.name}」的打出條件`,
+    };
+  }
+
+  let copiedLeaderId: string | undefined;
+  if (def.effect.kind === 'perm_copy_played_leader') {
+    const targetId = options?.copiedLeaderId;
+    if (!targetId) {
+      return {
+        ok: false,
+        state: inputState,
+        error: '打出羅倫佐·德·梅迪奇時必須指定要複製的已打出領袖卡',
+      };
+    }
+    const targetExists = Object.values(inputState.players).some((p) =>
+      p.leaders.some(
+        (l) =>
+          l.status === 'played' &&
+          l.leaderId === targetId &&
+          l.leaderId !== 'ldr_lorenzo_de_medici'
+      )
+    );
+    if (!targetExists) {
+      return {
+        ok: false,
+        state: inputState,
+        error: '場上找不到指定要複製的已打出領袖卡',
+      };
+    }
+    copiedLeaderId = targetId;
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const targetInst = player.leaders[instIdx];
+  targetInst.status = 'played';
+  targetInst.usedThisRound = false;
+  if (copiedLeaderId) {
+    targetInst.copiedLeaderId = copiedLeaderId;
+  }
+
+  const copiedName = copiedLeaderId ? getLeaderById(copiedLeaderId)?.name : undefined;
+  pushLog(
+    state,
+    `${player.name} 打出領袖卡「${def.name}」${
+      copiedName ? `，複製「${copiedName}」的能力` : ''
+    }`,
+    playerId
+  );
+  return { ok: true, state };
+}
+
+export function activateLeader(
+  inputState: GameState,
+  playerId: string,
+  leaderId: string,
+  options?: { dieColor?: ColoredDie }
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.pendingActions.length > 0) {
+    return { ok: false, state: inputState, error: '請先完成待處理的連鎖選擇' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你的回合' };
+  }
+
+  const origPlayer = inputState.players[playerId];
+  const instIdx = origPlayer.leaders.findIndex(
+    (l) => l.leaderId === leaderId && l.status === 'played'
+  );
+  if (instIdx === -1) {
+    return { ok: false, state: inputState, error: '找不到已打出的該領袖卡' };
+  }
+
+  const origInst = origPlayer.leaders[instIdx];
+  if (origInst.usedThisRound) {
+    return { ok: false, state: inputState, error: '此領袖卡本輪已經啟動過了' };
+  }
+
+  const effDef = getEffectiveLeaderDefinition(origInst);
+  if (!effDef || effDef.timing !== 'once_per_round') {
+    return { ok: false, state: inputState, error: '此領袖卡為永久被動能力，無須手動啟動' };
+  }
+
+  const baseDef = getLeaderById(leaderId);
+  const displayName = baseDef?.name ?? effDef.name;
+
+  if (effDef.effect.kind === 'once_set_colored_die_to_six') {
+    const die = options?.dieColor;
+    if (!die || !origPlayer.availableWorkers.includes(die)) {
+      return {
+        ok: false,
+        state: inputState,
+        error: '請指定一枚目前尚未派出的有色家族成員（黑、白或橘）',
+      };
+    }
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const inst = player.leaders[instIdx];
+  inst.usedThisRound = true;
+
+  switch (effDef.effect.kind) {
+    case 'once_gain_resources': {
+      grantResourcesWithPenalties(state, player, effDef.effect.resources);
+      pushLog(state, `${player.name} 啟動領袖「${displayName}」獲得資源`, playerId);
+      break;
+    }
+    case 'once_council_privilege': {
+      state.pendingActions.unshift({
+        id: makePendingId(state, 'ldrpriv', instIdx),
+        playerId,
+        type: 'COUNCIL_PRIVILEGE',
+        payload: {
+          count: effDef.effect.count,
+          mustBeDifferent: effDef.effect.mustBeDifferent,
+          sourceName: `領袖：${displayName}`,
+        },
+      });
+      pushLog(
+        state,
+        `${player.name} 啟動領袖「${displayName}」獲得議會特權`,
+        playerId
+      );
+      break;
+    }
+    case 'once_bonus_harvest': {
+      state.pendingActions.unshift({
+        id: makePendingId(state, 'ldrharv', instIdx),
+        playerId,
+        type: 'BONUS_HARVEST',
+        payload: {
+          baseValue: effDef.effect.baseValue,
+          sourceName: `領袖：${displayName}`,
+        },
+      });
+      pushLog(
+        state,
+        `${player.name} 啟動領袖「${displayName}」觸發免費收成行動`,
+        playerId
+      );
+      break;
+    }
+    case 'once_bonus_production': {
+      state.pendingActions.unshift({
+        id: makePendingId(state, 'ldrprod', instIdx),
+        playerId,
+        type: 'BONUS_PRODUCTION',
+        payload: {
+          baseValue: effDef.effect.baseValue,
+          sourceName: `領袖：${displayName}`,
+        },
+      });
+      pushLog(
+        state,
+        `${player.name} 啟動領袖「${displayName}」觸發免費生產行動`,
+        playerId
+      );
+      break;
+    }
+    case 'once_set_colored_die_to_six': {
+      const die = options!.dieColor!;
+      inst.boostedDieColor = die;
+      pushLog(
+        state,
+        `${player.name} 啟動領袖「${displayName}」，本輪將 ${die} 家族成員點數提升為 6`,
+        playerId
+      );
+      break;
+    }
+    default:
+      break;
+  }
+
+  return { ok: true, state };
+}
+
+export function discardLeader(
+  inputState: GameState,
+  playerId: string,
+  leaderId: string
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.pendingActions.length > 0) {
+    return { ok: false, state: inputState, error: '請先完成待處理的連鎖選擇' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你的回合' };
+  }
+
+  const origPlayer = inputState.players[playerId];
+  const instIdx = origPlayer.leaders.findIndex(
+    (l) => l.leaderId === leaderId && l.status === 'in_hand'
+  );
+  if (instIdx === -1) {
+    return { ok: false, state: inputState, error: '你手中沒有這張可棄置的領袖卡' };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  player.leaders[instIdx].status = 'discarded';
+  state.pendingActions.unshift({
+    id: makePendingId(state, 'ldrdisc', instIdx),
+    playerId,
+    type: 'COUNCIL_PRIVILEGE',
+    payload: {
+      count: 1,
+      mustBeDifferent: true,
+      sourceName: '棄置領袖卡',
+      discardedLeaderId: leaderId,
+    },
+  });
+
+  pushLog(state, `${player.name} 棄置 1 張領袖卡換取 1 個議會特權`, playerId);
+  return { ok: true, state };
+}
+
+export function endTurnAfterMainAction(
+  inputState: GameState,
+  playerId: string,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.pendingActions.length > 0) {
+    return { ok: false, state: inputState, error: '請先完成待處理的連鎖選擇' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你的回合' };
+  }
+  if (!inputState.turnMainActionDone) {
+    return { ok: false, state: inputState, error: '你尚未執行本回合的放置家族成員行動' };
+  }
+
+  const state = cloneState(inputState);
+  state.turnMainActionDone = false;
+  return { ok: true, state: advanceTurnOrPhase(state, rng) };
+}

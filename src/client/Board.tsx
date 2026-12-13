@@ -1,0 +1,737 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import type { BoardProps } from 'boardgame.io/react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { AlertCircle, Church, ScrollText, Users, X } from 'lucide-react';
+import { getEffectiveBaseDieValue } from '../engine/modifiers';
+import { scanBoardHighlights } from '../engine/simulator';
+import type {
+  ActionDraft,
+  ActionTarget,
+  CardDefinition,
+  ColoredDie,
+  CouncilPrivilegeOptionId,
+  DieColor,
+  ExcommunicationTile,
+  GameState,
+  SpaceHighlight,
+} from '../engine/types';
+import {
+  type BonusTowerSelection,
+  validateAction,
+} from '../engine/validators';
+import { CardVisual } from './components/CardVisual';
+import { dragIdToPawn, dropIdToTarget } from './components/dndTypes';
+import { DraftPanel } from './components/DraftPanel';
+import {
+  FamilyPawn,
+  ResourceIcon,
+  TowerMiniIcon,
+} from './components/icons/GameIcons';
+import { LeaderTray } from './components/LeaderTray';
+import { MainBoard } from './components/MainBoard';
+import { Modals } from './components/Modals';
+import { PersonalBoard } from './components/PersonalBoard';
+import { RulebookDrawer } from './components/RulebookDrawer';
+import {
+  CompactScoreBar,
+  LeftHudColumn,
+  MilitaryTrack,
+  WoodenTrackDisc,
+} from './components/ScoreTracks';
+import { SetupDraftOverlay } from './components/SetupDraftOverlay';
+import { TopBar } from './components/TopBar';
+import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
+
+export interface LorenzoBoardProps extends BoardProps<GameState> {
+  playerDisplayName: string;
+  onLeave: () => void;
+}
+
+function getHighlightForTarget(
+  highlights: ReturnType<typeof scanBoardHighlights>,
+  target: ActionTarget
+): SpaceHighlight | undefined {
+  if (!highlights) return undefined;
+  switch (target.type) {
+    case 'tower':
+      return highlights.towers[target.color][target.floor - 1];
+    case 'harvest':
+      return target.isMulti ? highlights.harvestMulti : highlights.harvestSingle;
+    case 'production':
+      return target.isMulti
+        ? highlights.productionMulti
+        : highlights.productionSingle;
+    case 'market':
+      return highlights.market[target.slotIndex];
+    case 'council':
+      return highlights.council;
+  }
+}
+
+export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
+  G,
+  moves,
+  playerID,
+  matchID,
+  isConnected,
+  playerDisplayName,
+  onLeave,
+}) => {
+  const myPlayerID = playerID ?? '0';
+  const me = G.players[myPlayerID];
+
+  const [selectedWorker, setSelectedWorker] = useState<DieColor | null>(null);
+  const [draggingPawn, setDraggingPawn] = useState<DieColor | null>(null);
+  const [hoveredDropTarget, setHoveredDropTarget] =
+    useState<ActionTarget | null>(null);
+  const [activeDraft, setActiveDraft] = useState<ActionDraft | null>(null);
+  const [errorReasons, setErrorReasons] = useState<string[]>([]);
+  const [hoveredCard, setHoveredCard] = useState<CardDefinition | null>(null);
+  const [hoveredExcomm, setHoveredExcomm] =
+    useState<ExcommunicationTile | null>(null);
+  const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
+  const [showRulebook, setShowRulebook] = useState<boolean>(false);
+  const [showLeaderTray, setShowLeaderTray] = useState<boolean>(false);
+  const syncedNameRef = useRef<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    })
+  );
+
+  useEffect(() => {
+    const alreadyJoined = G.joinedPlayerIds?.includes(myPlayerID) ?? false;
+    const needsNameSync =
+      Boolean(playerDisplayName) && me && me.name !== playerDisplayName;
+    if (
+      me &&
+      (!alreadyJoined || needsNameSync) &&
+      syncedNameRef.current !== `${playerDisplayName}:${alreadyJoined}` &&
+      typeof moves.syncPlayerName === 'function'
+    ) {
+      syncedNameRef.current = `${playerDisplayName}:${alreadyJoined}`;
+      moves.syncPlayerName(playerDisplayName || me.name);
+    }
+  }, [playerDisplayName, me, moves, G.joinedPlayerIds, myPlayerID]);
+
+  useEffect(() => {
+    if (!me) return;
+    if (
+      selectedWorker === null ||
+      !me.availableWorkers.includes(selectedWorker)
+    ) {
+      setSelectedWorker(me.availableWorkers[0] ?? null);
+    }
+  }, [me, selectedWorker]);
+
+  const isMyActionTurn =
+    G.phase === 'ACTION' &&
+    G.pendingActions.length === 0 &&
+    !G.turnMainActionDone &&
+    G.turnOrder[G.currentPlayerIndex] === myPlayerID;
+
+  useEffect(() => {
+    if (!isMyActionTurn && activeDraft !== null) {
+      setActiveDraft(null);
+    }
+  }, [isMyActionTurn, activeDraft]);
+
+  const activeWorkerForScan = draggingPawn ?? selectedWorker;
+
+  const boardHighlights = useMemo(() => {
+    if (!isMyActionTurn || !activeWorkerForScan) return null;
+    return scanBoardHighlights(G, myPlayerID, activeWorkerForScan);
+  }, [G, isMyActionTurn, myPlayerID, activeWorkerForScan]);
+
+  const openDraftForTarget = (
+    workerColor: DieColor,
+    target: ActionTarget,
+    suggestedServants = 0
+  ) => {
+    if (!me) return;
+    setErrorReasons([]);
+    setActiveDraft({
+      workerColor,
+      target,
+      servantsSpent: Math.min(me.resources.servant, suggestedServants),
+      ventureCostChoice: 'resource',
+    });
+  };
+
+  const handleSelectTarget = (target: ActionTarget, suggestedServants = 0) => {
+    if (!me) return;
+    if (!isMyActionTurn) {
+      setErrorReasons(['目前尚未輪到你的回合，請等待其他玩家完成行動']);
+      return;
+    }
+    if (!selectedWorker) {
+      setErrorReasons(['你本輪已經沒有可用的家族成員']);
+      return;
+    }
+    openDraftForTarget(selectedWorker, target, suggestedServants);
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    const pawn = dragIdToPawn(String(event.active.id));
+    if (!pawn) return;
+    setDraggingPawn(pawn);
+    setSelectedWorker(pawn);
+    setActiveDraft(null);
+    setErrorReasons([]);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    if (!event.over) {
+      setHoveredDropTarget(null);
+      return;
+    }
+    setHoveredDropTarget(dropIdToTarget(String(event.over.id)));
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const pawn = draggingPawn ?? dragIdToPawn(String(event.active.id));
+    setDraggingPawn(null);
+    setHoveredDropTarget(null);
+
+    if (!pawn || !event.over || !isMyActionTurn) return;
+    const target = dropIdToTarget(String(event.over.id));
+    if (!target) return;
+
+    const hl = getHighlightForTarget(boardHighlights, target);
+    if (hl?.status === 'gray') {
+      setErrorReasons(
+        hl.reasons.length > 0 ? hl.reasons : ['此行動格目前無法放置該棋子']
+      );
+      return;
+    }
+
+    const suggested =
+      hl?.status === 'yellow' && hl.minServantsNeeded !== null
+        ? hl.minServantsNeeded
+        : 0;
+    openDraftForTarget(pawn, target, suggested);
+  };
+
+  const handleConfirmDraft = () => {
+    if (!activeDraft) return;
+    const validation = validateAction(G, myPlayerID, activeDraft);
+    if (!validation.isValid) {
+      setErrorReasons(validation.reasons);
+      return;
+    }
+    setErrorReasons([]);
+    moves.placeWorker(activeDraft);
+    setActiveDraft(null);
+  };
+
+  const handleChoosePrivilege = (choices: CouncilPrivilegeOptionId[]) => {
+    setErrorReasons([]);
+    moves.chooseCouncilPrivilege(choices);
+  };
+
+  const handleResolveBonusTower = (selection: BonusTowerSelection) => {
+    setErrorReasons([]);
+    moves.resolveBonusTowerAction(selection);
+  };
+
+  const handleResolveBonusHarvest = (selection: { servantsSpent: number }) => {
+    setErrorReasons([]);
+    moves.resolveBonusHarvest(selection);
+  };
+
+  const handleResolveBonusProduction = (selection: {
+    servantsSpent: number;
+    productionChoices?: Record<string, number | null>;
+  }) => {
+    setErrorReasons([]);
+    moves.resolveBonusProduction(selection);
+  };
+
+  const handleDeclinePending = () => {
+    setErrorReasons([]);
+    moves.declinePendingAction();
+  };
+
+  const handleVaticanDecision = (supportChurch: boolean) => {
+    setErrorReasons([]);
+    moves.vaticanDecision(supportChurch);
+  };
+
+  const handlePassTurn = () => {
+    setErrorReasons([]);
+    setActiveDraft(null);
+    moves.passTurn();
+  };
+
+  const handleToggleLobbyAdvanced = (useAdvanced: boolean) => {
+    setErrorReasons([]);
+    moves.setLobbyAdvancedRules(useAdvanced);
+  };
+
+  const handleStartMatch = () => {
+    setErrorReasons([]);
+    moves.startMatch();
+  };
+
+  const handleSelectBonusTile = (tileId: string) => {
+    setErrorReasons([]);
+    moves.selectPersonalBonusTile(tileId);
+  };
+
+  const handlePickDraftLeader = (leaderId: string) => {
+    setErrorReasons([]);
+    moves.pickDraftLeader(leaderId);
+  };
+
+  const handlePlayLeader = (
+    leaderId: string,
+    options?: { copiedLeaderId?: string }
+  ) => {
+    setErrorReasons([]);
+    moves.playLeader(leaderId, options);
+  };
+
+  const handleActivateLeader = (
+    leaderId: string,
+    options?: { dieColor?: ColoredDie }
+  ) => {
+    setErrorReasons([]);
+    moves.activateLeader(leaderId, options);
+  };
+
+  const handleDiscardLeader = (leaderId: string) => {
+    setErrorReasons([]);
+    moves.discardLeader(leaderId);
+  };
+
+  const handleEndTurnAfterMain = () => {
+    setErrorReasons([]);
+    setShowLeaderTray(false);
+    moves.endTurnAfterMainAction();
+  };
+
+  const hoveredHighlight = hoveredDropTarget
+    ? getHighlightForTarget(boardHighlights, hoveredDropTarget)
+    : undefined;
+
+  return (
+    <DndContext
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => {
+        setDraggingPawn(null);
+        setHoveredDropTarget(null);
+      }}
+    >
+      <div className="min-h-screen tabletop-wood flex flex-col relative overflow-x-hidden">
+        {/* 四角文藝復興金色邊框裝飾（還原範例圖 A 桌面雕花角飾） */}
+        <div className="pointer-events-none fixed inset-2 border border-[#d6b272]/25 rounded-sm z-0" />
+
+        <TopBar
+          G={G}
+          matchID={matchID}
+          isConnected={isConnected}
+          showInfoDrawer={showInfoDrawer}
+          showRulebook={showRulebook}
+          onToggleInfoDrawer={() => {
+            setShowRulebook(false);
+            setShowInfoDrawer((v) => !v);
+          }}
+          onToggleRulebook={() => {
+            setShowInfoDrawer(false);
+            setShowRulebook((v) => !v);
+          }}
+          onLeave={onLeave}
+        />
+
+        {/* 錯誤回饋羊皮紙警示條 */}
+        <AnimatePresence>
+          {errorReasons.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[min(600px,92vw)] rounded-xl bg-[#fbe4dc] border-2 border-[#8c1d18] px-4 py-2.5 flex items-start justify-between gap-3 shadow-2xl text-[#4a0e0b]"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-5 h-5 text-[#991b1b] shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-extrabold">無法放置於此格：</div>
+                  <ul className="list-disc list-inside text-xs font-semibold space-y-0.5">
+                    {errorReasons.map((reason, idx) => (
+                      <li key={idx}>{reason}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setErrorReasons([])}
+                className="p-1 rounded hover:bg-rose-200 text-[#8c1d18]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* 全幅 2D 實體桌遊主桌面：左上玩家狀態與勝利點數 ＋ 中央四座高塔與行動區 ＋ 右側軍事軌 */}
+        <main className="relative z-10 max-w-[1820px] w-full mx-auto px-2 py-1.5 flex-1">
+          <CompactScoreBar G={G} myPlayerID={myPlayerID} />
+
+          <div className="w-full overflow-x-auto pb-1">
+            <div className="flex items-stretch gap-2">
+              <LeftHudColumn G={G} myPlayerID={myPlayerID} />
+              <div className="flex-1 min-w-0">
+                <MainBoard
+                  G={G}
+                  myPlayerID={myPlayerID}
+                  highlights={boardHighlights}
+                  activeDraft={activeDraft}
+                  isDraggingPawn={draggingPawn !== null}
+                  onSelectTarget={handleSelectTarget}
+                  onHoverCard={setHoveredCard}
+                  onHoverExcomm={setHoveredExcomm}
+                />
+              </div>
+              <MilitaryTrack G={G} myPlayerID={myPlayerID} />
+            </div>
+          </div>
+        </main>
+
+        {/* 底部停靠：雕刻橡木實體個人托盤（資源堆 ＋ 4 枚立體圓柱棋子 ＋ 可展開雙層板 ＋ 領袖卡抽屜） */}
+        <PersonalBoard
+          G={G}
+          myPlayerID={myPlayerID}
+          selectedWorker={selectedWorker}
+          isDraggingPawn={draggingPawn !== null}
+          leaderOpen={showLeaderTray}
+          onToggleLeaderTray={() => setShowLeaderTray((v) => !v)}
+          onEndTurnAfterMain={handleEndTurnAfterMain}
+          onSelectWorker={(c) => {
+            setSelectedWorker(c);
+            setErrorReasons([]);
+            if (activeDraft) {
+              setActiveDraft({ ...activeDraft, workerColor: c });
+            }
+          }}
+          onPassTurn={handlePassTurn}
+          onHoverCard={setHoveredCard}
+        />
+
+        {/* 領袖卡浮動抽屜（進階模式手牌／已打出領袖互動） */}
+        <LeaderTray
+          G={G}
+          myPlayerID={myPlayerID}
+          open={showLeaderTray}
+          onClose={() => setShowLeaderTray(false)}
+          onPlayLeader={handlePlayLeader}
+          onActivateLeader={handleActivateLeader}
+          onDiscardLeader={handleDiscardLeader}
+        />
+
+        {/* 等待大廳：2-4 人全數入座後由房主開啟對局 */}
+        <WaitingLobbyOverlay
+          G={G}
+          matchID={matchID}
+          myPlayerID={myPlayerID}
+          onToggleAdvancedRules={handleToggleLobbyAdvanced}
+          onStartMatch={handleStartMatch}
+        />
+
+        {/* 進階模式開局準備（反向順位板塊挑選 ＋ 4 輪領袖卡私密輪抽） */}
+        <SetupDraftOverlay
+          G={G}
+          matchID={matchID}
+          myPlayerID={myPlayerID}
+          onSelectBonusTile={handleSelectBonusTile}
+          onPickDraftLeader={handlePickDraftLeader}
+        />
+
+        {/* 內建文藝復興圖示字典與說明書抽屜（開啟不中斷預演） */}
+        <RulebookDrawer
+          open={showRulebook}
+          onClose={() => setShowRulebook(false)}
+        />
+
+        {/* 右下浮動羊皮紙放大鏡（僅在滑鼠懸停卡牌或懲罰板塊時輕巧浮現，平時零遮擋） */}
+        <AnimatePresence>
+          {(hoveredCard || hoveredExcomm) && !draggingPawn && (
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ duration: 0.14 }}
+              className="fixed bottom-28 right-5 xl:right-32 z-40 pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
+            >
+              {hoveredCard ? (
+                <CardVisual card={hoveredCard} variant="inspector" />
+              ) : hoveredExcomm ? (
+                <div className="parchment-card rounded-xl overflow-hidden w-[260px]">
+                  <div className="bg-gradient-to-r from-[#7f1d1d] to-[#991b1b] text-[#fff6df] px-3 py-1.5 border-b-2 border-[#2b170a] flex items-center gap-1.5 font-black text-xs">
+                    <Church className="w-4 h-4 text-[#fde68a] shrink-0" />
+                    <span>
+                      時期 {hoveredExcomm.period} 絕罰 · {hoveredExcomm.name}
+                    </span>
+                  </div>
+                  <p className="p-2.5 text-xs text-[#3a2210] leading-relaxed font-semibold">
+                    {hoveredExcomm.description}
+                  </p>
+                </div>
+              ) : null}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* 側邊滑出雕刻木框羊皮紙卷軸：場上家族勢力總覽 ＋ 行動紀錄 */}
+        <AnimatePresence>
+          {showInfoDrawer && (
+            <motion.aside
+              initial={{ x: 380, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: 380, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              className="wood-tray fixed top-14 right-3 bottom-24 z-40 w-[352px] max-w-[92vw] rounded-2xl p-1.5 shadow-2xl flex flex-col"
+            >
+              <div className="parchment-scroll rounded-xl overflow-hidden flex-1 flex flex-col min-h-0">
+                {/* 深胡桃木捲軸標頭 */}
+                <div className="bg-gradient-to-b from-[#4a2e19] to-[#321e0f] text-[#f7e7bf] px-3 py-2 border-b-2 border-[#241308] flex items-center justify-between shrink-0">
+                  <div className="flex items-center gap-1.5 font-black text-xs tracking-wide">
+                    <Users className="w-4 h-4 text-[#fde68a]" />
+                    <span>勢力與紀錄</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowInfoDrawer(false)}
+                    className="p-1 rounded hover:bg-[#613c21] text-[#f7e7bf]"
+                    title="關閉"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-2.5 flex-1 flex flex-col gap-3 overflow-y-auto min-h-0">
+                  {/* 各家族即時資產與卡牌總覽（全面採用一體化無框大圖示） */}
+                  <div className="space-y-2">
+                    {G.turnOrder.map((pid, idx) => {
+                      const p = G.players[pid];
+                      const isMe = pid === myPlayerID;
+                      const remainingPawns = p.availableWorkers.length;
+
+                      return (
+                        <div
+                          key={pid}
+                          className={`rounded-xl border-2 p-2 space-y-2 shadow-sm ${
+                            isMe
+                              ? 'bg-[#f8ead0] border-[#9e5c24]'
+                              : 'bg-[#f7ecd6] border-[#9e7c4c]'
+                          }`}
+                        >
+                          {/* 玩家名牌與餘棋圓點 */}
+                          <div className="flex items-center justify-between gap-2 border-b border-[#cfb383] pb-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[10px] font-black text-[#7c5c39]">
+                                #{idx + 1}
+                              </span>
+                              <WoodenTrackDisc player={p} isMe={isMe} size="sm" />
+                              <span className="text-xs font-black text-[#2b170a] truncate">
+                                {p.name}
+                              </span>
+                              {isMe && (
+                                <span className="text-[9px] font-black px-1 rounded bg-[#3b2414] text-[#fde68a] shrink-0">
+                                  你
+                                </span>
+                              )}
+                            </div>
+
+                            <div
+                              className="flex items-center gap-0.5 shrink-0"
+                              title={`本輪剩餘 ${remainingPawns}/4 枚家族成員`}
+                            >
+                              {[0, 1, 2, 3].map((dotIdx) => (
+                                <span
+                                  key={dotIdx}
+                                  className={`w-2 h-2 rounded-full border ${
+                                    dotIdx < remainingPawns
+                                      ? 'bg-[#8c5420] border-[#2b170a]'
+                                      : 'bg-[#dfd0b0] border-[#a88d62]'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* 7 項資源一體化大圖示（無膠囊外框） */}
+                          <div className="flex items-center justify-between px-0.5">
+                            {(
+                              [
+                                'wood',
+                                'stone',
+                                'servant',
+                                'coin',
+                                'vp',
+                                'military',
+                                'faith',
+                              ] as const
+                            ).map((res) => (
+                              <ResourceIcon
+                                key={res}
+                                type={res}
+                                value={p.resources[res]}
+                                size={res === 'vp' || res === 'military' ? 30 : 27}
+                              />
+                            ))}
+                          </div>
+
+                          {/* 4 色持卡數圖示 ＋ 絕罰紅蠟印 */}
+                          <div className="flex items-center justify-between pt-0.5">
+                            <div className="flex items-center gap-1.5">
+                              {(
+                                [
+                                  'territory',
+                                  'character',
+                                  'building',
+                                  'venture',
+                                ] as const
+                              ).map((c) => (
+                                <TowerMiniIcon
+                                  key={c}
+                                  color={c}
+                                  size={22}
+                                  label={`${p.cards[c].length}`}
+                                />
+                              ))}
+                            </div>
+
+                            {p.excommunicatedPeriods.length > 0 && (
+                              <div className="flex items-center gap-1">
+                                {p.excommunicatedPeriods.map((ep) => (
+                                  <span
+                                    key={ep}
+                                    className="px-1.5 py-0.5 rounded bg-[#8c1d18] border border-[#f5d380] text-[#fff3d6] text-[9.5px] font-black shadow-sm"
+                                  >
+                                    時期 {ep} 絕罰
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* 行動紀錄卷軸 */}
+                  <div className="space-y-1.5 flex-1 flex flex-col min-h-[140px]">
+                    <div className="flex items-center justify-between border-b border-[#bfa06e] pb-1">
+                      <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
+                        <ScrollText className="w-3.5 h-3.5 text-[#8c4b0f]" />
+                        <span>行動紀錄</span>
+                      </div>
+                      <span className="text-[10px] font-extrabold text-[#7c5c39]">
+                        共 {G.actionLog.length} 筆
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 overflow-y-auto pr-1 text-[11px] flex-1">
+                      {[...G.actionLog]
+                        .reverse()
+                        .slice(0, 30)
+                        .map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="bg-[#faf1dc] border border-[#c7ab7a] rounded-lg px-2 py-1.5 text-[#2c1a0e] font-semibold leading-snug flex items-start gap-1.5"
+                          >
+                            <span className="px-1.5 py-0.5 rounded bg-[#4a2e19] text-[#fde68a] text-[9px] font-black shrink-0 mt-0.5">
+                              R{entry.round}
+                            </span>
+                            <span className="min-w-0 break-words">
+                              {entry.message
+                                .replace(/終局/g, '遊戲結束')
+                                .replace(/(\d+)\s*VP/g, '$1 點勝利點數')
+                                .replace(/VP/g, '勝利點數')}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+
+        {/* 放下棋子後的浮動羊皮紙確認卷軸 */}
+        <AnimatePresence>
+          {activeDraft && (
+            <DraftPanel
+              G={G}
+              myPlayerID={myPlayerID}
+              draft={activeDraft}
+              onChangeDraft={setActiveDraft}
+              onCancel={() => setActiveDraft(null)}
+              onConfirm={handleConfirmDraft}
+            />
+          )}
+        </AnimatePresence>
+
+        <Modals
+          G={G}
+          myPlayerID={myPlayerID}
+          onChoosePrivilege={handleChoosePrivilege}
+          onResolveBonusTower={handleResolveBonusTower}
+          onResolveBonusHarvest={handleResolveBonusHarvest}
+          onResolveBonusProduction={handleResolveBonusProduction}
+          onDeclinePending={handleDeclinePending}
+          onVaticanDecision={handleVaticanDecision}
+          onLeave={onLeave}
+        />
+
+        {/* 2D 拖曳浮層：立體浮起木質棋子 ＋ 即時懸停提示 */}
+        <DragOverlay dropAnimation={{ duration: 180, easing: 'ease-out' }}>
+          {draggingPawn && me ? (
+            <div className="flex flex-col items-center gap-1 pointer-events-none">
+              <FamilyPawn
+                playerColor={me.color}
+                workerColor={draggingPawn}
+                value={getEffectiveBaseDieValue(G, myPlayerID, draggingPawn)}
+                size="lg"
+                dragging
+              />
+              {hoveredHighlight && (
+                <div
+                  className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-extrabold shadow-xl whitespace-nowrap ${
+                    hoveredHighlight.status === 'green'
+                      ? 'bg-[#dcfce7] border-[#15803d] text-[#14532d]'
+                      : hoveredHighlight.status === 'yellow'
+                      ? 'bg-[#fef3c7] border-[#b45309] text-[#78350f]'
+                      : 'bg-[#fee2e2] border-[#b91c1c] text-[#7f1d1d] max-w-[260px] whitespace-normal text-center'
+                  }`}
+                >
+                  {hoveredHighlight.status === 'green'
+                    ? '放開即可預演確認'
+                    : hoveredHighlight.status === 'yellow'
+                    ? `需補 ${hoveredHighlight.minServantsNeeded} 名僕人（放開調整）`
+                    : hoveredHighlight.reasons[0] ?? '不可放置於此格'}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </DragOverlay>
+      </div>
+    </DndContext>
+  );
+};

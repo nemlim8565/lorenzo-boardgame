@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《輝煌的羅倫佐》底層 Icon 美術校對表</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .wood-bg {
+      background-color: #563720;
+      background-image:
+        radial-gradient(ellipse at 50% 25%, rgba(168, 114, 65, 0.28) 0%, rgba(36, 20, 10, 0.6) 85%),
+        repeating-linear-gradient(
+          180deg,
+          rgba(32, 16, 7, 0.5) 0px,
+          rgba(32, 16, 7, 0.5) 2px,
+          rgba(138, 92, 52, 0.16) 2px,
+          rgba(138, 92, 52, 0.16) 4px,
+          transparent 4px,
+          transparent 84px
+        );
+    }
+    .parchment-tile {
+      background: linear-gradient(180deg, #f8edd1 0%, #efdeb7 60%, #e5ce9c 100%);
+      border: 2.5px solid #2e1a0d;
+      box-shadow: inset 0 0 0 1.5px #d8be89, 0 4px 10px rgba(18, 9, 4, 0.5);
+      color: #2b170a;
+    }
+    .num-stroke {
+      paint-order: stroke fill;
+      stroke: #241308;
+      stroke-width: 4.5px;
+      stroke-linejoin: round;
+    }
+    .pixel-svg {
+      shape-rendering: crispEdges;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- 標題說明 -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1">
+      <h1 class="text-lg font-extrabold text-[var(--foreground)]">
+        底層 Icon 美術與橫式卡面定案預覽（v5）
+      </h1>
+      <p class="text-xs text-[var(--muted-foreground)]">
+        已重繪為<strong>經典彎月銀刃伐木斧頭</strong>；藍卡「拿黃色建築卡 +2」已由城堡改為原版<strong>黃色發展卡圖示（+2）</strong>；橫式卡面適當加寬至 360px 讓紫卡雙付款與立即獎勵不再擁擠。
+      </p>
+    </div>
+
+    <!-- 一、10 個核心底層 Icon 放大校對格 -->
+    <div class="wood-bg rounded-2xl border-2 border-[#2b170a] p-5 shadow-2xl space-y-3">
+      <div class="text-xs font-extrabold text-[#fde68a]">
+        一、核心底層 Icon 放大校對（左：單純圖示 48px ｜ 右：帶數值實戰 34px）
+      </div>
+      <div id="iconGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+    </div>
+
+    <!-- 二、套用新版 Icon 後的 4 色緊湊橫式卡面實戰預覽（含右側 3F/4F 樓層獎勵） -->
+    <div class="wood-bg rounded-2xl border-2 border-[#2b170a] p-5 shadow-2xl space-y-3">
+      <div class="text-xs font-extrabold text-[#fde68a]">
+        二、加寬平衡版橫式無字卡面實戰檢視（總寬 360px × 高 100px，紫卡雙付款寬敞不擁擠，藍卡以「黃卡 +2」清楚標示拿建築卡加點）
+      </div>
+      <div id="cardPreviewGrid" class="flex flex-wrap justify-center gap-4"></div>
+    </div>
+  </div>
+
+  <script>
+    // ================= 1. 木頭（維持 OK 版本） =================
+    function iconWood(num, size = 34) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0 overflow-visible drop-shadow-[0_2px_1px_rgba(0,0,0,0.38)]">
+          <rect x="2" y="18" width="21" height="9" rx="3" fill="#8b5222" stroke="#261307" stroke-width="2.2"/>
+          <circle cx="23" cy="22.5" r="4.5" fill="#e5b97d" stroke="#261307" stroke-width="2"/>
+          <rect x="7" y="9" width="21" height="9" rx="3" fill="#aa672e" stroke="#261307" stroke-width="2.2"/>
+          <circle cx="28" cy="13.5" r="4.5" fill="#f3cd95" stroke="#261307" stroke-width="2"/>
+          <path d="M9 13.5h11M5 22.5h10" stroke="#5b3312" stroke-width="1.5" stroke-linecap="round"/>
+          ${num !== undefined ? `<text x="27" y="33" text-anchor="middle" fill="#fffdf5" font-size="16.5" font-weight="900" class="num-stroke">${num}</text>` : ''}
+        </svg>`;
+    }
+
+    // ================= 2. 石頭（重繪：天然粗鑿圓角山石，不再像鐵錠！） =================
+    function iconStone(num, size = 34) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0 overflow-visible drop-shadow-[0_2px_1px_rgba(0,0,0,0.38)]">
+          <!-- 後方較大天然岩塊 -->
+          <path d="M4 25 L6 14 L14 9 L24 11 L30 19 L27 28 L10 29 Z" fill="#9c9487" stroke="#2a1c12" stroke-width="2.2" stroke-linejoin="round"/>
+          <!-- 受光頂面與岩層稜面（暖灰岩質感，非金屬光澤） -->
+          <path d="M6 14 L14 9 L24 11 L20 17 L11 18 Z" fill="#ccc5b8"/>
+          <path d="M20 17 L24 11 L30 19 L25 23 Z" fill="#7d766b"/>
+          <path d="M11 18 L20 17 L18 26 L7 25 Z" fill="#b3aba0"/>
+          <!-- 前方圓角小石塊 -->
+          <path d="M15 26 L18 19 L27 18 L32 23 L30 30 L18 30 Z" fill="#b8b0a3" stroke="#2a1c12" stroke-width="2.1" stroke-linejoin="round"/>
+          <path d="M18 19 L27 18 L25 23 L19 24 Z" fill="#ded8cc"/>
+          <path d="M25 23 L32 23 L30 30 L24 29 Z" fill="#827b70"/>
+          <!-- 天然岩石裂紋點綴 -->
+          <path d="M11 15 L14 14 M22 25 L25 26" stroke="#575047" stroke-width="1.4" stroke-linecap="round"/>
+          ${num !== undefined ? `<text x="27" y="33" text-anchor="middle" fill="#fffdf5" font-size="16.5" font-weight="900" class="num-stroke">${num}</text>` : ''}
+        </svg>`;
+    }
+
+    // ================= 3. 金錢（維持 OK 版本） =================
+    function iconCoin(num, size = 34) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0 drop-shadow-[0_2px_1px_rgba(0,0,0,0.38)]">
+          <circle cx="18" cy="18" r="15" fill="#e5a817" stroke="#3b2104" stroke-width="2.4"/>
+          <circle cx="18" cy="18" r="11.2" fill="#ffe169" stroke="#9e6409" stroke-width="1.5"/>
+          ${num !== undefined
+            ? `<text x="18" y="23.5" text-anchor="middle" fill="#3b1f04" font-size="17.5" font-weight="900">${num}</text>`
+            : `<path d="M18 10L20 15L25 15L21 18.5L22.5 24L18 20.8L13.5 24L15 18.5L11 15L16 15Z" fill="#a86407"/>`}
+        </svg>`;
+    }
+
+    // ================= 4. 僕人（維持 OK 版本） =================
+    function iconServant(num, size = 34) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0 overflow-visible drop-shadow-[0_2px_1px_rgba(0,0,0,0.38)]">
+          <circle cx="17" cy="9" r="5" fill="#a855f7" stroke="#280d42" stroke-width="2.2"/>
+          <path d="M9 17.5C9 15 11.5 14 17 14C22.5 14 25 15 25 17.5L28 21.5L24 23.5L23 21.5L24.5 31.5H19.5L17 25.5L14.5 31.5H9.5L11 21.5L10 23.5L6 21.5L9 17.5Z" fill="#8b2fd9" stroke="#280d42" stroke-width="2.2" stroke-linejoin="round"/>
+          ${num !== undefined ? `<text x="27" y="33" text-anchor="middle" fill="#fffdf5" font-size="16.5" font-weight="900" class="num-stroke">${num}</text>` : ''}
+        </svg>`;
+    }
+
+    // ================= 5. 軍事值（重繪：原版桌遊「深綠盾牌 ＋ 背後交叉銀色長劍」） =================
+    function iconMilitary(num, size = 36, subCost) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 40 40" class="shrink-0 overflow-visible drop-shadow-[0_2px_1.5px_rgba(0,0,0,0.42)]">
+          <!-- 左上到右下銀劍 -->
+          <g stroke="#24150a" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M7 5 L12 7 L34 31 L31 34 L9 10 Z" fill="#dbe1e8"/>
+            <path d="M5 10 L11 4 L13 6 L7 12 Z" fill="#d49b2a"/>
+            <circle cx="6.5" cy="5.5" r="2.2" fill="#f3c84d"/>
+          </g>
+          <!-- 右上到左下銀劍 -->
+          <g stroke="#24150a" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M33 5 L28 7 L6 31 L9 34 L31 10 Z" fill="#eef2f6"/>
+            <path d="M35 10 L29 4 L27 6 L33 12 Z" fill="#d49b2a"/>
+            <circle cx="33.5" cy="5.5" r="2.2" fill="#f3c84d"/>
+          </g>
+          <!-- 中央原版深綠騎士盾（帶金屬銀框） -->
+          <path d="M20 6 L31 10 V20 C31 27 26.2 31.8 20 34.5 C13.8 31.8 9 27 9 20 V10 L20 6 Z" fill="#1e6f3d" stroke="#182b1d" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M20 9 L28.2 12 V19.8 C28.2 25.2 24.5 29 20 31.3 C15.5 29 11.8 25.2 11.8 19.8 V12 L20 9 Z" fill="#2a8a4e" stroke="#cbd5e1" stroke-width="1.5"/>
+          <!-- 中央盾面金屬反光條 -->
+          <path d="M20 10.5 V29.8" stroke="#1b5e34" stroke-width="1.4" opacity="0.5"/>
+          ${num !== undefined ? `<text x="20" y="25.5" text-anchor="middle" fill="#fffdf5" font-size="16.5" font-weight="900" class="num-stroke">${num}</text>` : ''}
+          ${subCost !== undefined ? `<circle cx="33" cy="33" r="8.5" fill="#143d22" stroke="#fde047" stroke-width="1.8"/><text x="33" y="36.5" text-anchor="middle" fill="#fde047" font-size="11" font-weight="900">-${subCost}</text>` : ''}
+        </svg>`;
+    }
+
+    // ================= 6. VP 勝利點數（重繪：原版紅底金邊紋章盾，零文字！） =================
+    function iconVP(num, size = 36, isEndgame = false) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 44 44" class="shrink-0 overflow-visible drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]">
+          ${isEndgame ? `
+            <!-- 紫卡終局 VP 專屬：兩側對稱金桂冠枝葉（零中文字！） -->
+            <path d="M7 30 C3 22 4 13 11 8 M8 27 L4 24 M7 21 L3 18 M9 15 L6 12" stroke="#eab308" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+            <path d="M37 30 C41 22 40 13 33 8 M36 27 L40 24 M37 21 L41 18 M35 15 L38 12" stroke="#eab308" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+          ` : ''}
+          <!-- 紅底金框勝利盾牌（對齊原版桌遊 VP 紅盾配色） -->
+          <path d="M22 4 L35 9.5 V21.5 C35 30 29.2 35.8 22 39.5 C14.8 35.8 9 30 9 21.5 V9.5 L22 4 Z" fill="#991b1b" stroke="#2d0a0a" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M22 7.5 L31.8 11.8 V21 C31.8 27.6 27.4 32.2 22 35.2 C16.6 32.2 12.2 27.6 12.2 21 V11.8 L22 7.5 Z" fill="#dc2626" stroke="#facc15" stroke-width="1.8"/>
+          <!-- 頂端金色小百合花紋點綴 -->
+          <circle cx="22" cy="11.5" r="2" fill="#fde047"/>
+          ${num !== undefined
+            ? `<text x="22" y="27.5" text-anchor="middle" fill="#fffdf5" font-size="18.5" font-weight="900" class="num-stroke">${num}</text>`
+            : `<path d="M22 15 L24.2 20 L29.5 20.5 L25.5 24 L26.7 29.2 L22 26.5 L17.3 29.2 L18.5 24 L14.5 20.5 L19.8 20 Z" fill="#fde047"/>`}
+        </svg>`;
+    }
+
+    // ================= 7. 信仰（教廷聖杯） =================
+    function iconFaith(num, size = 34) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0 overflow-visible drop-shadow-[0_2px_1px_rgba(0,0,0,0.38)]">
+          <path d="M9 5H27V12C27 17.5 23 21 18 21C13 21 9 17.5 9 12V5Z" fill="#f5c542" stroke="#3b2104" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M18 21V28M11 30H25" stroke="#3b2104" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M18 21V28M12 29.5H24" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M18 9V16M14.5 12.5H21.5" stroke="#92400e" stroke-width="2.2" stroke-linecap="round"/>
+          ${num !== undefined ? `<text x="28" y="32" text-anchor="middle" fill="#fffdf5" font-size="16.5" font-weight="900" class="num-stroke">${num}</text>` : ''}
+        </svg>`;
+    }
+
+    // ================= 8. 議會特權（紅蠟封羊皮卷軸） =================
+    function iconPrivilege(num, size = 34) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 36 36" class="shrink-0 overflow-visible drop-shadow-[0_2px_1px_rgba(0,0,0,0.38)]">
+          <path d="M7 8C7 5.8 8.8 4.5 11 4.5H27.5C29.4 4.5 31 6 31 8C31 10 29.4 11.5 27.5 11.5H26V27.5C26 29.4 24.4 31 22.5 31H8C6 31 4.5 29.4 4.5 27.5C4.5 25.6 6 24 8 24H9.5V8H7Z" fill="#f5e6c4" stroke="#3b2312" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M13.5 12.5H22.5M13.5 17H21" stroke="#8c6239" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="20.5" cy="23.5" r="3.8" fill="#dc2626" stroke="#450a0a" stroke-width="1.6"/>
+          ${num !== undefined ? `<text x="29" y="33" text-anchor="middle" fill="#fffdf5" font-size="16.5" font-weight="900" class="num-stroke">×${num}</text>` : ''}
+        </svg>`;
+    }
+
+    // ================= 9. 收成（重繪：經典彎月銀刃伐木斧頭，一眼看懂是斧頭！） =================
+    function iconHarvest(val, size = 42) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 48 48" class="shrink-0 overflow-visible drop-shadow-[0_2px_2px_rgba(0,0,0,0.42)]">
+          <circle cx="24" cy="24" r="20.5" fill="#1b6b3a" stroke="#1f1309" stroke-width="2.8"/>
+          <circle cx="24" cy="24" r="16.5" fill="#258549" stroke="#d9f99d" stroke-width="1.5"/>
+          <!-- 經典微彎木柄 -->
+          <path d="M14 36 C17 31 23 23 30 13" stroke="#3b1d08" stroke-width="6.4" stroke-linecap="round" fill="none"/>
+          <path d="M14 36 C17 31 23 23 30 13" stroke="#c27838" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+          <!-- 斧頭背部鐵鎚端 -->
+          <path d="M23 14 L27 10 L31 14 L27 18 Z" fill="#64748b" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
+          <!-- 經典張開彎月形斧刃 -->
+          <path d="M27 14 C31 12 35 14 38 19 C36 25 32 29 26 30 C25 25 25 20 23 17 Z" fill="#cbd5e1" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M35 15.5 C36.8 18 37.2 21 35 24.5 C33 27.5 30 29 26.8 29.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+          ${val !== undefined ? `
+            <circle cx="36" cy="36" r="10.5" fill="#f5e6c4" stroke="#24150a" stroke-width="2.2"/>
+            <text x="36" y="41.5" text-anchor="middle" fill="#174a29" font-size="16" font-weight="900">${val}</text>
+          ` : ''}
+        </svg>`;
+    }
+
+    // ================= 10. 生產（重繪：原版橘黃色工匠齒輪圓徽，零微小文字！） =================
+    function iconProduction(val, size = 42) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 48 48" class="shrink-0 overflow-visible drop-shadow-[0_2px_2px_rgba(0,0,0,0.42)]">
+          <!-- 8 齒立體工匠橘黃齒輪 -->
+          <g fill="#d97706" stroke="#291506" stroke-width="2.2" stroke-linejoin="round">
+            <rect x="20.5" y="3" width="7" height="42" rx="2"/>
+            <rect x="3" y="20.5" width="42" height="7" rx="2"/>
+            <rect x="20.5" y="3" width="7" height="42" rx="2" transform="rotate(45 24 24)"/>
+            <rect x="20.5" y="3" width="7" height="42" rx="2" transform="rotate(-45 24 24)"/>
+          </g>
+          <circle cx="24" cy="24" r="15.5" fill="#f59e0b" stroke="#291506" stroke-width="2.4"/>
+          <circle cx="24" cy="24" r="11" fill="#fef3c7" stroke="#92400e" stroke-width="1.8"/>
+          ${val !== undefined
+            ? `<text x="24" y="30.5" text-anchor="middle" fill="#6b3406" font-size="19" font-weight="900">${val}</text>`
+            : `<circle cx="24" cy="24" r="4.5" fill="#b45309" stroke="#291506" stroke-width="1.8"/>`}
+        </svg>`;
+    }
+
+    function iconTowerBonus(colorHex, label, size = 38) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 44 48" class="shrink-0 drop-shadow-[0_2px_1.5px_rgba(0,0,0,0.4)]">
+          <rect x="7" y="4" width="30" height="40" rx="4" fill="#b4690e" stroke="#2b170a" stroke-width="2.8"/>
+          <rect x="11" y="8" width="22" height="32" rx="2" fill="${colorHex}" stroke="#f5e6c4" stroke-width="1.6"/>
+          <text x="22" y="30" text-anchor="middle" fill="#fffdf5" font-size="18" font-weight="900" class="num-stroke">${label}</text>
+        </svg>`;
+    }
+
+    // ================= 渲染 Icon 校對格 =================
+    const ICON_CATALOG = [
+      { name: '木頭', status: 'OK 保留', badge: 'bg-emerald-700', raw: iconWood(undefined, 46), withNum: iconWood(2, 36), note: '原木堆造型' },
+      { name: '石頭', status: '已重繪', badge: 'bg-amber-600', raw: iconStone(undefined, 46), withNum: iconStone(3, 36), note: '天然圓角暖灰山石，不再像鐵錠' },
+      { name: '金錢', status: 'OK 保留', badge: 'bg-emerald-700', raw: iconCoin(undefined, 46), withNum: iconCoin(4, 36), note: '弗羅林金幣直印數字' },
+      { name: '僕人', status: 'OK 保留', badge: 'bg-emerald-700', raw: iconServant(undefined, 46), withNum: iconServant(2, 36), note: '紫色木質米寶' },
+      { name: '軍事點數', status: '已重繪', badge: 'bg-amber-600', raw: iconMilitary(undefined, 48), withNum: iconMilitary(5, 38, 2), note: '原版深綠騎士盾＋交叉雙劍' },
+      { name: 'VP 勝利點數', status: '已重繪', badge: 'bg-amber-600', raw: iconVP(undefined, 48), withNum: iconVP(5, 38), note: '原版紅底金邊盾牌，零中文字' },
+      { name: '紫卡終局 VP', status: '已重繪', badge: 'bg-amber-600', raw: iconVP(4, 50, true), withNum: iconVP(7, 40, true), note: '紅金勝利盾＋金桂冠枝葉，零字' },
+      { name: '信仰點數', status: '檢視', badge: 'bg-sky-700', raw: iconFaith(undefined, 46), withNum: iconFaith(2, 36), note: '教廷金色聖杯' },
+      { name: '收成行動', status: '已改斧頭', badge: 'bg-amber-600', raw: iconHarvest(undefined, 48), withNum: iconHarvest(5, 42), note: '原版綠底木柄伐木斧頭＋點數章，零字' },
+      { name: '生產行動', status: '已重繪', badge: 'bg-amber-600', raw: iconProduction(undefined, 48), withNum: iconProduction(5, 42), note: '原版橘黃工匠齒輪中置點數，零字' },
+    ];
+
+    document.getElementById('iconGrid').innerHTML = ICON_CATALOG.map((item) => `
+      <div class="parchment-tile rounded-xl p-3 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-extrabold text-sm text-[#2b170a]">${item.name}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white ${item.badge}">${item.status}</span>
+        </div>
+        <div class="flex items-center justify-around py-2 bg-[#f7ecd2]/80 rounded-lg border border-[#c7ab7a]">
+          ${item.raw}
+          <div class="w-[1.5px] h-9 bg-[#c7ab7a]"></div>
+          ${item.withNum}
+        </div>
+        <div class="text-[11px] font-semibold text-[#5c3f21] leading-snug">${item.note}</div>
+      </div>
+    `).join('');
+
+    // ================= 套入 4 色橫式卡面實戰預覽 =================
+    const PIXEL_ART = {
+      territory: `<svg viewBox="0 0 96 96" class="w-full h-full pixel-svg" preserveAspectRatio="xMidYMid slice"><rect width="96" height="96" fill="#8ec5e8"/><rect y="46" width="96" height="50" fill="#4f8f47"/><rect y="62" width="96" height="34" fill="#3a7535"/><rect x="26" y="24" width="22" height="40" fill="#c7bba2"/><rect x="48" y="36" width="32" height="28" fill="#d8cbb2"/><rect x="46" y="32" width="36" height="6" fill="#a84327"/><rect x="10" y="38" width="8" height="28" fill="#1e4d23"/><rect x="82" y="38" width="8" height="28" fill="#1e4d23"/></svg>`,
+      character: `<svg viewBox="0 0 96 96" class="w-full h-full pixel-svg" preserveAspectRatio="xMidYMid slice"><rect width="96" height="96" fill="#2a3548"/><rect x="8" y="8" width="80" height="80" fill="#46556e"/><rect x="34" y="16" width="28" height="10" fill="#1d4ed8"/><rect x="38" y="28" width="20" height="20" fill="#f2c49b"/><rect x="24" y="48" width="48" height="34" fill="#1e40af"/><rect x="40" y="48" width="16" height="34" fill="#f59e0b"/><rect y="74" width="96" height="22" fill="#6b4222"/></svg>`,
+      building: `<svg viewBox="0 0 96 96" class="w-full h-full pixel-svg" preserveAspectRatio="xMidYMid slice"><rect width="96" height="96" fill="#f2b866"/><rect x="28" y="16" width="40" height="28" fill="#c2522d"/><rect x="38" y="8" width="20" height="10" fill="#efe2c4"/><rect x="14" y="40" width="68" height="48" fill="#e5d5b3"/><rect x="42" y="50" width="14" height="30" fill="#4a2810"/><rect y="82" width="96" height="14" fill="#7c5636"/></svg>`,
+      venture: `<svg viewBox="0 0 96 96" class="w-full h-full pixel-svg" preserveAspectRatio="xMidYMid slice"><rect width="96" height="96" fill="#4a2c6b"/><rect y="28" width="96" height="28" fill="#d98757"/><rect y="56" width="96" height="40" fill="#1d4d82"/><rect x="46" y="14" width="4" height="48" fill="#4a2b14"/><rect x="22" y="20" width="24" height="28" fill="#f7ebd0"/><rect x="50" y="18" width="26" height="32" fill="#efe0ba"/><rect x="18" y="52" width="62" height="14" fill="#7c4420"/></svg>`,
+    };
+
+    const CARDS = [
+      {
+        stripe: '#1d663b',
+        topTint: '#dcead7',
+        art: PIXEL_ART.territory,
+        floorVal: 5,
+        floorBonusHtml: iconWood(1, 24),
+        costHtml: '',
+        immediateHtml: iconMilitary(2, 28),
+        bottomHtml: `
+          <div class="flex items-center justify-center gap-2 w-full">
+            ${iconHarvest(5, 38)}
+            <div class="w-[1.5px] h-8 bg-[#b89762]"></div>
+            <div class="flex items-center gap-2">
+              ${iconMilitary(2, 28)}
+              ${iconStone(2, 27)}
+            </div>
+          </div>`,
+      },
+      {
+        stripe: '#1c4f87',
+        topTint: '#d8e4f2',
+        art: PIXEL_ART.character,
+        floorVal: 7,
+        floorBonusHtml: iconStone(2, 24),
+        costHtml: iconCoin(4, 26),
+        immediateHtml: '',
+        bottomHtml: `
+          <div class="flex items-center justify-center gap-2 w-full">
+            ${iconTowerBonus('#d97706', '+2', 36)}
+            <div class="w-[1.5px] h-8 bg-[#b89762]"></div>
+            <div class="flex items-center gap-0.5">
+              <span class="text-xs font-black text-[#991b1b]">-1</span>
+              ${iconWood(undefined, 23)}
+              <span class="text-[11px] font-black text-[#6d4c2a]">/</span>
+              ${iconStone(undefined, 23)}
+            </div>
+          </div>`,
+      },
+      {
+        stripe: '#a66812',
+        topTint: '#f2e0ba',
+        art: PIXEL_ART.building,
+        floorVal: 7,
+        floorBonusHtml: iconMilitary(2, 25),
+        costHtml: `<div class="flex items-center gap-1">${iconWood(1, 24)}${iconStone(3, 24)}</div>`,
+        immediateHtml: iconVP(5, 29),
+        bottomHtml: `
+          <div class="flex items-center justify-center gap-1.5 w-full">
+            ${iconProduction(5, 38)}
+            <div class="w-[1.5px] h-10 bg-[#b89762]"></div>
+            <div class="flex flex-col gap-0.5">
+              <div class="flex items-center gap-1">
+                ${iconCoin(1, 21)}
+                <span class="text-[11px] font-black text-[#7c3f0c]">➔</span>
+                ${iconVP(3, 23)}
+              </div>
+              <div class="flex items-center gap-1">
+                ${iconCoin(2, 21)}
+                <span class="text-[11px] font-black text-[#7c3f0c]">➔</span>
+                ${iconVP(5, 23)}
+              </div>
+            </div>
+          </div>`,
+      },
+      {
+        stripe: '#57227d',
+        topTint: '#e6daf2',
+        art: PIXEL_ART.venture,
+        floorVal: 5,
+        floorBonusHtml: iconCoin(1, 24),
+        costHtml: `<div class="flex items-center gap-0.5">${iconCoin(3, 24)}<span class="text-xs font-black text-[#57227d]">/</span>${iconMilitary(5, 26, 2)}</div>`,
+        immediateHtml: `<div class="flex items-center gap-1.5">${iconFaith(2, 25)}${iconServant(1, 25)}</div>`,
+        bottomHtml: `
+          <div class="flex items-center justify-center w-full">
+            ${iconVP(4, 42, true)}
+          </div>`,
+      },
+    ];
+
+    document.getElementById('cardPreviewGrid').innerHTML = CARDS.map((c) => `
+      <div class="flex items-stretch gap-1.5 w-[360px]">
+        <div class="parchment-tile rounded-md overflow-hidden flex items-stretch flex-1 h-[100px]">
+          <div style="background:${c.stripe}" class="w-1.5 shrink-0"></div>
+          <div class="w-[96px] shrink-0 p-1 bg-[#e5d2a7] border-r-2 border-[#3b2414]">
+            <div class="w-full h-full rounded-sm border-2 border-[#2e1a0d] overflow-hidden">${c.art}</div>
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col">
+            <div style="background:${c.topTint}" class="h-[40px] px-2 border-b border-[#b08f59] flex items-center justify-between gap-2">
+              <div class="flex items-center">${c.costHtml}</div>
+              <div class="flex items-center">${c.immediateHtml}</div>
+            </div>
+            <div class="flex-1 px-2 flex items-center justify-center">${c.bottomHtml}</div>
+          </div>
+        </div>
+        <!-- 右側石砌落子台：上方放 3F/4F 樓層立即獎勵大圖示 ＋ 下方圓形點數槽 -->
+        <div class="w-[54px] shrink-0 rounded-md bg-gradient-to-b from-[#e5d8bc] to-[#c4b18e] border-2 border-[#3a2313] flex flex-col items-center justify-between py-1.5 shadow">
+          <div class="h-[26px] flex items-center justify-center">${c.floorBonusHtml}</div>
+          <div class="w-9 h-9 rounded-full bg-[#b5a17d] border-2 border-[#4d341c] shadow-inner flex items-center justify-center text-sm font-black text-[#2b170a]">
+            ${c.floorVal}
+          </div>
+        </div>
+      </div>
+    `).join('');
+  </script>
+</body>
+</html>
