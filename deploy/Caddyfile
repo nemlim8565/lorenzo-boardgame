@@ -1,0 +1,23 @@
+# 預設使用 :80 直接以 GCP VM 外部 IP 存取（例如 http://<你的VM_IP>）
+# 若有自己的網域（或免費 DuckDNS 網域，例如 lorenzo.duckdns.org），
+# 只需將下行 :80 改成你的網域名稱，Caddy 就會自動申請免費 Let's Encrypt HTTPS 憑證！
+:80 {
+    encode zstd gzip
+
+    # 1. boardgame.io Lobby API、WebSocket 與房主踢人 API 轉發至本機 8000
+    @backend {
+        path /games/* /socket.io/* /api/*
+    }
+    reverse_proxy @backend 127.0.0.1:8000
+
+    # 2. 靜態圖片與編譯資源長效快取（大幅節省 GCP 每月 1 GB 免費流量）
+    @immutableAssets {
+        path /assets/*
+    }
+    header @immutableAssets Cache-Control "public, max-age=31536000, immutable"
+
+    # 3. 託管 Vite 編譯後的前端 dist/
+    root * /opt/lorenzo-boardgame/dist
+    try_files {path} /index.html
+    file_server
+}

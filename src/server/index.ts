@@ -3,14 +3,23 @@ import { LorenzoGame } from '../game/lorenzoGame';
 
 const PORT = Number(process.env.PORT) || 8000;
 
+// 透過環境變數 ALLOWED_ORIGINS 設定正式網域（逗號分隔，例如 https://lorenzo.example.com；未設定時保留本機與區網）
+const extraOrigins = (process.env.ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const server = Server({
   games: [LorenzoGame],
-  origins: [
-    Origins.LOCALHOST,
-    Origins.LOCALHOST_IN_DEVELOPMENT,
-    /^http:\/\/127\.0\.0\.1(:\d+)?$/,
-    /^http:\/\/192\.168\.\d+\.\d+(:\d+)?$/,
-  ],
+  origins: extraOrigins.includes('*')
+    ? [/.*/]
+    : [
+        Origins.LOCALHOST,
+        Origins.LOCALHOST_IN_DEVELOPMENT,
+        /^http:\/\/127\.0\.0\.1(:\d+)?$/,
+        /^http:\/\/192\.168\.\d+\.\d+(:\d+)?$/,
+        ...extraOrigins,
+      ],
 });
 
 // 房主於等待大廳踢除離線／幽靈玩家時，同步釋放 boardgame.io Lobby 席位 metadata，讓新玩家或原玩家可重新加入

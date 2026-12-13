@@ -331,9 +331,13 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     try {
       const base =
         serverUrl ||
-        `http://${
-          typeof window !== 'undefined' ? window.location.hostname : 'localhost'
-        }:8000`;
+        (import.meta.env.PROD && typeof window !== 'undefined'
+          ? window.location.origin
+          : `http://${
+              typeof window !== 'undefined'
+                ? window.location.hostname
+                : 'localhost'
+            }:8000`);
       await fetch(`${base}/api/lobby/kick`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -1,0 +1,19 @@
+[Unit]
+Description=Lorenzo il Magnifico boardgame.io Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lorenzo-boardgame
+Environment=NODE_ENV=production
+Environment=PORT=8000
+# 走同源 Caddy 反向代理時設為 * 或指定你的網域（例如 https://lorenzo.duckdns.org）
+Environment=ALLOWED_ORIGINS=*
+ExecStart=/usr/bin/npx tsx src/server/index.ts
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

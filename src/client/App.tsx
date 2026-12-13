@@ -36,6 +36,10 @@ const SESSION_KEY = 'lorenzo_active_session_v1';
 function getServerUrl(): string {
   const envUrl = import.meta.env.VITE_SERVER_URL as string | undefined;
   if (envUrl) return envUrl;
+  if (import.meta.env.PROD && typeof window !== 'undefined') {
+    // 正式環境走同源反向代理（Caddy / Nginx 轉發 /games、/socket.io、/api 至本機 8000）
+    return window.location.origin;
+  }
   const host =
     typeof window !== 'undefined' ? window.location.hostname : 'localhost';
   return `http://${host}:8000`;
