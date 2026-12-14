@@ -22,6 +22,7 @@ import {
   BOT_ARCHETYPE_LABELS,
   BOT_DIFFICULTY_LABELS,
 } from '../../ai/weights';
+import { getHostPlayerId } from '../../engine/reducers';
 import type {
   BotArchetype,
   BotDifficulty,
@@ -35,6 +36,7 @@ interface WaitingLobbyOverlayProps {
   myPlayerID: string;
   isSpectator?: boolean;
   spectatorCount?: number;
+  matchData?: { id: number; name?: string; isConnected?: boolean }[];
   botBusy?: boolean;
   botError?: string;
   botThinkDelayMs?: number;
@@ -73,6 +75,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   myPlayerID,
   isSpectator = false,
   spectatorCount = 0,
+  matchData,
   botBusy = false,
   botError = '',
   botThinkDelayMs = 10000,
@@ -95,7 +98,8 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   const totalSeats = G.turnOrder.length;
   const joinedCount = G.turnOrder.filter((id) => joined.includes(id)).length;
   const allJoined = joinedCount === totalSeats;
-  const isHost = myPlayerID === '0';
+  const hostPlayerId = getHostPlayerId(G);
+  const isHost = !isSpectator && myPlayerID === hostPlayerId;
   const hasAnyBot = G.turnOrder.some((id) => G.players[id]?.isBot);
 
   const handleCopy = async () => {
@@ -234,9 +238,15 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                 {G.turnOrder.map((pid, idx) => {
                   const p = G.players[pid];
                   const isJoined = joined.includes(pid);
-                  const isMe = pid === myPlayerID;
-                  const seatIsHost = pid === '0';
+                  const isMe = !isSpectator && pid === myPlayerID;
+                  const seatIsHost = pid === hostPlayerId;
                   const isBot = Boolean(p.isBot);
+                  const seatConn = matchData?.find((m) => String(m.id) === pid);
+                  const isOfflineHuman =
+                    isJoined &&
+                    !isBot &&
+                    seatConn !== undefined &&
+                    seatConn.isConnected === false;
                   const botDiff = p.botConfig?.difficulty ?? 'standard';
                   const botArch = p.botConfig?.archetype ?? 'balanced';
 
@@ -303,9 +313,15 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                               </button>
                             ) : (
                               <>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#166534] text-[#dcfce7] text-[10px] font-black shrink-0">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                    isOfflineHuman
+                                      ? 'bg-amber-700 text-amber-100'
+                                      : 'bg-[#166534] text-[#dcfce7]'
+                                  }`}
+                                >
                                   <UserCheck className="w-3 h-3" />
-                                  已入座
+                                  {isOfflineHuman ? '離線中' : '已入座'}
                                 </span>
                                 {isHost && !seatIsHost && !isBot && (
                                   <button

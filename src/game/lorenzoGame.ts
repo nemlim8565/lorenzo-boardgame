@@ -3,16 +3,19 @@ import { ActivePlayers, INVALID_MOVE } from 'boardgame.io/core';
 import {
   activateLeader,
   chooseCouncilPrivilege,
+  claimBotControl,
   createInitialState,
   declinePendingAction,
   discardLeader,
   endTurnAfterMainAction,
   kickLobbyPlayer,
+  leaveLobbySeat,
   passUnplayableTurn,
   pickDraftLeader,
   placeWorker,
   playLeader,
   registerBotProfile,
+  releaseBotControl,
   resolveBonusHarvest,
   resolveBonusProduction,
   resolveBonusTowerAction,
@@ -402,6 +405,42 @@ export const LorenzoGame: Game<GameState> = {
           playerID,
           targetPlayerId ?? playerID
         );
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
+      },
+    },
+
+    leaveLobbySeat: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }) => {
+        const result = leaveLobbySeat(G, playerID);
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
+      },
+    },
+
+    claimBotControl: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }, config: BotConfig) => {
+        const result = claimBotControl(G, playerID, config);
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
+      },
+    },
+
+    releaseBotControl: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }) => {
+        const result = releaseBotControl(G, playerID);
         if (!result.ok) {
           return INVALID_MOVE;
         }

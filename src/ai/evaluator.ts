@@ -24,6 +24,7 @@ import {
 } from '../engine/reducers';
 import type {
   ActionDraft,
+  BotArchetype,
   BotConfig,
   CardColor,
   CardDefinition,
@@ -1869,4 +1870,31 @@ export function pickBestLeaderToCopy(
 
 export function getServantMultiplierForBot(ctx: EvaluationContext): number {
   return getServantCostMultiplier(ctx.state, ctx.botId);
+}
+
+/**
+ * 依玩家目前已持有的發展卡與信仰狀態動態推斷最適合的 AI 流派性格（供斷線接管使用）
+ */
+export function inferArchetypeFromPlayerState(player: PlayerState): BotArchetype {
+  const territoryScore =
+    player.cards.territory.length * 1.4 +
+    (player.resources.military >= 7 ? 1.2 : 0);
+  const buildingScore = player.cards.building.length * 1.45;
+  const charVentureScore =
+    (player.cards.character.length + player.cards.venture.length) * 0.95;
+  const faithScore =
+    player.resources.faith >= 4 ? player.resources.faith * 0.65 : 0;
+
+  const ranked: { archetype: BotArchetype; score: number }[] = [
+    { archetype: 'territory', score: territoryScore },
+    { archetype: 'building', score: buildingScore },
+    { archetype: 'character_venture', score: charVentureScore },
+    { archetype: 'faith', score: faithScore },
+  ];
+  ranked.sort((a, b) => b.score - a.score);
+
+  if (ranked[0].score < 2.0) {
+    return 'balanced';
+  }
+  return ranked[0].archetype;
 }

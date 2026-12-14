@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Client, LobbyClient } from 'boardgame.io/client';
 import { SocketIO } from 'boardgame.io/multiplayer';
 import type { StorageAPI } from 'boardgame.io';
@@ -7,7 +8,9 @@ import {
   isBotsTurnToAct,
   MAX_LEADER_ACTIONS_PER_TURN,
 } from '../ai/botAgent';
+import { inferArchetypeFromPlayerState } from '../ai/evaluator';
 import { ALL_BOT_ARCHETYPES, BOT_NAMES } from '../ai/weights';
+import { getHostPlayerId } from '../engine/reducers';
 import type {
   BotArchetype,
   BotConfig,
@@ -20,6 +23,7 @@ const DEFAULT_THINK_DELAY_MS = 10000;
 const WATCHDOG_TIMEOUT_MS = 2500;
 const GAME_OVER_CLEANUP_DELAY_MS = 3000;
 const DEFAULT_IDLE_TTL_MS = 60 * 60 * 1000; // 60 分鐘
+const DEFAULT_DISCONNECT_GRACE_MS = 3 * 60 * 1000; // 3 分鐘（180 秒）斷線寬限期
 
 export interface AddBotOptions {
   seatId?: string;
@@ -86,6 +90,7 @@ class BotSession {
   readonly playerID: string;
   readonly credentials: string;
   readonly name: string;
+  readonly isTakeover: boolean;
   config: BotConfig;
   lastActivityAt: number = Date.now();
 
@@ -100,6 +105,7 @@ class BotSession {
   private leaderActionsUsedThisTurn = 0;
   private consecutiveFailures = 0;
   private registerSent = false;
+  private claimSent = false;
   private unregistering = false;
 
   constructor(params: {
@@ -109,12 +115,14 @@ class BotSession {
     credentials: string;
     name: string;
     config: BotConfig;
+    isTakeover?: boolean;
     onGameOver: () => void;
   }) {
     this.matchID = params.matchID;
     this.playerID = params.playerID;
     this.credentials = params.credentials;
     this.name = params.name;
+    this.isTakeover = Boolean(params.isTakeover);
     this.config = { ...params.config };
     this.onGameOver = params.onGameOver;
 
@@ -143,7 +151,11 @@ class BotSession {
         if (!resolved && state && state.G) {
           resolved = true;
           clearTimeout(timeout);
-          this.syncLobbyProfileIfNeeded(state.G);
+          if (this.isTakeover) {
+            this.claimTakeoverIfNeeded(state.G);
+          } else {
+            this.syncLobbyProfileIfNeeded(state.G);
+          }
           resolve();
         }
         if (state && state.G) {
@@ -155,19 +167,53 @@ class BotSession {
       if (immediate && immediate.G && !resolved) {
         resolved = true;
         clearTimeout(timeout);
-        this.syncLobbyProfileIfNeeded(immediate.G);
+        if (this.isTakeover) {
+          this.claimTakeoverIfNeeded(immediate.G);
+        } else {
+          this.syncLobbyProfileIfNeeded(immediate.G);
+        }
         resolve();
       }
     });
 
-    // 確認 LOBBY 狀態已寫入 isBot 與 joinedPlayerIds
-    await this.waitUntilCondition(
-      (G) =>
-        G.phase !== 'LOBBY' ||
-        (Boolean(G.players[this.playerID]?.isBot) &&
-          Boolean(G.joinedPlayerIds?.includes(this.playerID))),
-      2000
-    );
+    if (this.isTakeover) {
+      await this.waitUntilCondition(
+        (G) =>
+          G.phase === 'GAME_OVER' || Boolean(G.players[this.playerID]?.isBot),
+        2000
+      );
+    } else {
+      // 確認 LOBBY 狀態已寫入 isBot 與 joinedPlayerIds
+      await this.waitUntilCondition(
+        (G) =>
+          G.phase !== 'LOBBY' ||
+          (Boolean(G.players[this.playerID]?.isBot) &&
+            Boolean(G.joinedPlayerIds?.includes(this.playerID))),
+        2000
+      );
+    }
+  }
+
+  async releaseAndStop(): Promise<void> {
+    this.unregistering = true;
+    this.clearTimers();
+    const state = this.client.getState();
+    if (
+      state?.G &&
+      state.G.phase !== 'GAME_OVER' &&
+      (state.G.players[this.playerID]?.botTakenOver ||
+        state.G.players[this.playerID]?.isBot)
+    ) {
+      this.client.moves.releaseBotControl();
+      await this.waitUntilCondition(
+        (G) =>
+          G.phase === 'GAME_OVER' ||
+          (!G.players[this.playerID]?.isBot &&
+            !G.players[this.playerID]?.botTakenOver),
+        1500
+      );
+    }
+    this.stop();
   }
 
   updateConfig(next: BotConfig): void {
@@ -221,6 +267,20 @@ class BotSession {
     if (this.watchdogTimer) {
       clearTimeout(this.watchdogTimer);
       this.watchdogTimer = null;
+    }
+  }
+
+  private claimTakeoverIfNeeded(G: GameState): void {
+    if (G.phase === 'GAME_OVER' || this.unregistering || this.stopped) return;
+    if (this.claimSent) return;
+    const me = G.players[this.playerID];
+    if (!me?.isBot || !me?.botTakenOver) {
+      this.claimSent = true;
+      setTimeout(() => {
+        if (!this.stopped && !this.unregistering) {
+          this.client.moves.claimBotControl(this.config);
+        }
+      }, 0);
     }
   }
 
@@ -407,18 +467,24 @@ export class ServerBotManager {
   private readonly db: StorageAPI.Async | StorageAPI.Sync;
   private readonly lobbyClient: LobbyClient;
   private readonly idleTtlMs: number;
+  private readonly disconnectGraceMs: number;
   private readonly matches = new Map<string, Map<string, BotSession>>();
   private readonly cleanupTimers = new Map<string, NodeJS.Timeout>();
+  private readonly disconnectTimers = new Map<string, NodeJS.Timeout>();
+  private readonly roomThinkDelayMs = new Map<string, number>();
   private readonly sweepInterval: NodeJS.Timeout;
 
   constructor(options: {
     serverUrl: string;
     db: StorageAPI.Async | StorageAPI.Sync;
     idleTtlMs?: number;
+    disconnectGraceMs?: number;
   }) {
     this.serverUrl = options.serverUrl;
     this.db = options.db;
     this.idleTtlMs = options.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
+    this.disconnectGraceMs =
+      options.disconnectGraceMs ?? DEFAULT_DISCONNECT_GRACE_MS;
     this.lobbyClient = new LobbyClient({ server: this.serverUrl });
 
     this.sweepInterval = setInterval(() => {
@@ -445,6 +511,20 @@ export class ServerBotManager {
     return bots ? new Set(bots.keys()) : new Set();
   }
 
+  isBotCredentials(
+    matchID: string,
+    playerID: string,
+    credentials?: string
+  ): boolean {
+    if (!credentials) return false;
+    const session = this.matches.get(matchID)?.get(playerID);
+    return Boolean(session && session.credentials === credentials);
+  }
+
+  isSeatTakenOver(matchID: string, playerID: string): boolean {
+    return Boolean(this.matches.get(matchID)?.get(playerID)?.isTakeover);
+  }
+
   private async verifyHostInLobby(
     matchID: string,
     hostCredentials?: string
@@ -463,14 +543,15 @@ export class ServerBotManager {
       throw new BotApiError(404, '找不到指定的遊戲房間');
     }
 
-    const hostMeta = metadata.players?.[0];
-    if (!hostMeta || !hostMeta.credentials || hostMeta.credentials !== hostCredentials) {
-      throw new BotApiError(403, '僅房主可管理此房間的電腦玩家');
-    }
-
     const G = state.G as GameState | undefined;
     if (!G || G.phase !== 'LOBBY') {
       throw new BotApiError(409, '僅可在等待大廳（LOBBY）階段調整電腦席位');
+    }
+
+    const hostId = getHostPlayerId(G);
+    const hostMeta = metadata.players?.[Number(hostId)];
+    if (!hostMeta || !hostMeta.credentials || hostMeta.credentials !== hostCredentials) {
+      throw new BotApiError(403, '僅房主可管理此房間的電腦玩家');
     }
 
     return G;
@@ -497,8 +578,9 @@ export class ServerBotManager {
     }
 
     const seatId = String(targetSeat.id);
-    if (seatId === '0') {
-      throw new BotApiError(400, '無法將房主席位（0）設為電腦');
+    const currentHostId = getHostPlayerId(G);
+    if (seatId === currentHostId) {
+      throw new BotApiError(400, `無法將房主席位（${currentHostId}）設為電腦`);
     }
 
     const matchBots = this.getOrCreateMatchMap(matchID);
@@ -523,7 +605,8 @@ export class ServerBotManager {
     const thinkDelayMs =
       typeof options.thinkDelayMs === 'number' && options.thinkDelayMs >= 0
         ? options.thinkDelayMs
-        : DEFAULT_THINK_DELAY_MS;
+        : this.roomThinkDelayMs.get(matchID) ?? DEFAULT_THINK_DELAY_MS;
+    this.roomThinkDelayMs.set(matchID, thinkDelayMs);
 
     const config: BotConfig = { difficulty, archetype, thinkDelayMs };
 
@@ -602,6 +685,9 @@ export class ServerBotManager {
     };
 
     session.updateConfig(nextConfig);
+    if (typeof nextConfig.thinkDelayMs === 'number') {
+      this.roomThinkDelayMs.set(matchID, nextConfig.thinkDelayMs);
+    }
     return {
       playerID,
       name: session.name,
@@ -643,7 +729,13 @@ export class ServerBotManager {
   ): Promise<{ added: BotInfo[] }> {
     await this.verifyHostInLobby(matchID, hostCredentials);
     const match = await this.lobbyClient.getMatch(LORENZO_GAME_NAME, matchID);
-    const openSeats = match.players.filter((p) => !p.name && String(p.id) !== '0');
+    const currentHostId = getHostPlayerId(
+      (await Promise.resolve(this.db.fetch(matchID, { state: true })))?.state
+        ?.G as GameState
+    );
+    const openSeats = match.players.filter(
+      (p) => !p.name && String(p.id) !== currentHostId
+    );
 
     const added: BotInfo[] = [];
     for (const seat of openSeats) {
@@ -654,6 +746,174 @@ export class ServerBotManager {
       added.push(info);
     }
     return { added };
+  }
+
+  /**
+   * 玩家斷線時啟動寬限計時器（預設 3 分鐘），期滿未重連自動由 AI 接管
+   */
+  async scheduleDisconnectTakeover(
+    matchID: string,
+    playerID: string
+  ): Promise<void> {
+    const key = `${matchID}:${playerID}`;
+    if (this.disconnectTimers.has(key)) return;
+    if (this.matches.get(matchID)?.has(playerID)) return;
+
+    const fetched = await Promise.resolve(
+      this.db.fetch(matchID, { state: true })
+    );
+    const G = fetched?.state?.G as GameState | undefined;
+    if (!G || G.phase === 'LOBBY' || G.phase === 'GAME_OVER') return;
+    const player = G.players[playerID];
+    if (!player || player.isBot) return;
+
+    const timer = setTimeout(() => {
+      this.disconnectTimers.delete(key);
+      void this.takeoverSeat(matchID, playerID).catch((err) => {
+        console.error(
+          `[ServerBotManager] 斷線自動接管失敗 (match=${matchID}, player=${playerID}):`,
+          err
+        );
+      });
+    }, this.disconnectGraceMs);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+    this.disconnectTimers.set(key, timer);
+  }
+
+  cancelDisconnectTakeover(matchID: string, playerID: string): void {
+    const key = `${matchID}:${playerID}`;
+    const timer = this.disconnectTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.disconnectTimers.delete(key);
+    }
+  }
+
+  /**
+   * 立即以 AI 接管指定真人席位（不釋放 Lobby 席位，保留原玩家憑證以便重連取回）
+   */
+  async takeoverSeat(matchID: string, playerID: string): Promise<BotInfo | null> {
+    this.cancelDisconnectTakeover(matchID, playerID);
+
+    const existing = this.matches.get(matchID)?.get(playerID);
+    if (existing) {
+      return {
+        playerID,
+        name: existing.name,
+        config: existing.config,
+      };
+    }
+
+    const fetched = await Promise.resolve(
+      this.db.fetch(matchID, { state: true, metadata: true })
+    );
+    const G = fetched?.state?.G as GameState | undefined;
+    const metadata = fetched?.metadata;
+    if (!G || !metadata || G.phase === 'LOBBY' || G.phase === 'GAME_OVER') {
+      return null;
+    }
+
+    const player = G.players[playerID];
+    const seatIdx = Number(playerID);
+    const seatMeta = metadata.players?.[seatIdx];
+    if (!player || !seatMeta) {
+      return null;
+    }
+
+    // 保留原玩家憑證並簽發獨立 Bot 憑證（雙憑證並存，支援原玩家隨時重連取回）
+    const existingData =
+      seatMeta.data && typeof seatMeta.data === 'object'
+        ? (seatMeta.data as Record<string, unknown>)
+        : {};
+    const humanCredentials =
+      typeof existingData.humanCredentials === 'string'
+        ? existingData.humanCredentials
+        : seatMeta.credentials;
+    const botCredentials = `bot_${randomUUID()}`;
+    seatMeta.data = {
+      ...existingData,
+      humanCredentials,
+      botCredentials,
+      takenOverAt: Date.now(),
+    };
+    await Promise.resolve(this.db.setMetadata(matchID, metadata));
+
+    const archetype = inferArchetypeFromPlayerState(player);
+    const thinkDelayMs =
+      this.roomThinkDelayMs.get(matchID) ?? DEFAULT_THINK_DELAY_MS;
+    const config: BotConfig = {
+      difficulty: 'standard',
+      archetype,
+      thinkDelayMs,
+    };
+
+    const session = new BotSession({
+      serverUrl: this.serverUrl,
+      matchID,
+      playerID,
+      credentials: botCredentials,
+      name: player.name,
+      config,
+      isTakeover: true,
+      onGameOver: () => this.scheduleMatchCleanup(matchID),
+    });
+
+    const matchBots = this.getOrCreateMatchMap(matchID);
+    matchBots.set(playerID, session);
+
+    try {
+      await session.start();
+    } catch (err) {
+      matchBots.delete(playerID);
+      session.stop();
+      throw err;
+    }
+
+    return {
+      playerID,
+      name: player.name,
+      config,
+    };
+  }
+
+  /**
+   * 原玩家重連時停止接管 AI 並歸還控制權
+   */
+  async reclaimSeat(matchID: string, playerID: string): Promise<boolean> {
+    this.cancelDisconnectTakeover(matchID, playerID);
+    const matchBots = this.matches.get(matchID);
+    const session = matchBots?.get(playerID);
+    if (!session || !session.isTakeover) {
+      return false;
+    }
+
+    matchBots?.delete(playerID);
+    if (matchBots && matchBots.size === 0) {
+      this.matches.delete(matchID);
+    }
+
+    try {
+      await session.releaseAndStop();
+    } catch {
+      session.stop();
+    }
+
+    const fetched = await Promise.resolve(
+      this.db.fetch(matchID, { metadata: true })
+    );
+    const metadata = fetched?.metadata;
+    const seatMeta = metadata?.players?.[Number(playerID)];
+    if (metadata && seatMeta && seatMeta.data && typeof seatMeta.data === 'object') {
+      const nextData = { ...(seatMeta.data as Record<string, unknown>) };
+      delete nextData.botCredentials;
+      delete nextData.takenOverAt;
+      seatMeta.data = nextData;
+      await Promise.resolve(this.db.setMetadata(matchID, metadata));
+    }
+
+    return true;
   }
 
   scheduleMatchCleanup(
@@ -677,6 +937,14 @@ export class ServerBotManager {
       clearTimeout(timer);
       this.cleanupTimers.delete(matchID);
     }
+    const prefix = `${matchID}:`;
+    for (const [key, t] of this.disconnectTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(t);
+        this.disconnectTimers.delete(key);
+      }
+    }
+    this.roomThinkDelayMs.delete(matchID);
     const matchBots = this.matches.get(matchID);
     if (!matchBots) return;
     for (const session of matchBots.values()) {
@@ -695,6 +963,10 @@ export class ServerBotManager {
       clearTimeout(timer);
     }
     this.cleanupTimers.clear();
+    for (const timer of this.disconnectTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.disconnectTimers.clear();
   }
 
   private getOrCreateMatchMap(matchID: string): Map<string, BotSession> {

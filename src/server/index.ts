@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'http';
 import { Origins, Server, SocketIO } from 'boardgame.io/server';
+import { getHostPlayerId } from '../engine/reducers';
+import type { GameState } from '../engine/types';
 import { LorenzoGame } from '../game/lorenzoGame';
 import {
   type AddBotOptions,
@@ -46,7 +48,85 @@ async function parseJsonBody(
   });
 }
 
+interface SocketClientRecord {
+  matchID: string;
+  playerID?: string | null;
+  credentials?: string;
+}
+
 class SpectatorAwareSocketIO extends SocketIO {
+  onSeatConnected?: (
+    matchID: string,
+    playerID: string,
+    credentials?: string
+  ) => void;
+  onSeatDisconnected?: (
+    matchID: string,
+    playerID: string,
+    credentials?: string
+  ) => void;
+
+  constructor() {
+    super();
+    const self = this as unknown as {
+      addClient: (client: SocketClientRecord, game: unknown) => void;
+      removeClient: (socketID: string) => void;
+      clientInfo: Map<string, SocketClientRecord>;
+      roomInfo: Map<string, Set<string>>;
+    };
+
+    const origAddClient = self.addClient.bind(this);
+    self.addClient = (client: SocketClientRecord, game: unknown) => {
+      origAddClient(client, game);
+      if (
+        client?.playerID !== null &&
+        client?.playerID !== undefined &&
+        client?.playerID !== ''
+      ) {
+        this.onSeatConnected?.(
+          client.matchID,
+          String(client.playerID),
+          client.credentials
+        );
+      }
+    };
+
+    const origRemoveClient = self.removeClient.bind(this);
+    self.removeClient = (socketID: string) => {
+      const client = self.clientInfo.get(socketID);
+      origRemoveClient(socketID);
+      if (
+        client &&
+        client.playerID !== null &&
+        client.playerID !== undefined &&
+        client.playerID !== ''
+      ) {
+        const matchClients = self.roomInfo.get(client.matchID);
+        let stillConnected = false;
+        if (matchClients) {
+          for (const otherSocketId of matchClients) {
+            const other = self.clientInfo.get(otherSocketId);
+            if (
+              other &&
+              String(other.playerID) === String(client.playerID) &&
+              other.credentials === client.credentials
+            ) {
+              stillConnected = true;
+              break;
+            }
+          }
+        }
+        if (!stillConnected) {
+          this.onSeatDisconnected?.(
+            client.matchID,
+            String(client.playerID),
+            client.credentials
+          );
+        }
+      }
+    };
+  }
+
   getSpectatorCount(matchID: string): number {
     const matchClients = this.roomInfo.get(matchID);
     if (!matchClients) return 0;
@@ -106,13 +186,33 @@ function extractHostCredentials(
 
 export function createLorenzoServer(
   port: number,
-  options?: { roomGcOptions?: RoomGcOptions }
+  options?: { roomGcOptions?: RoomGcOptions; disconnectGraceMs?: number }
 ) {
   const transport = new SpectatorAwareSocketIO();
 
   const server = Server({
     games: [LorenzoGame],
     transport,
+    // 雙憑證驗證：AI 接管期間同一席位同時承認原玩家憑證與 Bot 憑證，供原玩家無縫重連取回
+    authenticateCredentials: (credentials, playerMetadata) => {
+      if (!credentials) return false;
+      if (
+        playerMetadata.credentials &&
+        credentials === playerMetadata.credentials
+      ) {
+        return true;
+      }
+      const data = playerMetadata.data as
+        | { humanCredentials?: string; botCredentials?: string }
+        | undefined;
+      if (data?.humanCredentials && credentials === data.humanCredentials) {
+        return true;
+      }
+      if (data?.botCredentials && credentials === data.botCredentials) {
+        return true;
+      }
+      return false;
+    },
     origins: extraOrigins.includes('*')
       ? [/.*/]
       : [
@@ -122,6 +222,46 @@ export function createLorenzoServer(
           /^http:\/\/192\.168\.\d+\.\d+(:\d+)?$/,
           ...extraOrigins,
         ],
+  });
+
+  // 查詢房間目前階段、房主與席位公開狀態（供前端加入前防頂號檢查，絕不回傳任何憑證）
+  server.router.get('/api/matches/:matchID/status', async (ctx) => {
+    const matchID = String(ctx.params.matchID ?? '').trim();
+    if (!matchID) {
+      ctx.status = 400;
+      ctx.body = { ok: false, error: '缺少房間代碼' };
+      return;
+    }
+    const fetched = await Promise.resolve(
+      server.db.fetch(matchID, { state: true, metadata: true })
+    );
+    const G = fetched?.state?.G as GameState | undefined;
+    const metadata = fetched?.metadata;
+    if (!G || !metadata) {
+      ctx.status = 404;
+      ctx.body = { ok: false, error: '找不到指定的遊戲房間' };
+      return;
+    }
+    const seats = Object.values(metadata.players).map((p) => {
+      const pid = String(p.id);
+      const gsPlayer = G.players[pid];
+      return {
+        id: pid,
+        name: p.name ?? null,
+        isConnected: Boolean(p.isConnected),
+        isBot: Boolean(gsPlayer?.isBot),
+        botTakenOver: Boolean(gsPlayer?.botTakenOver),
+      };
+    });
+    ctx.status = 200;
+    ctx.body = {
+      ok: true,
+      matchID,
+      phase: G.phase,
+      hostPlayerId: getHostPlayerId(G),
+      numPlayers: G.turnOrder.length,
+      seats,
+    };
   });
 
   // 查詢指定房間目前的即時觀戰人數（依據 Socket.IO 線上無 playerID 連線數計算）
@@ -150,27 +290,36 @@ export function createLorenzoServer(
       const hostCredentials = String(body.hostCredentials ?? '');
       const targetPlayerID = String(body.targetPlayerID ?? '');
 
-      if (
-        !matchID ||
-        hostPlayerID !== '0' ||
-        !hostCredentials ||
-        !targetPlayerID
-      ) {
+      if (!matchID || !hostPlayerID || !hostCredentials || !targetPlayerID) {
         ctx.status = 400;
         ctx.body = { ok: false, error: '缺少必要參數' };
         return;
       }
 
-      const fetched = await server.db.fetch(matchID, { metadata: true });
+      const fetched = await Promise.resolve(
+        server.db.fetch(matchID, { metadata: true, state: true })
+      );
       const metadata = fetched?.metadata;
-      if (!metadata) {
+      const G = fetched?.state?.G as GameState | undefined;
+      if (!metadata || !G) {
         ctx.status = 404;
         ctx.body = { ok: false, error: '找不到房間' };
         return;
       }
 
-      const hostSeat = metadata.players[0];
-      if (!hostSeat || hostSeat.credentials !== hostCredentials) {
+      if (G.phase !== 'LOBBY') {
+        ctx.status = 409;
+        ctx.body = { ok: false, error: '遊戲已開始，無法踢除席位' };
+        return;
+      }
+
+      const currentHostId = getHostPlayerId(G);
+      const hostSeat = metadata.players[Number(currentHostId)];
+      if (
+        hostPlayerID !== currentHostId ||
+        !hostSeat ||
+        hostSeat.credentials !== hostCredentials
+      ) {
         ctx.status = 403;
         ctx.body = { ok: false, error: '僅房主可踢除席位' };
         return;
@@ -179,7 +328,7 @@ export function createLorenzoServer(
       const targetIndex = Number(targetPlayerID);
       if (
         !Number.isInteger(targetIndex) ||
-        targetIndex <= 0 ||
+        targetPlayerID === currentHostId ||
         !metadata.players[targetIndex]
       ) {
         ctx.status = 400;
@@ -206,6 +355,85 @@ export function createLorenzoServer(
   const botManager = new ServerBotManager({
     serverUrl: `http://127.0.0.1:${port}`,
     db: server.db,
+    disconnectGraceMs: options?.disconnectGraceMs,
+  });
+
+  // 掛載斷線寬限期（3 分鐘）自動接管與原玩家重連取回事件
+  transport.onSeatConnected = (matchID, playerID, credentials) => {
+    if (botManager.isBotCredentials(matchID, playerID, credentials)) {
+      return;
+    }
+    botManager.cancelDisconnectTakeover(matchID, playerID);
+    if (botManager.isSeatTakenOver(matchID, playerID)) {
+      void botManager.reclaimSeat(matchID, playerID).catch((err) => {
+        console.error(
+          `[ServerBotManager] 原玩家重連取回失敗 (match=${matchID}, player=${playerID}):`,
+          err
+        );
+      });
+    }
+  };
+
+  transport.onSeatDisconnected = (matchID, playerID, credentials) => {
+    if (botManager.isBotCredentials(matchID, playerID, credentials)) {
+      return;
+    }
+    void botManager.scheduleDisconnectTakeover(matchID, playerID);
+  };
+
+  // 玩家於對局進行中主動離開：鎖定席位防頂號，並立即由 AI Bot 接管（原玩家仍可憑憑證重連取回）
+  server.router.post('/api/matches/:matchID/abandon', async (ctx) => {
+    try {
+      const matchID = String(ctx.params.matchID ?? '').trim();
+      const body = await parseJsonBody(
+        ctx.req,
+        (ctx.request as { body?: unknown }).body
+      );
+      const playerID = String(body.playerID ?? '');
+      const credentials = String(body.credentials ?? '');
+
+      if (!matchID || !playerID || !credentials) {
+        ctx.status = 400;
+        ctx.body = { ok: false, error: '缺少必要參數' };
+        return;
+      }
+
+      const fetched = await Promise.resolve(
+        server.db.fetch(matchID, { metadata: true, state: true })
+      );
+      const metadata = fetched?.metadata;
+      const G = fetched?.state?.G as GameState | undefined;
+      if (!metadata || !G) {
+        ctx.status = 404;
+        ctx.body = { ok: false, error: '找不到指定的遊戲房間' };
+        return;
+      }
+
+      const seatMeta = metadata.players[Number(playerID)];
+      const seatData = seatMeta?.data as { humanCredentials?: string } | undefined;
+      const validCred =
+        seatMeta &&
+        ((seatMeta.credentials && credentials === seatMeta.credentials) ||
+          (seatData?.humanCredentials &&
+            credentials === seatData.humanCredentials));
+      if (!validCred) {
+        ctx.status = 403;
+        ctx.body = { ok: false, error: '席位憑證驗證失敗' };
+        return;
+      }
+
+      if (G.phase === 'LOBBY' || G.phase === 'GAME_OVER') {
+        ctx.status = 200;
+        ctx.body = { ok: true, takenOver: false };
+        return;
+      }
+
+      await botManager.takeoverSeat(matchID, playerID);
+      ctx.status = 200;
+      ctx.body = { ok: true, takenOver: true };
+    } catch (err) {
+      handleBotError(ctx, err);
+    }
   });
 
   const handleBotError = (

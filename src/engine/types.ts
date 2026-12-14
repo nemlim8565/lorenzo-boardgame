@@ -147,6 +147,7 @@ export interface PlayerState {
   skippedFirstTurnThisRound?: boolean; // 第 2 時期懲罰 ex_2_7 追蹤
   period3FaithVp?: number;             // 第 3 時期教廷開示支持教會獲得的信仰勝利點數
   isBot?: boolean;
+  botTakenOver?: boolean;              // 真人玩家對局中離線／退出後由 AI 接管（原玩家重連可取回）
   botConfig?: BotConfig;
 }
 
@@ -419,6 +420,7 @@ export interface GameState {
   decks: Record<CardColor, Record<Period, string[]>>; // 各色分時期牌庫（每時期 8 張）
   vaticanResolvedPlayers: string[];   // 本次教會報告已結算的玩家
   joinedPlayerIds?: string[];         // 等待大廳已入座連線的玩家 ID 列表
+  hostPlayerId?: string;              // 當前房主席位 ID（預設 '0'，大廳離開時可移交給下一位真人）
   setupDraft?: SetupDraftState;       // 進階模式：開局板塊挑選與領袖卡私密輪抽狀態
   turnMainActionDone?: boolean;       // 方案 A：本回合已放置棋子但尚有可用領袖行動時，等待玩家結束回合
   lastPlacement?: {

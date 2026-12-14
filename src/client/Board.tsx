@@ -13,6 +13,7 @@ import type { BoardProps } from 'boardgame.io/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Bot, Church, ScrollText, Users, X } from 'lucide-react';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
+import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
 import type {
   ActionDraft,
@@ -24,6 +25,7 @@ import type {
   CouncilPrivilegeOptionId,
   DieColor,
   ExcommunicationTile,
+  GamePhase,
   GameState,
   SpaceHighlight,
 } from '../engine/types';
@@ -64,7 +66,7 @@ export interface LorenzoBoardProps extends BoardProps<GameState> {
   isSpectator?: boolean;
   serverUrl?: string;
   hostCredentials?: string;
-  onLeave: () => void;
+  onLeave: (phase?: GamePhase) => void;
 }
 
 function getHighlightForTarget(
@@ -94,6 +96,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   playerID,
   matchID,
   credentials,
+  matchData,
   isConnected,
   playerDisplayName,
   isSpectator: isSpectatorProp,
@@ -104,6 +107,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const isSpectator = Boolean(isSpectatorProp) || playerID == null;
   const myPlayerID = isSpectator ? '__spectator__' : playerID;
   const me = isSpectator ? undefined : G.players[myPlayerID];
+  const hostPlayerId = getHostPlayerId(G);
 
   const [selectedWorker, setSelectedWorker] = useState<DieColor | null>(null);
   const [draggingPawn, setDraggingPawn] = useState<DieColor | null>(null);
@@ -249,12 +253,21 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     // 若非房主在等待大廳中曾入座，但後來被房主踢除，自動離開房間回到大廳（不自動重連搶位）
     if (
       G.phase === 'LOBBY' &&
-      myPlayerID !== '0' &&
+      myPlayerID !== hostPlayerId &&
       wasJoinedInLobbyRef.current &&
       !alreadyJoined
     ) {
-      onLeave();
+      onLeave('LOBBY');
       return;
+    }
+
+    // 若原玩家重連回到原本被 AI 接管的席位，作為安全網立即釋放 AI 控制權
+    if (
+      me?.botTakenOver &&
+      G.phase !== 'GAME_OVER' &&
+      typeof moves.releaseBotControl === 'function'
+    ) {
+      moves.releaseBotControl();
     }
 
     if (
@@ -273,6 +286,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     G.joinedPlayerIds,
     G.phase,
     myPlayerID,
+    hostPlayerId,
     onLeave,
   ]);
 
@@ -596,8 +610,23 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     moves.startMatch();
   };
 
+  const handleLeaveBoard = () => {
+    if (
+      !isSpectator &&
+      G.phase === 'LOBBY' &&
+      typeof moves.leaveLobbySeat === 'function'
+    ) {
+      moves.leaveLobbySeat();
+      window.setTimeout(() => {
+        onLeave('LOBBY');
+      }, 80);
+      return;
+    }
+    onLeave(G.phase);
+  };
+
   const handleKickLobbyPlayer = async (targetPlayerId: string) => {
-    if (isSpectator) return;
+    if (isSpectator || myPlayerID !== hostPlayerId) return;
     setErrorReasons([]);
     try {
       await fetch(`${apiBaseUrl}/api/lobby/kick`, {
@@ -695,7 +724,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
               setShowInfoDrawer(false);
               setShowRulebook((v) => !v);
             }}
-            onLeave={onLeave}
+            onLeave={handleLeaveBoard}
           />
         )}
 
@@ -803,6 +832,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           myPlayerID={myPlayerID}
           isSpectator={isSpectator}
           spectatorCount={spectatorCount}
+          matchData={matchData}
           botBusy={botBusy}
           botError={botError}
           botThinkDelayMs={botThinkDelayMs}
@@ -810,7 +840,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onStartMatch={handleStartMatch}
           onKickPlayer={handleKickLobbyPlayer}
           onOpenRulebook={() => setShowRulebook(true)}
-          onLeave={onLeave}
+          onLeave={handleLeaveBoard}
           onAddBot={handleAddBot}
           onFillBots={handleFillBots}
           onUpdateBot={handleUpdateBot}
@@ -838,7 +868,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             onSelectBonusTile={handleSelectBonusTile}
             onPickDraftLeader={handlePickDraftLeader}
             onOpenRulebook={() => setShowRulebook(true)}
-            onLeave={onLeave}
+            onLeave={handleLeaveBoard}
           />
         )}
 
@@ -1117,7 +1147,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onDeclinePending={handleDeclinePending}
           onVaticanDecision={handleVaticanDecision}
           onHoverCard={setHoveredCard}
-          onLeave={onLeave}
+          onLeave={handleLeaveBoard}
         />
 
         {/* 2D 拖曳浮層：立體浮起木質棋子 ＋ 即時懸停提示 */}

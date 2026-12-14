@@ -310,14 +310,16 @@ export const TurnOrderPanel: React.FC<{
                 {p.isBot && (
                   <span
                     className={`inline-flex items-center gap-0.5 text-[9px] font-black px-1 py-0.2 rounded shrink-0 ${
-                      isActive
+                      p.botTakenOver
+                        ? 'bg-amber-800 text-amber-100'
+                        : isActive
                         ? 'bg-[#7c2d12] text-[#fde68a]'
                         : 'bg-[#d9c396] text-[#3b2414]'
                     }`}
-                    title="電腦玩家"
+                    title={p.botTakenOver ? '玩家離線，目前由 AI 代管中' : '電腦玩家'}
                   >
                     <Bot className="w-2.5 h-2.5" />
-                    AI
+                    {p.botTakenOver ? '代管' : 'AI'}
                   </span>
                 )}
 

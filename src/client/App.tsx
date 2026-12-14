@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Users,
 } from 'lucide-react';
+import type { GamePhase } from '../engine/types';
 import { LORENZO_GAME_NAME, LorenzoGame } from '../game/lorenzoGame';
 import { LorenzoBoard } from './Board';
 // [DEV_PREVIEW_ONLY] 開發預覽元件（正式建置不會顯示）
@@ -33,6 +34,52 @@ interface ActiveSession {
 }
 
 const SESSION_KEY = 'lorenzo_active_session_v1';
+const MATCH_SESSIONS_KEY = 'lorenzo_match_sessions_v1';
+
+function loadMatchSessionBackup(matchID: string): ActiveSession | null {
+  try {
+    const raw = localStorage.getItem(MATCH_SESSIONS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, ActiveSession>;
+    return map[matchID] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function saveMatchSessionBackup(next: ActiveSession): void {
+  if (next.isSpectator || !next.playerID || !next.credentials) return;
+  try {
+    const raw = localStorage.getItem(MATCH_SESSIONS_KEY);
+    const map: Record<string, ActiveSession> = raw
+      ? (JSON.parse(raw) as Record<string, ActiveSession>)
+      : {};
+    map[next.matchID] = next;
+    const keys = Object.keys(map);
+    if (keys.length > 10) {
+      for (const oldKey of keys.slice(0, keys.length - 10)) {
+        delete map[oldKey];
+      }
+    }
+    localStorage.setItem(MATCH_SESSIONS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function removeMatchSessionBackup(matchID: string): void {
+  try {
+    const raw = localStorage.getItem(MATCH_SESSIONS_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, ActiveSession>;
+    if (matchID in map) {
+      delete map[matchID];
+      localStorage.setItem(MATCH_SESSIONS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function getServerUrl(): string {
   const envUrl = import.meta.env.VITE_SERVER_URL as string | undefined;
@@ -173,25 +220,49 @@ export const App: React.FC = () => {
     };
   }, [lobbyClient]);
 
-  const handleLeave = () => {
+  const handleLeave = (phase?: GamePhase) => {
     const current = session;
     sessionStorage.removeItem(SESSION_KEY);
     setSession(null);
     if (
-      current &&
-      !current.isSpectator &&
-      current.playerID &&
-      current.credentials
+      !current ||
+      current.isSpectator ||
+      !current.playerID ||
+      !current.credentials
     ) {
+      return;
+    }
+
+    if (phase === 'GAME_OVER') {
+      removeMatchSessionBackup(current.matchID);
+      return;
+    }
+
+    if (phase === 'LOBBY') {
+      // 等待大廳主動離開：釋放席位並清除本房重連備份
+      removeMatchSessionBackup(current.matchID);
       lobbyClient
         .leaveMatch(LORENZO_GAME_NAME, current.matchID, {
           playerID: current.playerID,
           credentials: current.credentials,
         })
         .catch(() => {
-          // ignore leave errors if match already started or closed
+          // ignore leave errors
         });
+      return;
     }
+
+    // 對局進行中主動離開：絕不釋放席位（防頂號），保留 localStorage 憑證供原玩家隨時重連，並立即交由 AI 接管
+    fetch(`${serverUrl}/api/matches/${encodeURIComponent(current.matchID)}/abandon`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        playerID: current.playerID,
+        credentials: current.credentials,
+      }),
+    }).catch(() => {
+      // 若網路請求失敗，Server 端 3 分鐘斷線寬限計時器仍會接手
+    });
   };
 
   const GameClient = useMemo(() => {
@@ -230,6 +301,7 @@ export const App: React.FC = () => {
 
   const saveAndEnter = (next: ActiveSession) => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    saveMatchSessionBackup(next);
     setSession(next);
   };
 
@@ -283,6 +355,57 @@ export const App: React.FC = () => {
     setLobbyError('');
     setFullRoomMatchId(null);
     try {
+      // 1. 先查詢房間狀態：防頂號（對局已開始不可佔席）＋ 支援原玩家憑 localStorage 憑證無縫重連取回席位
+      const statusRes = await fetch(
+        `${serverUrl}/api/matches/${encodeURIComponent(targetId)}/status`
+      );
+      if (statusRes.status === 404) {
+        setLobbyError('找不到此房間代碼，請確認房號是否正確');
+        return;
+      }
+      if (!statusRes.ok) {
+        throw new Error(`無法查詢房間狀態 (HTTP ${statusRes.status})`);
+      }
+      const status = (await statusRes.json()) as {
+        ok: boolean;
+        phase: GamePhase;
+        seats: { id: string; name: string | null }[];
+      };
+
+      const savedForMatch = loadMatchSessionBackup(targetId);
+
+      if (status.phase !== 'LOBBY') {
+        if (
+          savedForMatch &&
+          savedForMatch.playerID &&
+          savedForMatch.credentials &&
+          status.seats.some((s) => s.id === savedForMatch.playerID)
+        ) {
+          saveAndEnter(savedForMatch);
+          return;
+        }
+        setFullRoomMatchId(targetId);
+        setLobbyError(
+          '該房間對局已開始，無法以新身份入座；你可以改以「觀戰」模式旁觀此對局。'
+        );
+        return;
+      }
+
+      // 若原玩家在 LOBBY 意外關閉分頁，且原席位仍保留著自己的名字，直接重連回原席位
+      if (
+        savedForMatch &&
+        savedForMatch.playerID &&
+        savedForMatch.credentials &&
+        status.seats.some(
+          (s) =>
+            s.id === savedForMatch.playerID &&
+            s.name === savedForMatch.playerName
+        )
+      ) {
+        saveAndEnter(savedForMatch);
+        return;
+      }
+
       const match = await lobbyClient.getMatch(LORENZO_GAME_NAME, targetId);
       const openSeat = match.players.find((p) => !p.name);
       if (!openSeat) {
@@ -392,7 +515,7 @@ export const App: React.FC = () => {
           playerDisplayName={session.playerName}
           isSpectator={Boolean(session.isSpectator)}
           serverUrl={serverUrl}
-          hostCredentials={session.playerID === '0' ? session.credentials : undefined}
+          hostCredentials={session.isSpectator ? undefined : session.credentials}
           onLeave={handleLeave}
         />
       </BoardErrorBoundary>

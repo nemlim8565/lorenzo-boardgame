@@ -409,4 +409,187 @@ describe('Phase 4C：ServerBotManager 與 /bot-api 端對端整合測試', () =>
     },
     35000
   );
+
+  it(
+    'Milestone 5 P0：驗證大廳動態房主移交、開局防頂號、主動離開 AI 接管、原玩家重連取回與斷線寬限期接管',
+    async () => {
+      const port = 19100 + Math.floor(Math.random() * 400);
+      const serverUrl = `http://127.0.0.1:${port}`;
+      const { server, botManager } = createLorenzoServer(port, {
+        disconnectGraceMs: 250, // 測試縮短 3 分鐘寬限期為 250ms
+      });
+      const running = await server.run(port);
+      cleanupFns.push(() => {
+        botManager.destroyAll();
+        server.kill(running);
+      });
+
+      const lobby = new LobbyClient({ server: serverUrl });
+
+      // 1. 建立 2 人房：原房主（0）與真人（1）入座
+      const { matchID } = await lobby.createMatch(LORENZO_GAME_NAME, {
+        numPlayers: 2,
+        setupData: { useAdvancedRules: false, startInLobby: true },
+      });
+      const p0Join = await lobby.joinMatch(LORENZO_GAME_NAME, matchID, {
+        playerID: '0',
+        playerName: '原房主',
+      });
+      const p1Join = await lobby.joinMatch(LORENZO_GAME_NAME, matchID, {
+        playerID: '1',
+        playerName: '玩家二',
+      });
+
+      const p0Client = Client<GameState>({
+        game: LorenzoGame,
+        matchID,
+        playerID: '0',
+        credentials: p0Join.playerCredentials,
+        multiplayer: SocketIO({ server: serverUrl }),
+        debug: false,
+      });
+      const p1Client = Client<GameState>({
+        game: LorenzoGame,
+        matchID,
+        playerID: '1',
+        credentials: p1Join.playerCredentials,
+        multiplayer: SocketIO({ server: serverUrl }),
+        debug: false,
+      });
+      p0Client.start();
+      p1Client.start();
+      cleanupFns.push(() => {
+        p0Client.stop();
+        p1Client.stop();
+      });
+
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) => Boolean(g && g.phase === 'LOBBY')
+      );
+      p0Client.moves.syncPlayerName('原房主');
+      p1Client.moves.syncPlayerName('玩家二');
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) => (g?.joinedPlayerIds?.length ?? 0) === 2
+      );
+
+      // 2. 原房主於 LOBBY 主動離開 -> 房主權限自動移交給玩家二（Seat 1）
+      p0Client.moves.leaveLobbySeat();
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) =>
+          g?.hostPlayerId === '1' &&
+          !(g?.joinedPlayerIds?.includes('0') ?? false)
+      );
+      p0Client.stop();
+      await lobby.leaveMatch(LORENZO_GAME_NAME, matchID, {
+        playerID: '0',
+        credentials: p0Join.playerCredentials,
+      });
+
+      // 原房主重新加入空出的席位 0
+      const p0Rejoin = await lobby.joinMatch(LORENZO_GAME_NAME, matchID, {
+        playerID: '0',
+        playerName: '原房主重回',
+      });
+      const p0Client2 = Client<GameState>({
+        game: LorenzoGame,
+        matchID,
+        playerID: '0',
+        credentials: p0Rejoin.playerCredentials,
+        multiplayer: SocketIO({ server: serverUrl }),
+        debug: false,
+      });
+      p0Client2.start();
+      cleanupFns.push(() => p0Client2.stop());
+      await waitFor(
+        () => p0Client2.getState()?.G,
+        (g) => Boolean(g && g.phase === 'LOBBY')
+      );
+      p0Client2.moves.syncPlayerName('原房主重回');
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) => (g?.joinedPlayerIds?.length ?? 0) === 2
+      );
+
+      // 3. 由新房主（Seat 1）開始遊戲
+      p1Client.moves.startMatch();
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) => g?.phase === 'ACTION'
+      );
+
+      // 4. 防頂號檢查：/api/matches/:matchID/status 回報 phase = ACTION
+      const statusRes = await fetch(
+        `${serverUrl}/api/matches/${matchID}/status`
+      );
+      expect(statusRes.status).toBe(200);
+      const statusBody = (await statusRes.json()) as {
+        ok: boolean;
+        phase: string;
+        hostPlayerId: string;
+      };
+      expect(statusBody.phase).toBe('ACTION');
+      expect(statusBody.hostPlayerId).toBe('1');
+
+      // 5. 玩家 0 主動點擊離開（POST /abandon）-> 席位不釋放且 AI 立即接管
+      p0Client2.stop();
+      const abandonRes = await fetch(
+        `${serverUrl}/api/matches/${matchID}/abandon`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerID: '0',
+            credentials: p0Rejoin.playerCredentials,
+          }),
+        }
+      );
+      expect(abandonRes.status).toBe(200);
+
+      // 席位 0 在 Lobby API 中依然被鎖定（防頂號！）
+      const matchAfterAbandon = await lobby.getMatch(LORENZO_GAME_NAME, matchID);
+      const seat0Meta = matchAfterAbandon.players.find((p) => String(p.id) === '0');
+      expect(seat0Meta?.name).toBe('原房主重回');
+
+      // GameState 標記 isBot + botTakenOver
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) => Boolean(g?.players['0']?.isBot && g?.players['0']?.botTakenOver)
+      );
+      expect(botManager.isSeatTakenOver(matchID, '0')).toBe(true);
+
+      // 6. 原玩家 0 憑原 credentials 重連 -> 自動通過雙憑證驗證並取回控制權
+      const p0ReclaimClient = Client<GameState>({
+        game: LorenzoGame,
+        matchID,
+        playerID: '0',
+        credentials: p0Rejoin.playerCredentials,
+        multiplayer: SocketIO({ server: serverUrl }),
+        debug: false,
+      });
+      p0ReclaimClient.start();
+      cleanupFns.push(() => p0ReclaimClient.stop());
+
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) =>
+          Boolean(
+            g && !g.players['0']?.isBot && !g.players['0']?.botTakenOver
+          )
+      );
+      expect(botManager.isSeatTakenOver(matchID, '0')).toBe(false);
+
+      // 7. 模擬意外斷線（不呼叫 /abandon）-> 超過寬限期（250ms）後自動由 AI 接管
+      p0ReclaimClient.stop();
+      await waitFor(
+        () => p1Client.getState()?.G,
+        (g) => Boolean(g?.players['0']?.isBot && g?.players['0']?.botTakenOver),
+        5000
+      );
+      expect(botManager.isSeatTakenOver(matchID, '0')).toBe(true);
+    },
+    25000
+  );
 });

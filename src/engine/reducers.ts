@@ -674,6 +674,7 @@ export function createInitialState(
     decks: buildPeriodDecks(rng),
     vaticanResolvedPlayers: [],
     joinedPlayerIds: startInLobby ? [playerIds[0]] : [...playerIds],
+    hostPlayerId: playerIds[0],
     turnMainActionDone: false,
   };
 
@@ -1817,6 +1818,10 @@ export function passUnplayableTurn(
   };
 }
 
+export function getHostPlayerId(state: GameState): string {
+  return state.hostPlayerId ?? '0';
+}
+
 export function updatePlayerName(
   inputState: GameState,
   playerId: string,
@@ -1828,12 +1833,25 @@ export function updatePlayerName(
   const trimmed = name.trim();
   const alreadyJoined = inputState.joinedPlayerIds?.includes(playerId) ?? false;
   const nameUnchanged = !trimmed || inputState.players[playerId].name === trimmed;
-  if (alreadyJoined && nameUnchanged) {
+  const currentHostId = getHostPlayerId(inputState);
+  const hostMissingInLobby =
+    inputState.phase === 'LOBBY' &&
+    !(inputState.joinedPlayerIds?.includes(currentHostId) ?? false);
+  const needsClearBotFlag =
+    inputState.phase === 'LOBBY' &&
+    Boolean(inputState.players[playerId].isBot || inputState.players[playerId].botTakenOver);
+
+  if (alreadyJoined && nameUnchanged && !hostMissingInLobby && !needsClearBotFlag) {
     return inputState;
   }
   const state = cloneState(inputState);
   if (trimmed) {
     state.players[playerId].name = trimmed;
+  }
+  if (state.phase === 'LOBBY') {
+    state.players[playerId].isBot = false;
+    state.players[playerId].botTakenOver = false;
+    delete state.players[playerId].botConfig;
   }
   if (!state.joinedPlayerIds) {
     state.joinedPlayerIds = [];
@@ -1841,7 +1859,97 @@ export function updatePlayerName(
   if (!state.joinedPlayerIds.includes(playerId)) {
     state.joinedPlayerIds.push(playerId);
   }
+  if (hostMissingInLobby) {
+    state.hostPlayerId = playerId;
+  }
   return state;
+}
+
+export function leaveLobbySeat(
+  inputState: GameState,
+  playerId: string
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return { ok: false, state: inputState, error: '遊戲已開始，無法直接退出席位' };
+  }
+  if (!inputState.players[playerId]) {
+    return { ok: false, state: inputState, error: '找不到指定席位' };
+  }
+  const state = cloneState(inputState);
+  const seatIdx = Math.max(0, state.turnOrder.indexOf(playerId));
+  const player = state.players[playerId];
+  player.isBot = false;
+  player.botTakenOver = false;
+  delete player.botConfig;
+  player.name = `玩家 ${seatIdx + 1}`;
+  state.joinedPlayerIds = (state.joinedPlayerIds ?? []).filter(
+    (id) => id !== playerId
+  );
+
+  // 若離開者為當前房主，將房主權限移交給下一位已入座的非電腦真人玩家
+  if (getHostPlayerId(state) === playerId) {
+    const nextHumanHost = state.turnOrder.find(
+      (id) =>
+        id !== playerId &&
+        (state.joinedPlayerIds?.includes(id) ?? false) &&
+        !state.players[id]?.isBot
+    );
+    if (nextHumanHost) {
+      state.hostPlayerId = nextHumanHost;
+    }
+  }
+
+  return { ok: true, state };
+}
+
+export function claimBotControl(
+  inputState: GameState,
+  playerId: string,
+  config: BotConfig
+): ActionExecutionResult {
+  if (inputState.phase === 'GAME_OVER') {
+    return { ok: false, state: inputState, error: '對局已結束，無需由 AI 接管' };
+  }
+  if (!inputState.players[playerId]) {
+    return { ok: false, state: inputState, error: '找不到指定的席位' };
+  }
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const alreadyTakenOver = Boolean(player.isBot && player.botTakenOver);
+  player.isBot = true;
+  player.botTakenOver = true;
+  player.botConfig = {
+    difficulty: config.difficulty,
+    archetype: config.archetype,
+    thinkDelayMs: config.thinkDelayMs,
+  };
+  if (!alreadyTakenOver) {
+    pushLog(state, `${player.name} 離線或離開房間，已由 AI 電腦自動接管`, playerId);
+  }
+  return { ok: true, state };
+}
+
+export function releaseBotControl(
+  inputState: GameState,
+  playerId: string
+): ActionExecutionResult {
+  if (inputState.phase === 'GAME_OVER') {
+    return { ok: true, state: inputState };
+  }
+  const orig = inputState.players[playerId];
+  if (!orig) {
+    return { ok: false, state: inputState, error: '找不到指定的席位' };
+  }
+  if (!orig.isBot && !orig.botTakenOver) {
+    return { ok: true, state: inputState };
+  }
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  player.isBot = false;
+  player.botTakenOver = false;
+  delete player.botConfig;
+  pushLog(state, `${player.name} 已重新連線並取回控制權`, playerId);
+  return { ok: true, state };
 }
 
 export function registerBotProfile(
@@ -1893,7 +2001,10 @@ export function unregisterBotSeat(
       error: '遊戲已開始，無法移除電腦玩家',
     };
   }
-  if (callerPlayerId !== '0' && callerPlayerId !== targetPlayerId) {
+  if (
+    callerPlayerId !== getHostPlayerId(inputState) &&
+    callerPlayerId !== targetPlayerId
+  ) {
     return {
       ok: false,
       state: inputState,
@@ -1930,7 +2041,7 @@ export function setLobbyAdvancedRules(
   if (inputState.phase !== 'LOBBY') {
     return { ok: false, state: inputState, error: '遊戲已開始，無法變更規則模式' };
   }
-  if (playerId !== '0') {
+  if (playerId !== getHostPlayerId(inputState)) {
     return { ok: false, state: inputState, error: '僅房主可調整規則模式' };
   }
   const state = cloneState(inputState);
@@ -1946,10 +2057,11 @@ export function kickLobbyPlayer(
   if (inputState.phase !== 'LOBBY') {
     return { ok: false, state: inputState, error: '遊戲已開始，無法踢除玩家' };
   }
-  if (hostPlayerId !== '0') {
+  const currentHostId = getHostPlayerId(inputState);
+  if (hostPlayerId !== currentHostId) {
     return { ok: false, state: inputState, error: '僅房主可踢除席位' };
   }
-  if (targetPlayerId === '0' || !inputState.players[targetPlayerId]) {
+  if (targetPlayerId === currentHostId || !inputState.players[targetPlayerId]) {
     return { ok: false, state: inputState, error: '無法踢除房主或無效席位' };
   }
   const state = cloneState(inputState);
@@ -1969,7 +2081,7 @@ export function startMatchFromLobby(
   if (inputState.phase !== 'LOBBY') {
     return { ok: false, state: inputState, error: '遊戲已經開始' };
   }
-  if (playerId !== '0') {
+  if (playerId !== getHostPlayerId(inputState)) {
     return { ok: false, state: inputState, error: '請等待房主點擊開始遊戲' };
   }
   const joined = inputState.joinedPlayerIds ?? [];
