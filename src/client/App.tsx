@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   BookOpen,
   Crown,
+  Eye,
   KeyRound,
   Library,
   LogIn,
@@ -25,9 +26,10 @@ import {
 
 interface ActiveSession {
   matchID: string;
-  playerID: string;
-  credentials: string;
+  playerID?: string;
+  credentials?: string;
   playerName: string;
+  isSpectator?: boolean;
 }
 
 const SESSION_KEY = 'lorenzo_active_session_v1';
@@ -123,6 +125,7 @@ export const App: React.FC = () => {
   const [joinMatchId, setJoinMatchId] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [lobbyError, setLobbyError] = useState<string>('');
+  const [fullRoomMatchId, setFullRoomMatchId] = useState<string | null>(null);
   const [homeRulebookOpen, setHomeRulebookOpen] = useState<boolean>(false);
   // [DEV_PREVIEW_ONLY] 開發模式專用結算預覽開關（正式版恆為 false）
   const [previewGameOver, setPreviewGameOver] = useState<boolean>(() => {
@@ -144,6 +147,12 @@ export const App: React.FC = () => {
     (async () => {
       try {
         const match = await lobbyClient.getMatch(LORENZO_GAME_NAME, saved.matchID);
+        if (saved.isSpectator) {
+          if (!cancelled) {
+            setSession(saved);
+          }
+          return;
+        }
         const seat = match.players.find((p) => String(p.id) === saved.playerID);
         if (!cancelled && seat && seat.name) {
           setSession(saved);
@@ -168,7 +177,12 @@ export const App: React.FC = () => {
     const current = session;
     sessionStorage.removeItem(SESSION_KEY);
     setSession(null);
-    if (current) {
+    if (
+      current &&
+      !current.isSpectator &&
+      current.playerID &&
+      current.credentials
+    ) {
       lobbyClient
         .leaveMatch(LORENZO_GAME_NAME, current.matchID, {
           playerID: current.playerID,
@@ -224,6 +238,7 @@ export const App: React.FC = () => {
     const trimmedName = playerName.trim() || '房主';
     setBusy(true);
     setLobbyError('');
+    setFullRoomMatchId(null);
     try {
       const { matchID } = await lobbyClient.createMatch(LORENZO_GAME_NAME, {
         numPlayers,
@@ -259,16 +274,19 @@ export const App: React.FC = () => {
     const targetId = joinMatchId.trim();
     if (!targetId) {
       setLobbyError('請輸入房間代碼');
+      setFullRoomMatchId(null);
       return;
     }
     const trimmedName = playerName.trim() || '訪客玩家';
     setBusy(true);
     setLobbyError('');
+    setFullRoomMatchId(null);
     try {
       const match = await lobbyClient.getMatch(LORENZO_GAME_NAME, targetId);
       const openSeat = match.players.find((p) => !p.name);
       if (!openSeat) {
-        setLobbyError('該房間已滿員，無法加入');
+        setFullRoomMatchId(targetId);
+        setLobbyError('該房間已滿員，無法入座；你可以改以「觀戰」模式旁觀此對局。');
         return;
       }
       const seatId = String(openSeat.id);
@@ -285,10 +303,41 @@ export const App: React.FC = () => {
         playerID: seatId,
         credentials: playerCredentials,
         playerName: trimmedName,
+        isSpectator: false,
       });
     } catch (err) {
       setLobbyError(
         `加入房間失敗，請確認房號是否正確且伺服器 (${serverUrl}) 運作中。詳細：${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSpectateRoom = async (explicitMatchId?: string) => {
+    const targetId = (explicitMatchId ?? joinMatchId).trim();
+    if (!targetId) {
+      setLobbyError('請輸入房間代碼以觀戰');
+      setFullRoomMatchId(null);
+      return;
+    }
+    const trimmedName = playerName.trim() || '觀戰者';
+    setBusy(true);
+    setLobbyError('');
+    setFullRoomMatchId(null);
+    try {
+      // 先向 Lobby API 確認房間存在，避免連入不存在的房號而自動建立空對局
+      await lobbyClient.getMatch(LORENZO_GAME_NAME, targetId);
+      saveAndEnter({
+        matchID: targetId,
+        playerName: trimmedName,
+        isSpectator: true,
+      });
+    } catch (err) {
+      setLobbyError(
+        `進入觀戰失敗，請確認房號是否正確且伺服器 (${serverUrl}) 運作中。詳細：${
           err instanceof Error ? err.message : String(err)
         }`
       );
@@ -337,9 +386,10 @@ export const App: React.FC = () => {
       <BoardErrorBoundary onReset={handleLeave}>
         <GameClient
           matchID={session.matchID}
-          playerID={session.playerID}
-          credentials={session.credentials}
+          playerID={session.isSpectator ? undefined : session.playerID}
+          credentials={session.isSpectator ? undefined : session.credentials}
           playerDisplayName={session.playerName}
+          isSpectator={Boolean(session.isSpectator)}
           serverUrl={serverUrl}
           onLeave={handleLeave}
         />
@@ -407,8 +457,19 @@ export const App: React.FC = () => {
           </div>
 
           {lobbyError && (
-            <div className="rounded-xl bg-rose-100 border-2 border-rose-700 px-4 py-2.5 text-xs font-bold text-rose-900">
-              {lobbyError}
+            <div className="rounded-xl bg-rose-100 border-2 border-rose-700 px-4 py-2.5 text-xs font-bold text-rose-900 flex flex-wrap items-center justify-between gap-2">
+              <span>{lobbyError}</span>
+              {fullRoomMatchId && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSpectateRoom(fullRoomMatchId)}
+                  className="px-3 py-1 rounded-lg bg-[#5b21b6] hover:bg-[#4c1d95] disabled:opacity-50 border border-[#2e1065] text-white text-xs font-extrabold inline-flex items-center gap-1 transition shadow-sm shrink-0"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  立即觀戰
+                </button>
+              )}
             </div>
           )}
 
@@ -507,21 +568,39 @@ export const App: React.FC = () => {
                   <input
                     type="text"
                     value={joinMatchId}
-                    onChange={(e) => setJoinMatchId(e.target.value)}
+                    onChange={(e) => {
+                      setJoinMatchId(e.target.value);
+                      if (fullRoomMatchId) setFullRoomMatchId(null);
+                    }}
                     placeholder="貼上房主分享的房號"
                     className="w-full h-10 rounded-lg bg-[#fbf3df] border-2 border-[#7c5a34] focus:border-[#1d4d82] focus:outline-none px-3 text-sm font-mono font-bold text-[#2b170a]"
                   />
+                  <p className="text-[11px] font-semibold text-[#7a5b33] leading-snug">
+                    輸入房號可入座遊玩，或點擊「觀戰」即時旁觀對局。
+                  </p>
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full py-2.5 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-50 border-2 border-[#0e2d52] text-white font-extrabold text-sm transition flex items-center justify-center gap-1.5 shadow"
-              >
-                {busy && <RefreshCw className="w-4 h-4 animate-spin" />}
-                加入房間
-              </button>
+              <div className="grid grid-cols-5 gap-2">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="col-span-3 py-2.5 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-50 border-2 border-[#0e2d52] text-white font-extrabold text-sm transition flex items-center justify-center gap-1.5 shadow"
+                >
+                  {busy && <RefreshCw className="w-4 h-4 animate-spin" />}
+                  加入房間
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSpectateRoom()}
+                  className="col-span-2 py-2.5 rounded-xl bg-[#5b21b6] hover:bg-[#4c1d95] disabled:opacity-50 border-2 border-[#2e1065] text-[#f5f3ff] font-extrabold text-sm transition flex items-center justify-center gap-1.5 shadow"
+                  title="以觀戰模式進入房間，不佔玩家席位"
+                >
+                  <Eye className="w-4 h-4 shrink-0" />
+                  觀戰
+                </button>
+              </div>
             </form>
           </div>
           </div>

@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BookOpen, Check, Church, Copy, Crown, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Church,
+  Copy,
+  Crown,
+  Eye,
+  LogOut,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { getExcommunicationById } from '../../engine/excommunications';
 import { getLeaderById } from '../../engine/leaders';
 import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
@@ -23,9 +33,12 @@ interface SetupDraftOverlayProps {
   G: GameState;
   matchID: string;
   myPlayerID: string;
+  isSpectator?: boolean;
+  spectatorCount?: number;
   onSelectBonusTile: (tileId: string) => void;
   onPickDraftLeader: (leaderId: string) => void;
   onOpenRulebook: () => void;
+  onLeave?: () => void;
 }
 
 export const LeaderRequirementVisual: React.FC<{ req: LeaderRequirement }> = ({
@@ -147,9 +160,12 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
   G,
   matchID,
   myPlayerID,
+  isSpectator = false,
+  spectatorCount = 0,
   onSelectBonusTile,
   onPickDraftLeader,
   onOpenRulebook,
+  onLeave,
 }) => {
   const [copied, setCopied] = useState(false);
   const [stagedLeaderId, setStagedLeaderId] = useState<string | null>(null);
@@ -219,6 +235,31 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                 <BookOpen className="w-3.5 h-3.5" />
                 說明書
               </button>
+
+              {isSpectator && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#5b21b6] border border-[#c4b5fd]/70 text-[#f5f3ff] text-xs font-black shadow">
+                  <Eye className="w-3.5 h-3.5 text-[#ddd6fe]" />
+                  觀戰模式
+                </span>
+              )}
+
+              {(spectatorCount > 0 || isSpectator) && (
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2b170a]/75 border border-[#c4b5fd]/50 text-[#e9d5ff] text-xs font-extrabold">
+                  <Eye className="w-3.5 h-3.5 text-[#c4b5fd]" />
+                  觀戰 {spectatorCount}
+                </span>
+              )}
+
+              {isSpectator && onLeave && (
+                <button
+                  type="button"
+                  onClick={onLeave}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#4a1814] hover:bg-[#6e211b] border border-[#c98a7c]/60 text-[#fde2dd] text-xs font-black transition shadow"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  離開
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2 text-xs font-bold">
@@ -506,6 +547,58 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                   );
                 })()}
               </>
+            ) : isSpectator ? (
+              <div className="space-y-4">
+                <div className="rounded-xl px-4 py-3 bg-[#ede9fe] border-2 border-[#7c3aed]/70 text-[#4c1d95] text-xs font-bold flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-[#6d28d9] shrink-0" />
+                  <span>
+                    目前正在進行第 {draft.leaderDraftRound} / 3 輪私密領袖卡輪抽。為維持對局公平，各家族未打出的領袖手牌於觀戰模式中保持隱藏。
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {G.turnOrder.map((pid, idx) => {
+                    const p = G.players[pid];
+                    const locked = draft.leaderPendingPicks[pid] !== null;
+                    const tile = getPersonalBonusTileById(p.personalBonusTileId);
+                    return (
+                      <div
+                        key={pid}
+                        className={`rounded-xl border-2 p-3.5 flex items-center justify-between gap-3 ${
+                          locked
+                            ? 'bg-[#e6f3e8] border-[#15803d]'
+                            : 'bg-[#faf1dc] border-[#b08f59]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-xs font-black text-[#7c2d12]">
+                            #{idx + 1}
+                          </span>
+                          <WoodenTrackDisc player={p} isMe={false} size="md" />
+                          <div className="min-w-0">
+                            <div className="text-sm font-black text-[#2b170a] truncate">
+                              {p.name}
+                            </div>
+                            <div className="text-[11px] font-bold text-[#6d4c2a] truncate">
+                              獎勵板塊：{tile.name} · 已保留 {p.leaders.length} 張領袖
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-xs font-black shrink-0 ${
+                            locked
+                              ? 'bg-[#166534] text-[#dcfce7]'
+                              : 'bg-[#e6d3ab] text-[#6b451c] animate-pulse'
+                          }`}
+                        >
+                          {locked ? '✓ 已鎖定' : '挑選中…'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
               <>
                 {(() => {

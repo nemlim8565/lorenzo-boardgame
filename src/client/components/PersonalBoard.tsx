@@ -8,6 +8,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Radio,
   SkipForward,
 } from 'lucide-react';
 import { getCardById } from '../../engine/cards';
@@ -42,6 +43,7 @@ import {
   TowerMiniIcon,
 } from './icons/GameIcons';
 import { DIE_LABELS, RESOURCE_LABELS } from './uiHelpers';
+import { WoodenTrackDisc } from './ScoreTracks';
 
 interface PersonalBoardProps {
   G: GameState;
@@ -49,6 +51,11 @@ interface PersonalBoardProps {
   selectedWorker: DieColor | null;
   isDraggingPawn?: boolean;
   leaderOpen?: boolean;
+  readOnly?: boolean;
+  activePlayerId?: string | null;
+  autoFollowActive?: boolean;
+  onSelectViewedPlayer?: (playerId: string) => void;
+  onToggleAutoFollow?: () => void;
   onToggleLeaderTray?: () => void;
   onEndTurnAfterMain?: () => void;
   onSelectWorker: (color: DieColor) => void;
@@ -66,24 +73,39 @@ const DraggablePawnSlot: React.FC<{
   value: number;
   selected: boolean;
   canDrag: boolean;
+  readOnly?: boolean;
   onClick: () => void;
-}> = ({ playerColor, workerColor, value, selected, canDrag, onClick }) => {
+}> = ({
+  playerColor,
+  workerColor,
+  value,
+  selected,
+  canDrag,
+  readOnly = false,
+  onClick,
+}) => {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: pawnToDragId(workerColor),
-    disabled: !canDrag,
+    disabled: !canDrag || readOnly,
   });
 
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      onClick={onClick}
+      {...(readOnly ? {} : listeners)}
+      {...(readOnly ? {} : attributes)}
+      onClick={readOnly ? undefined : onClick}
       className={`flex flex-col items-center justify-center px-1 py-0.5 rounded-lg transition select-none ${
-        canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-      } ${isDragging ? 'opacity-20' : 'hover:-translate-y-1'}`}
+        readOnly
+          ? 'cursor-default'
+          : canDrag
+          ? 'cursor-grab active:cursor-grabbing hover:-translate-y-1'
+          : 'cursor-pointer hover:-translate-y-1'
+      } ${isDragging ? 'opacity-20' : ''}`}
       title={
-        canDrag
+        readOnly
+          ? `${DIE_LABELS[workerColor]}成員（基礎點數 ${value} · 觀戰檢視）`
+          : canDrag
           ? `按住拖曳或點擊「${DIE_LABELS[workerColor]}成員」（基礎點數 ${value}）`
           : `${DIE_LABELS[workerColor]}成員（目前等待他家行動）`
       }
@@ -105,6 +127,11 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   selectedWorker,
   isDraggingPawn = false,
   leaderOpen = false,
+  readOnly = false,
+  activePlayerId = null,
+  autoFollowActive = false,
+  onSelectViewedPlayer,
+  onToggleAutoFollow,
   onToggleLeaderTray,
   onEndTurnAfterMain,
   onSelectWorker,
@@ -116,6 +143,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   // 預設開啟整板均勻半透明，清楚看見後方主圖板，點擊左側眼睛圖示可切換不透明
   const [translucent, setTranslucent] = useState(true);
 
+  const prevPlayerIdRef = useRef<string>(myPlayerID);
   const prevResRef = useRef<Record<ResourceType, number> | null>(null);
   const [deltas, setDeltas] = useState<Partial<Record<ResourceType, number>>>(
     {}
@@ -123,6 +151,12 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
 
   useEffect(() => {
     if (!me) return;
+    if (prevPlayerIdRef.current !== myPlayerID) {
+      prevPlayerIdRef.current = myPlayerID;
+      prevResRef.current = { ...me.resources };
+      setDeltas({});
+      return;
+    }
     const prev = prevResRef.current;
     if (prev) {
       const nextDeltas: Partial<Record<ResourceType, number>> = {};
@@ -142,11 +176,12 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
       }
     }
     prevResRef.current = { ...me.resources };
-  }, [me]);
+  }, [me, myPlayerID]);
 
   if (!me) return null;
 
   const isMyActionTurn =
+    !readOnly &&
     G.phase === 'ACTION' &&
     G.pendingActions.length === 0 &&
     G.turnOrder[G.currentPlayerIndex] === myPlayerID;
@@ -531,15 +566,74 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
           )}
         </AnimatePresence>
 
-        {/* ================= 頂部中央羊皮紙拉耳（純圖示：四色持卡數 ＋ 展開/收合箭頭） ================= */}
-        <div className="flex items-center gap-2 -mb-0.5 z-10">
+        {/* ================= 頂部中央羊皮紙拉耳（純圖示：四色持卡數 ＋ 展開/收合箭頭；觀戰模式附帶玩家視角切換） ================= */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 -mb-0.5 z-10">
+          {readOnly && onSelectViewedPlayer && (
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-t-xl bg-[#2a170c]/95 border-2 border-b-0 border-[#c4b5fd]/55 px-2 py-1 shadow">
+              <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#ddd6fe] pr-1">
+                <Eye className="w-3 h-3 text-[#c4b5fd]" />
+                視角
+              </span>
+              {G.turnOrder.map((pid) => {
+                const p = G.players[pid];
+                const isViewed = pid === myPlayerID;
+                const isActive = pid === activePlayerId && G.phase !== 'GAME_OVER';
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => onSelectViewedPlayer(pid)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-black transition ${
+                      isViewed
+                        ? 'bg-[#5b21b6] border-[#fde047] text-white shadow-sm'
+                        : 'bg-[#3b2414] hover:bg-[#52321c] border-[#8f6738] text-[#f7e7bf]'
+                    }`}
+                    title={`切換檢視 ${p.name} 的個人圖板與資源`}
+                  >
+                    <WoodenTrackDisc player={p} isMe={false} size="xs" />
+                    <span className="max-w-[76px] truncate">{p.name}</span>
+                    {isActive && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[#fde047] animate-pulse shrink-0"
+                        title="目前行動中"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+              {onToggleAutoFollow && (
+                <button
+                  type="button"
+                  onClick={onToggleAutoFollow}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-black transition ml-0.5 ${
+                    autoFollowActive
+                      ? 'bg-[#166534] border-[#86efac] text-[#dcfce7]'
+                      : 'bg-[#3b2414] hover:bg-[#52321c] border-[#8f6738] text-[#d6bfa0]'
+                  }`}
+                  title={
+                    autoFollowActive
+                      ? '已開啟自動跟隨當前行動玩家（點擊關閉）'
+                      : '已鎖定單一玩家視角（點擊開啟自動跟隨）'
+                  }
+                >
+                  <Radio className="w-3 h-3" />
+                  自動跟隨
+                </button>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
               if (!expanded && leaderOpen) onToggleLeaderTray?.();
               setExpanded((v) => !v);
             }}
-            title={expanded ? '收合個人板' : '展開個人板'}
+            title={
+              expanded
+                ? `收合${readOnly ? ` ${me.name} 的` : ''}個人板`
+                : `展開${readOnly ? ` ${me.name} 的` : ''}個人板`
+            }
             className="parchment-scroll rounded-t-xl border-b-0 px-3.5 py-1 text-[#2b170a] flex items-center gap-2 hover:brightness-105 transition shadow"
           >
             <span className="inline-flex items-center gap-1.5">
@@ -715,8 +809,9 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                   playerColor={me.color}
                   workerColor={color}
                   value={getEffectiveBaseDieValue(G, myPlayerID, color)}
-                  selected={selectedWorker === color}
-                  canDrag={isMyActionTurn && !G.turnMainActionDone}
+                  selected={!readOnly && selectedWorker === color}
+                  canDrag={!readOnly && isMyActionTurn && !G.turnMainActionDone}
+                  readOnly={readOnly}
                   onClick={() => onSelectWorker(color)}
                 />
               ))

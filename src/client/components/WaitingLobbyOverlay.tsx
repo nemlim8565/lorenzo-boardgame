@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
   LogOut,
   Play,
   Sparkles,
@@ -19,6 +20,8 @@ interface WaitingLobbyOverlayProps {
   G: GameState;
   matchID: string;
   myPlayerID: string;
+  isSpectator?: boolean;
+  spectatorCount?: number;
   onToggleAdvancedRules: (useAdvanced: boolean) => void;
   onStartMatch: () => void;
   onKickPlayer: (targetPlayerId: string) => void;
@@ -30,6 +33,8 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   G,
   matchID,
   myPlayerID,
+  isSpectator = false,
+  spectatorCount = 0,
   onToggleAdvancedRules,
   onStartMatch,
   onKickPlayer,
@@ -71,6 +76,12 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                 <Crown className="w-5 h-5" />
               </div>
               <h2 className="text-lg font-black tracking-wide">召集家族領袖</h2>
+              {isSpectator && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#5b21b6] border border-[#c4b5fd]/70 text-[#f5f3ff] text-xs font-black shadow">
+                  <Eye className="w-3.5 h-3.5 text-[#ddd6fe]" />
+                  觀戰模式
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -130,9 +141,20 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
 
             {/* 玩家席位清單（房主可踢除離線／幽靈席位） */}
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
-                <Users className="w-4 h-4 text-[#8c4b0f]" />
-                <span>家族席位</span>
+              <div className="flex items-center justify-between gap-2 text-xs font-black text-[#3a2210]">
+                <div className="flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-[#8c4b0f]" />
+                  <span>家族席位</span>
+                </div>
+                {(spectatorCount > 0 || isSpectator) && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ede9fe] border border-[#7c3aed]/60 text-[#4c1d95] text-[11px] font-black"
+                    title={`目前有 ${spectatorCount} 位觀眾在大廳觀戰`}
+                  >
+                    <Eye className="w-3.5 h-3.5 text-[#6d28d9]" />
+                    目前觀戰 {spectatorCount} 人
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {G.turnOrder.map((pid, idx) => {
@@ -254,6 +276,15 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                     ? '全員到齊 · 開始遊戲'
                     : `等待玩家加入 (${joinedCount}/${totalSeats})`}
                 </button>
+              ) : isSpectator ? (
+                <div className="px-4 py-2 rounded-xl bg-[#ede9fe] border-2 border-[#7c3aed]/70 text-xs font-black text-[#4c1d95] inline-flex items-center gap-1.5">
+                  <Eye className="w-4 h-4 text-[#6d28d9] shrink-0" />
+                  <span>
+                    {allJoined
+                      ? '觀戰中 · 全員已到齊，等待房主點擊開始遊戲…'
+                      : `觀戰中 · 等待玩家加入 (${joinedCount}/${totalSeats})…`}
+                  </span>
+                </div>
               ) : (
                 <div className="px-4 py-2 rounded-xl bg-[#e6d3ab] border-2 border-[#8f6c3d] text-xs font-black text-[#3a2210]">
                   {allJoined

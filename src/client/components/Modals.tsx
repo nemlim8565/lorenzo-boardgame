@@ -44,6 +44,7 @@ import {
 interface ModalsProps {
   G: GameState;
   myPlayerID: string;
+  isSpectator?: boolean;
   onChoosePrivilege: (choices: CouncilPrivilegeOptionId[]) => void;
   onResolveBonusTower: (selection: BonusTowerSelection) => void;
   onResolveBonusHarvest: (selection: { servantsSpent: number }) => void;
@@ -74,6 +75,7 @@ const TOWER_VELVET: Record<CardColor, string> = {
 export const Modals: React.FC<ModalsProps> = ({
   G,
   myPlayerID,
+  isSpectator = false,
   onChoosePrivilege,
   onResolveBonusTower,
   onResolveBonusHarvest,
@@ -138,6 +140,27 @@ export const Modals: React.FC<ModalsProps> = ({
     PRODUCTION_CHOICE: '生產轉換待選擇',
     VATICAN_DECISION: `第 ${G.period} 時期教廷開示待抉擇`,
   };
+
+  // 觀戰模式下不以全屏彈窗遮擋主桌面，改以頂部輕量浮動狀態條提示目前等待對象
+  if (isSpectator) {
+    return (
+      <div className="fixed top-[56px] inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
+        <div className="wood-tray rounded-full p-1 shadow-[0_10px_28px_rgba(12,6,2,0.65)]">
+          <div className="parchment-scroll rounded-full px-4 py-1.5 flex items-center gap-2 text-xs font-black text-[#2b170a]">
+            {G.phase === 'VATICAN_REPORT' ? (
+              <Church className="w-3.5 h-3.5 text-[#8c1d18] shrink-0" />
+            ) : (
+              <Eye className="w-3.5 h-3.5 text-[#5b21b6] shrink-0" />
+            )}
+            <span>
+              等待 <strong className="text-[#8c4b0f]">{ownerName}</strong> 處理：
+              {pendingTitleMap[pending.type]}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // 暫時收合檢視圖板模式：不擋主桌面與個人板，隨時可一鍵恢復選擇視窗
   if (minimized) {

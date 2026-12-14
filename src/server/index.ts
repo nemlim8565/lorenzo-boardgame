@@ -1,7 +1,27 @@
-import { Origins, Server } from 'boardgame.io/server';
+import { Origins, Server, SocketIO } from 'boardgame.io/server';
 import { LorenzoGame } from '../game/lorenzoGame';
 
 const PORT = Number(process.env.PORT) || 8000;
+
+class SpectatorAwareSocketIO extends SocketIO {
+  getSpectatorCount(matchID: string): number {
+    const matchClients = this.roomInfo.get(matchID);
+    if (!matchClients) return 0;
+    let count = 0;
+    for (const socketId of matchClients) {
+      const client = this.clientInfo.get(socketId);
+      if (
+        client &&
+        (client.playerID === null ||
+          client.playerID === undefined ||
+          client.playerID === '')
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+}
 
 // 透過環境變數 ALLOWED_ORIGINS 設定正式網域（逗號分隔，例如 https://lorenzo.example.com；未設定時保留本機與區網）
 const extraOrigins = (process.env.ALLOWED_ORIGINS ?? '')
@@ -9,8 +29,11 @@ const extraOrigins = (process.env.ALLOWED_ORIGINS ?? '')
   .map((s) => s.trim())
   .filter(Boolean);
 
+const transport = new SpectatorAwareSocketIO();
+
 const server = Server({
   games: [LorenzoGame],
+  transport,
   origins: extraOrigins.includes('*')
     ? [/.*/]
     : [
@@ -20,6 +43,19 @@ const server = Server({
         /^http:\/\/192\.168\.\d+\.\d+(:\d+)?$/,
         ...extraOrigins,
       ],
+});
+
+// 查詢指定房間目前的即時觀戰人數（依據 Socket.IO 線上無 playerID 連線數計算）
+server.router.get('/api/matches/:matchID/spectators', async (ctx) => {
+  const matchID = String(ctx.params.matchID ?? '').trim();
+  if (!matchID) {
+    ctx.status = 400;
+    ctx.body = { ok: false, count: 0, error: '缺少房間代碼' };
+    return;
+  }
+  const count = transport.getSpectatorCount(matchID);
+  ctx.status = 200;
+  ctx.body = { ok: true, matchID, count };
 });
 
 // 房主於等待大廳踢除離線／幽靈玩家時，同步釋放 boardgame.io Lobby 席位 metadata，讓新玩家或原玩家可重新加入

@@ -22,6 +22,7 @@ interface LeaderTrayProps {
   G: GameState;
   myPlayerID: string;
   open: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onPlayLeader: (leaderId: string, options?: { copiedLeaderId?: string }) => void;
   onActivateLeader: (leaderId: string, options?: { dieColor?: ColoredDie }) => void;
@@ -32,6 +33,7 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
   G,
   myPlayerID,
   open,
+  readOnly = false,
   onClose,
   onPlayLeader,
   onActivateLeader,
@@ -49,6 +51,7 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
     : undefined;
 
   const canActLeader =
+    !readOnly &&
     G.phase === 'ACTION' &&
     G.pendingActions.length === 0 &&
     G.turnOrder[G.currentPlayerIndex] === myPlayerID;
@@ -97,7 +100,9 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                   <div className="flex items-center gap-2">
                     <Crown className="w-4 h-4 text-[#facc15]" />
                     <span className="text-xs font-black tracking-wide">
-                      領袖卡 · 已打出 {playedLeaders.length} 張 · 手牌 {handLeaders.length} 張
+                      {readOnly
+                        ? `${me.name} 的領袖卡 · 已打出 ${playedLeaders.length} 張 · 未公開手牌 ${handLeaders.length} 張`
+                        : `領袖卡 · 已打出 ${playedLeaders.length} 張 · 手牌 ${handLeaders.length} 張`}
                     </span>
                   </div>
                   <button
@@ -171,6 +176,10 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                                 inst.usedThisRound ? (
                                   <div className="text-center py-1 rounded bg-[#dfd0b0] text-[#6d4c2a] text-[10px] font-black">
                                     本輪已啟動
+                                  </div>
+                                ) : readOnly ? (
+                                  <div className="text-center py-1 rounded bg-[#e2f2e6] text-[#166534] text-[10px] font-black">
+                                    本輪尚可啟動
                                   </div>
                                 ) : pickingDieFor === inst.leaderId ? (
                                   <div className="space-y-1 bg-[#f8eed6] p-1.5 rounded border border-[#b08f59]">
@@ -250,6 +259,11 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                     {handLeaders.length === 0 ? (
                       <div className="rounded-lg bg-[#efe0bd] border border-dashed border-[#a68352] py-4 text-center text-xs font-bold text-[#7c5c39]">
                         目前沒有剩餘領袖手牌
+                      </div>
+                    ) : readOnly ||
+                      handLeaders.every((l) => l.leaderId === '__hidden__') ? (
+                      <div className="rounded-lg bg-[#efe0bd] border border-dashed border-[#a68352] py-4 px-3 text-center text-xs font-bold text-[#6d4c2a]">
+                        未公開領袖手牌 × {handLeaders.length} 張（為維持對局公平，於該玩家正式打出前保持隱藏）
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">

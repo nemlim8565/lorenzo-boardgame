@@ -58,6 +58,7 @@ import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
 
 export interface LorenzoBoardProps extends BoardProps<GameState> {
   playerDisplayName: string;
+  isSpectator?: boolean;
   serverUrl?: string;
   onLeave: () => void;
 }
@@ -91,11 +92,13 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   credentials,
   isConnected,
   playerDisplayName,
+  isSpectator: isSpectatorProp,
   serverUrl,
   onLeave,
 }) => {
-  const myPlayerID = playerID ?? '0';
-  const me = G.players[myPlayerID];
+  const isSpectator = Boolean(isSpectatorProp) || playerID == null;
+  const myPlayerID = isSpectator ? '__spectator__' : playerID;
+  const me = isSpectator ? undefined : G.players[myPlayerID];
 
   const [selectedWorker, setSelectedWorker] = useState<DieColor | null>(null);
   const [draggingPawn, setDraggingPawn] = useState<DieColor | null>(null);
@@ -109,11 +112,64 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
   const [showRulebook, setShowRulebook] = useState<boolean>(false);
   const [showLeaderTray, setShowLeaderTray] = useState<boolean>(false);
+  const [spectatorCount, setSpectatorCount] = useState<number>(
+    isSpectator ? 1 : 0
+  );
+  const [autoFollowActive, setAutoFollowActive] = useState<boolean>(true);
+  const [viewedPlayerID, setViewedPlayerID] = useState<string>(
+    () => G.turnOrder[0] ?? '0'
+  );
   const syncedNameRef = useRef<boolean>(false);
   const wasJoinedInLobbyRef = useRef<boolean>(false);
   const prevPhaseRef = useRef(G.phase);
   const prevRoundRef = useRef(G.round);
   const [ceremonyQueue, setCeremonyQueue] = useState<CeremonyStep[]>([]);
+
+  const apiBaseUrl = useMemo(
+    () =>
+      serverUrl ||
+      (import.meta.env.PROD && typeof window !== 'undefined'
+        ? window.location.origin
+        : `http://${
+            typeof window !== 'undefined'
+              ? window.location.hostname
+              : 'localhost'
+          }:8000`),
+    [serverUrl]
+  );
+
+  // 定期查詢房間目前的即時觀戰人數（大廳與頂部列同步顯示）
+  useEffect(() => {
+    if (!matchID) return;
+    let cancelled = false;
+
+    const fetchSpectatorCount = async () => {
+      try {
+        const res = await fetch(
+          `${apiBaseUrl}/api/matches/${encodeURIComponent(matchID)}/spectators`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { count?: number };
+        if (!cancelled && typeof data.count === 'number') {
+          setSpectatorCount(
+            Math.max(data.count, isSpectator && isConnected ? 1 : 0)
+          );
+        }
+      } catch {
+        // 忽略短暫網路波動，維持前次顯示值
+      }
+    };
+
+    fetchSpectatorCount();
+    const initialFollowUp = window.setTimeout(fetchSpectatorCount, 800);
+    const interval = window.setInterval(fetchSpectatorCount, 4000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initialFollowUp);
+      window.clearInterval(interval);
+    };
+  }, [apiBaseUrl, matchID, isSpectator, isConnected]);
 
   // 偵測開局儀式與換輪時機，依序播放：抽順位 → 抽絕罰 → (倒序選板塊 → 領袖輪抽) → 擲骰子 → 遊戲開始
   useEffect(() => {
@@ -141,6 +197,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   );
 
   useEffect(() => {
+    if (isSpectator) return;
+
     const alreadyJoined = G.joinedPlayerIds?.includes(myPlayerID) ?? false;
     if (alreadyJoined) {
       wasJoinedInLobbyRef.current = true;
@@ -165,7 +223,16 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
       syncedNameRef.current = true;
       moves.syncPlayerName(playerDisplayName || me.name);
     }
-  }, [playerDisplayName, me, moves, G.joinedPlayerIds, G.phase, myPlayerID, onLeave]);
+  }, [
+    isSpectator,
+    playerDisplayName,
+    me,
+    moves,
+    G.joinedPlayerIds,
+    G.phase,
+    myPlayerID,
+    onLeave,
+  ]);
 
   useEffect(() => {
     if (!me) return;
@@ -177,7 +244,25 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     }
   }, [me, selectedWorker]);
 
+  const activePlayerId =
+    G.phase === 'ACTION'
+      ? G.pendingActions.length > 0
+        ? G.pendingActions[0].playerId
+        : G.turnOrder[G.currentPlayerIndex]
+      : G.phase === 'VATICAN_REPORT'
+      ? G.turnOrder.find((id) => !G.vaticanResolvedPlayers.includes(id)) ?? null
+      : null;
+
+  const effectiveViewedPlayerID = isSpectator
+    ? autoFollowActive && activePlayerId && G.players[activePlayerId]
+      ? activePlayerId
+      : G.players[viewedPlayerID]
+      ? viewedPlayerID
+      : G.turnOrder[0] ?? '0'
+    : myPlayerID;
+
   const isMyActionTurn =
+    !isSpectator &&
     G.phase === 'ACTION' &&
     G.pendingActions.length === 0 &&
     !G.turnMainActionDone &&
@@ -212,7 +297,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   };
 
   const handleSelectTarget = (target: ActionTarget, suggestedServants = 0) => {
-    if (!me) return;
+    if (isSpectator || !me) return;
     if (!isMyActionTurn) {
       setErrorReasons(['目前尚未輪到你的回合，請等待其他玩家完成行動']);
       return;
@@ -225,6 +310,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   };
 
   const handleDragStart = (event: DragStartEvent) => {
+    if (isSpectator) return;
     const pawn = dragIdToPawn(String(event.active.id));
     if (!pawn) return;
     setDraggingPawn(pawn);
@@ -327,18 +413,10 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   };
 
   const handleKickLobbyPlayer = async (targetPlayerId: string) => {
+    if (isSpectator) return;
     setErrorReasons([]);
     try {
-      const base =
-        serverUrl ||
-        (import.meta.env.PROD && typeof window !== 'undefined'
-          ? window.location.origin
-          : `http://${
-              typeof window !== 'undefined'
-                ? window.location.hostname
-                : 'localhost'
-            }:8000`);
-      await fetch(`${base}/api/lobby/kick`, {
+      await fetch(`${apiBaseUrl}/api/lobby/kick`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -421,6 +499,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             G={G}
             matchID={matchID}
             isConnected={isConnected}
+            isSpectator={isSpectator}
+            spectatorCount={spectatorCount}
             showInfoDrawer={showInfoDrawer}
             showRulebook={showRulebook}
             onToggleInfoDrawer={() => {
@@ -490,16 +570,25 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           </div>
         </main>
 
-        {/* 底部停靠：雕刻橡木實體個人托盤（資源堆 ＋ 4 枚立體圓柱棋子 ＋ 可展開雙層板 ＋ 領袖卡抽屜） */}
+        {/* 底部停靠：雕刻橡木實體個人托盤（資源堆 ＋ 4 枚立體圓柱棋子 ＋ 可展開雙層板 ＋ 領袖卡抽屜；觀戰模式可切換任一家族視角） */}
         <PersonalBoard
           G={G}
-          myPlayerID={myPlayerID}
+          myPlayerID={effectiveViewedPlayerID}
           selectedWorker={selectedWorker}
           isDraggingPawn={draggingPawn !== null}
           leaderOpen={showLeaderTray}
+          readOnly={isSpectator}
+          activePlayerId={activePlayerId}
+          autoFollowActive={autoFollowActive}
+          onSelectViewedPlayer={(pid) => {
+            setAutoFollowActive(false);
+            setViewedPlayerID(pid);
+          }}
+          onToggleAutoFollow={() => setAutoFollowActive((v) => !v)}
           onToggleLeaderTray={() => setShowLeaderTray((v) => !v)}
           onEndTurnAfterMain={handleEndTurnAfterMain}
           onSelectWorker={(c) => {
+            if (isSpectator) return;
             setSelectedWorker(c);
             setErrorReasons([]);
             if (activeDraft) {
@@ -510,22 +599,25 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onHoverCard={setHoveredCard}
         />
 
-        {/* 領袖卡浮動抽屜（進階模式手牌／已打出領袖互動） */}
+        {/* 領袖卡浮動抽屜（進階模式手牌／已打出領袖互動；觀戰模式為唯讀檢視） */}
         <LeaderTray
           G={G}
-          myPlayerID={myPlayerID}
+          myPlayerID={effectiveViewedPlayerID}
           open={showLeaderTray}
+          readOnly={isSpectator}
           onClose={() => setShowLeaderTray(false)}
           onPlayLeader={handlePlayLeader}
           onActivateLeader={handleActivateLeader}
           onDiscardLeader={handleDiscardLeader}
         />
 
-        {/* 等待大廳：全屏素色覆蓋，2-4 人全數入座後由房主開啟對局（含說明書、離開與房主踢人釋放幽靈席位） */}
+        {/* 等待大廳：全屏素色覆蓋，2-4 人全數入座後由房主開啟對局（含說明書、離開、觀戰人數與房主踢人釋放幽靈席位） */}
         <WaitingLobbyOverlay
           G={G}
           matchID={matchID}
           myPlayerID={myPlayerID}
+          isSpectator={isSpectator}
+          spectatorCount={spectatorCount}
           onToggleAdvancedRules={handleToggleLobbyAdvanced}
           onStartMatch={handleStartMatch}
           onKickPlayer={handleKickLobbyPlayer}
@@ -548,9 +640,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             G={G}
             matchID={matchID}
             myPlayerID={myPlayerID}
+            isSpectator={isSpectator}
+            spectatorCount={spectatorCount}
             onSelectBonusTile={handleSelectBonusTile}
             onPickDraftLeader={handlePickDraftLeader}
             onOpenRulebook={() => setShowRulebook(true)}
+            onLeave={onLeave}
           />
         )}
 
@@ -785,6 +880,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
         <Modals
           G={G}
           myPlayerID={myPlayerID}
+          isSpectator={isSpectator}
           onChoosePrivilege={handleChoosePrivilege}
           onResolveBonusTower={handleResolveBonusTower}
           onResolveBonusHarvest={handleResolveBonusHarvest}

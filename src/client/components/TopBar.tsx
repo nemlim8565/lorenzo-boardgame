@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
   LogOut,
   ScrollText,
   Users,
@@ -14,6 +15,8 @@ interface TopBarProps {
   G: GameState;
   matchID: string;
   isConnected: boolean;
+  isSpectator?: boolean;
+  spectatorCount?: number;
   showInfoDrawer: boolean;
   showRulebook: boolean;
   onToggleInfoDrawer: () => void;
@@ -32,6 +35,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   G,
   matchID,
   isConnected,
+  isSpectator = false,
+  spectatorCount = 0,
   showInfoDrawer,
   showRulebook,
   onToggleInfoDrawer,
@@ -81,6 +86,23 @@ export const TopBar: React.FC<TopBarProps> = ({
                   本輪教廷開示 · 需 {G.period + 2} 信仰
                 </span>
               )}
+
+            {isSpectator && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#5b21b6] border border-[#c4b5fd]/60 text-[#f5f3ff] text-[11px] font-extrabold shadow-sm">
+                <Eye className="w-3.5 h-3.5 text-[#ddd6fe]" />
+                觀戰模式
+              </span>
+            )}
+
+            {(spectatorCount > 0 || isSpectator) && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ede9fe] border border-[#7c3aed]/60 text-[#4c1d95] text-[11px] font-extrabold"
+                title={`目前有 ${spectatorCount} 位觀眾正在觀戰`}
+              >
+                <Eye className="w-3.5 h-3.5 text-[#6d28d9]" />
+                <span>觀戰 {spectatorCount}</span>
+              </span>
+            )}
 
             {!isConnected && (
               <span className="px-2 py-0.5 rounded bg-rose-700 text-white text-[11px] font-extrabold animate-pulse">
