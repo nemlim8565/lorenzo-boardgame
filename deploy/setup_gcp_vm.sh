@@ -51,7 +51,15 @@ cd "$APP_DIR"
 npm ci
 npm run build
 
-echo "=== [6/6] 套用 systemd 服務與 Caddyfile 並啟動 ==="
+echo "=== [6/6] 套用 systemd 服務、日誌清理上限與 Caddyfile 並啟動 ==="
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo tee /etc/systemd/journald.conf.d/99-lorenzo-limit.conf >/dev/null <<'EOF'
+[Journal]
+SystemMaxUse=200M
+MaxRetentionSec=14day
+EOF
+sudo systemctl restart systemd-journald
+
 sudo cp "$APP_DIR/deploy/lorenzo.service" /etc/systemd/system/lorenzo.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now lorenzo.service

@@ -162,6 +162,12 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
+  // 行動階段他家玩家的待處理選擇（議會特權、免費高塔／收成／生產、生產轉換）不對其他玩家彈窗，
+  // 避免遮蔽圖板與打斷下一動思考（左上角玩家列表已會提示目前行動者）
+  if (!isMine && pending.type !== 'VATICAN_DECISION') {
+    return null;
+  }
+
   // 暫時收合檢視圖板模式：不擋主桌面與個人板，隨時可一鍵恢復選擇視窗
   if (minimized) {
     return (

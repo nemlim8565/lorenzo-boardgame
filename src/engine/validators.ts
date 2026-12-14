@@ -1,11 +1,13 @@
 import { getCardById } from './cards';
 import { RESOURCE_LABELS } from './mockCards';
 import {
+  applyResourceGainPenalties,
   calculateActionValue,
   getTowerCardDiscounts,
   hasAllowOccupiedSpace,
   hasIgnoreTerritoryMilitary,
   hasMarketBan,
+  hasNoTowerFloorBonus,
   hasNoTowerTax,
 } from './modifiers';
 import type {
@@ -43,6 +45,7 @@ export function resolveCardCostAndDiscounts(
     ventureCostChoice?: 'resource' | 'military';
     discountAllocations?: ResourceBundle;
     bonusDiscount?: CostDiscount;
+    bonusMilitary?: number;
   }
 ): {
   cardCost: ResourceBundle;
@@ -75,9 +78,11 @@ export function resolveCardCostAndDiscounts(
     const req = card.militaryRequirement!;
     const milCost = card.militaryCost!;
     const cardCost: ResourceBundle = { military: milCost };
+    const effectiveMilitary =
+      player.resources.military + (options.bonusMilitary ?? 0);
     const militaryRequirementError =
-      player.resources.military < req
-        ? `軍事點數未達門檻（需達 ${req} 軍事點數並支付 ${milCost}，目前 ${player.resources.military}）`
+      effectiveMilitary < req
+        ? `軍事點數未達門檻（需達 ${req} 軍事點數並支付 ${milCost}，目前 ${effectiveMilitary}）`
         : undefined;
     return {
       cardCost,
@@ -257,6 +262,18 @@ export function validateAction(
         totalCost.coin = (totalCost.coin ?? 0) + towerTax;
       }
 
+      // 官方規則（Page 7）：3/4 樓格獎不可用於支付 3 金塔稅，但可先領取並用於支付卡費或軍事門檻
+      const effectiveFloorBonus: ResourceBundle =
+        floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId)
+          ? applyResourceGainPenalties(state, playerId, floorObj.floorBonus)
+          : {};
+
+      if (towerTax > 0 && player.resources.coin < towerTax) {
+        reasons.push(
+          `金錢不足以支付 ${towerTax} 元塔稅（不可使用高塔格獎支付，目前 ${player.resources.coin}）`
+        );
+      }
+
       const ownedCount = player.cards[target.color].length;
       if (ownedCount >= MAX_CARDS_PER_COLOR) {
         reasons.push(`該顏色發展卡槽位已滿（上限 ${MAX_CARDS_PER_COLOR} 張）`);
@@ -268,9 +285,11 @@ export function validateAction(
         !hasIgnoreTerritoryMilitary(state, playerId)
       ) {
         const requiredMilitary = TERRITORY_MILITARY_REQUIREMENTS[ownedCount];
-        if (player.resources.military < requiredMilitary) {
+        const militaryWithFloorBonus =
+          player.resources.military + (effectiveFloorBonus.military ?? 0);
+        if (militaryWithFloorBonus < requiredMilitary) {
           reasons.push(
-            `軍事點數不足，拿取第 ${ownedCount + 1} 張領地卡需達 ${requiredMilitary} 軍事點數（目前 ${player.resources.military}）`
+            `軍事點數不足，拿取第 ${ownedCount + 1} 張領地卡需達 ${requiredMilitary} 軍事點數（目前 ${militaryWithFloorBonus}）`
           );
         }
       }
@@ -283,6 +302,7 @@ export function validateAction(
           const costInfo = resolveCardCostAndDiscounts(state, player, card, {
             ventureCostChoice: draft.ventureCostChoice,
             discountAllocations: draft.discountAllocations,
+            bonusMilitary: effectiveFloorBonus.military ?? 0,
           });
           flexibleDiscountPool = costInfo.flexibleDiscountPool;
           if (costInfo.militaryRequirementError) {
@@ -304,12 +324,18 @@ export function validateAction(
         if (!amount) continue;
         const requiredTotal =
           res === 'servant' ? amount + Math.max(0, draft.servantsSpent) : amount;
-        if (player.resources[res] < requiredTotal) {
+        const availableWithFloorBonus =
+          player.resources[res] + (effectiveFloorBonus[res] ?? 0);
+        if (availableWithFloorBonus < requiredTotal) {
+          // 若金錢已因塔稅不足而報錯，且總差額相同則不重複顯示兩次金錢不足
+          if (res === 'coin' && towerTax > 0 && player.resources.coin < towerTax) {
+            continue;
+          }
           const label = RESOURCE_LABELS[res];
           const taxNote =
             res === 'coin' && towerTax > 0 ? `（含 ${towerTax} 元塔稅）` : '';
           reasons.push(
-            `${label}不足${taxNote}（需要 ${requiredTotal}，目前 ${player.resources[res]}）`
+            `${label}不足${taxNote}（需要 ${requiredTotal}，目前 ${availableWithFloorBonus}）`
           );
         }
       }
@@ -489,6 +515,18 @@ export function validateBonusTowerAction(
       totalCost.coin = (totalCost.coin ?? 0) + towerTax;
     }
 
+    // 官方規則（Page 7）：3/4 樓格獎不可用於支付 3 金塔稅，但可先領取並用於支付卡費或軍事門檻
+    const effectiveFloorBonus: ResourceBundle =
+      floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId)
+        ? applyResourceGainPenalties(state, playerId, floorObj.floorBonus)
+        : {};
+
+    if (towerTax > 0 && player.resources.coin < towerTax) {
+      reasons.push(
+        `金錢不足以支付 ${towerTax} 元塔稅（不可使用高塔格獎支付，目前 ${player.resources.coin}）`
+      );
+    }
+
     const ownedCount = player.cards[selection.color].length;
     if (ownedCount >= MAX_CARDS_PER_COLOR) {
       reasons.push(`該顏色發展卡槽位已滿（上限 ${MAX_CARDS_PER_COLOR} 張）`);
@@ -500,9 +538,11 @@ export function validateBonusTowerAction(
       !hasIgnoreTerritoryMilitary(state, playerId)
     ) {
       const requiredMilitary = TERRITORY_MILITARY_REQUIREMENTS[ownedCount];
-      if (player.resources.military < requiredMilitary) {
+      const militaryWithFloorBonus =
+        player.resources.military + (effectiveFloorBonus.military ?? 0);
+      if (militaryWithFloorBonus < requiredMilitary) {
         reasons.push(
-          `軍事點數不足，拿取第 ${ownedCount + 1} 張領地卡需達 ${requiredMilitary} 軍事點數（目前 ${player.resources.military}）`
+          `軍事點數不足，拿取第 ${ownedCount + 1} 張領地卡需達 ${requiredMilitary} 軍事點數（目前 ${militaryWithFloorBonus}）`
         );
       }
     }
@@ -515,6 +555,7 @@ export function validateBonusTowerAction(
         ventureCostChoice: selection.ventureCostChoice,
         discountAllocations: selection.discountAllocations,
         bonusDiscount: payload.discount,
+        bonusMilitary: effectiveFloorBonus.military ?? 0,
       });
       flexibleDiscountPool = costInfo.flexibleDiscountPool;
       if (costInfo.militaryRequirementError) {
@@ -537,12 +578,17 @@ export function validateBonusTowerAction(
         res === 'servant'
           ? amount + Math.max(0, selection.servantsSpent)
           : amount;
-      if (player.resources[res] < requiredTotal) {
+      const availableWithFloorBonus =
+        player.resources[res] + (effectiveFloorBonus[res] ?? 0);
+      if (availableWithFloorBonus < requiredTotal) {
+        if (res === 'coin' && towerTax > 0 && player.resources.coin < towerTax) {
+          continue;
+        }
         const label = RESOURCE_LABELS[res];
         const taxNote =
           res === 'coin' && towerTax > 0 ? `（含 ${towerTax} 元塔稅）` : '';
         reasons.push(
-          `${label}不足${taxNote}（需要 ${requiredTotal}，目前 ${player.resources[res]}）`
+          `${label}不足${taxNote}（需要 ${requiredTotal}，目前 ${availableWithFloorBonus}）`
         );
       }
     }

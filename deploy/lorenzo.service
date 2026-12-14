@@ -12,6 +12,8 @@ Environment=ALLOWED_ORIGINS=*
 ExecStart=/usr/bin/npx tsx src/server/index.ts
 Restart=always
 RestartSec=3
+# 防止長期未重啟累積舊房間記憶體導致 e2-micro OOM（超過 400M 自動重啟釋放）
+MemoryMax=400M
 StandardOutput=journal
 StandardError=journal
 

@@ -989,11 +989,25 @@ function beginVaticanReport(state: GameState, rng: RngFn): GameState {
         player.excommunicatedPeriods.push(state.period);
       }
       state.vaticanResolvedPlayers.push(playerId);
-      pushLog(
-        state,
-        `${player.name} 信仰點數不足（${player.resources.faith}/${requiredFaith}），強制承受第 ${state.period} 時期教會懲罰`,
-        playerId
-      );
+      if (state.period === 3) {
+        // 官方規則（Page 10）：第 6 輪結束時信仰不足者受完絕罰後，仍可將現有信仰換成對應勝利點數並歸零（不含支持教會領袖額外分）
+        const spentFaith = player.resources.faith;
+        const vpGain = getFaithTrackVp(spentFaith);
+        player.resources.vp += vpGain;
+        player.resources.faith = 0;
+        player.period3FaithVp = vpGain;
+        pushLog(
+          state,
+          `${player.name} 信仰點數不足（${spentFaith}/${requiredFaith}），承受第 3 時期教會絕罰後結算剩餘信仰，獲得 ${vpGain} 點勝利點數`,
+          playerId
+        );
+      } else {
+        pushLog(
+          state,
+          `${player.name} 信仰點數不足（${player.resources.faith}/${requiredFaith}），強制承受第 ${state.period} 時期教會懲罰`,
+          playerId
+        );
+      }
     } else {
       state.pendingActions.push({
         id: `vatican_p${state.period}_${playerId}`,
@@ -1145,12 +1159,24 @@ export function placeWorker(
       }
       floorObj.cardId = null;
 
-      payResources(player.resources, validation.totalCost);
+      // 官方規則（Page 7）：先支付 3 金塔稅 → 領取 3/4 樓格獎（若有）→ 再支付發展卡費用
+      if (validation.towerTax > 0) {
+        player.resources.coin = Math.max(
+          0,
+          player.resources.coin - validation.towerTax
+        );
+      }
 
       // 領取 3/4 樓圖板格獎勵（若擁有苦行傳教士 c1_7 則無法領取）
       if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId)) {
         grantResourcesWithPenalties(state, player, floorObj.floorBonus);
       }
+
+      const cardOnlyCost: ResourceBundle = { ...validation.totalCost };
+      if (validation.towerTax > 0 && cardOnlyCost.coin !== undefined) {
+        cardOnlyCost.coin = Math.max(0, cardOnlyCost.coin - validation.towerTax);
+      }
+      payResources(player.resources, cardOnlyCost);
 
       player.cards[target.color].push(cardId);
       resolveImmediateEffects(
@@ -1433,11 +1459,23 @@ export function resolveBonusTowerAction(
   const card = getCardById(cardId)!;
   floorObj.cardId = null;
 
-  payResources(player.resources, validation.totalCost);
+  // 官方規則（Page 7）：先支付 3 金塔稅 → 領取 3/4 樓格獎（若有）→ 再支付發展卡費用
+  if (validation.towerTax > 0) {
+    player.resources.coin = Math.max(
+      0,
+      player.resources.coin - validation.towerTax
+    );
+  }
 
   if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId)) {
     grantResourcesWithPenalties(state, player, floorObj.floorBonus);
   }
+
+  const cardOnlyCost: ResourceBundle = { ...validation.totalCost };
+  if (validation.towerTax > 0 && cardOnlyCost.coin !== undefined) {
+    cardOnlyCost.coin = Math.max(0, cardOnlyCost.coin - validation.towerTax);
+  }
+  payResources(player.resources, cardOnlyCost);
 
   player.cards[selection.color].push(cardId);
   resolveImmediateEffects(
@@ -1706,11 +1744,24 @@ export function resolveVaticanDecision(
     if (!player.excommunicatedPeriods.includes(period)) {
       player.excommunicatedPeriods.push(period);
     }
-    pushLog(
-      state,
-      `${player.name} 拒絕支持教會，保留 ${player.resources.faith} 信仰點數並承受第 ${period} 時期懲罰`,
-      playerId
-    );
+    if (period === 3) {
+      const spentFaith = player.resources.faith;
+      const vpGain = getFaithTrackVp(spentFaith);
+      player.resources.vp += vpGain;
+      player.resources.faith = 0;
+      player.period3FaithVp = vpGain;
+      pushLog(
+        state,
+        `${player.name} 拒絕支持教會，承受第 3 時期絕罰後結算剩餘 ${spentFaith} 信仰，獲得 ${vpGain} 點勝利點數`,
+        playerId
+      );
+    } else {
+      pushLog(
+        state,
+        `${player.name} 拒絕支持教會，保留 ${player.resources.faith} 信仰點數並承受第 ${period} 時期懲罰`,
+        playerId
+      );
+    }
   }
 
   state.pendingActions.splice(pendingIdx, 1);

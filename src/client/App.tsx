@@ -5,7 +5,6 @@ import { Client } from 'boardgame.io/react';
 import {
   AlertTriangle,
   BookOpen,
-  Bot,
   Crown,
   Eye,
   KeyRound,
@@ -121,7 +120,7 @@ export const App: React.FC = () => {
   const [playerName, setPlayerName] = useState<string>(
     () => loadSavedSession()?.playerName ?? ''
   );
-  const [numPlayers, setNumPlayers] = useState<number>(2);
+  const [numPlayers, setNumPlayers] = useState<number>(4);
   const [useAdvancedRules, setUseAdvancedRules] = useState<boolean>(true);
   const [joinMatchId, setJoinMatchId] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
@@ -234,7 +233,8 @@ export const App: React.FC = () => {
     setSession(next);
   };
 
-  const createAndJoinRoom = async (autoFillBots: boolean) => {
+  const handleCreateRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
     const trimmedName = playerName.trim() || '房主';
     setBusy(true);
     setLobbyError('');
@@ -253,25 +253,6 @@ export const App: React.FC = () => {
         }
       );
 
-      if (autoFillBots) {
-        const res = await fetch(`${serverUrl}/bot-api/matches/${matchID}/bots/fill`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-host-credentials': playerCredentials,
-          },
-          body: JSON.stringify({
-            difficulty: 'standard',
-            archetype: 'random',
-            thinkDelayMs: 10000,
-          }),
-        });
-        if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(data.error ?? `補滿電腦失敗 (HTTP ${res.status})`);
-        }
-      }
-
       saveAndEnter({
         matchID,
         playerID: '0',
@@ -287,11 +268,6 @@ export const App: React.FC = () => {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleCreateRoom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await createAndJoinRoom(false);
   };
 
   const handleJoinRoom = async (e: React.FormEvent) => {
@@ -566,29 +542,14 @@ export const App: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 rounded-xl bg-[#1e7a44] hover:bg-[#196638] disabled:opacity-50 border-2 border-[#113d22] text-white font-extrabold text-sm transition flex items-center justify-center gap-1.5 shadow"
-                >
-                  {busy && <RefreshCw className="w-4 h-4 animate-spin" />}
-                  建立並進入房間
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void createAndJoinRoom(true)}
-                  className="w-full py-2 rounded-xl bg-[#3b2414] hover:bg-[#52321c] disabled:opacity-50 border-2 border-[#d6b272] text-[#fde68a] font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow"
-                >
-                  {busy ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Bot className="w-3.5 h-3.5" />
-                  )}
-                  建立並一鍵補滿電腦（單人開打）
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 rounded-xl bg-[#1e7a44] hover:bg-[#196638] disabled:opacity-50 border-2 border-[#113d22] text-white font-extrabold text-sm transition flex items-center justify-center gap-1.5 shadow"
+              >
+                {busy && <RefreshCw className="w-4 h-4 animate-spin" />}
+                建立並進入房間
+              </button>
             </form>
 
             {/* 加入房間 */}

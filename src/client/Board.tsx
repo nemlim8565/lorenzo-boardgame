@@ -32,6 +32,7 @@ import {
   validateAction,
 } from '../engine/validators';
 import { CardVisual } from './components/CardVisual';
+import { ActionLogMessage } from './components/ActionLogMessage';
 import { dragIdToPawn, dropIdToTarget } from './components/dndTypes';
 import { DraftPanel } from './components/DraftPanel';
 import {
@@ -111,9 +112,31 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [activeDraft, setActiveDraft] = useState<ActionDraft | null>(null);
   const [errorReasons, setErrorReasons] = useState<string[]>([]);
   const [hoveredCard, setHoveredCard] = useState<CardDefinition | null>(null);
+  const [pinnedLogCard, setPinnedLogCard] = useState<CardDefinition | null>(null);
+
+  useEffect(() => {
+    if (errorReasons.length === 0) return;
+    const timer = window.setTimeout(() => {
+      setErrorReasons([]);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [errorReasons]);
   const [hoveredExcomm, setHoveredExcomm] =
     useState<ExcommunicationTile | null>(null);
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!showInfoDrawer) setPinnedLogCard(null);
+  }, [showInfoDrawer]);
+
+  useEffect(() => {
+    if (!pinnedLogCard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPinnedLogCard(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pinnedLogCard]);
   const [showRulebook, setShowRulebook] = useState<boolean>(false);
   const [showLeaderTray, setShowLeaderTray] = useState<boolean>(false);
   const [spectatorCount, setSpectatorCount] = useState<number>(
@@ -125,6 +148,14 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   );
   const [botBusy, setBotBusy] = useState<boolean>(false);
   const [botError, setBotError] = useState<string>('');
+
+  useEffect(() => {
+    if (!botError) return;
+    const timer = window.setTimeout(() => {
+      setBotError('');
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [botError]);
   const [botThinkDelayMs, setBotThinkDelayMs] = useState<number>(10000);
   const [recentBotTarget, setRecentBotTarget] = useState<ActionTarget | null>(
     null
@@ -847,6 +878,31 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           )}
         </AnimatePresence>
 
+        {/* 行動紀錄點擊後的固定卡片預覽（浮於勢力與紀錄抽屜左側，可點擊 × 或按 Esc 關閉） */}
+        <AnimatePresence>
+          {pinnedLogCard && showInfoDrawer && (
+            <motion.div
+              initial={{ opacity: 0, x: 14, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 14, scale: 0.96 }}
+              transition={{ duration: 0.15 }}
+              className="fixed bottom-28 right-4 sm:right-[372px] z-[65] drop-shadow-[0_16px_30px_rgba(0,0,0,0.72)]"
+            >
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPinnedLogCard(null)}
+                  title="關閉卡片預覽（Esc）"
+                  className="absolute -top-2.5 -right-2.5 z-10 w-6 h-6 rounded-full bg-[#3b2414] hover:bg-[#5c371d] border-2 border-[#f5d380] text-[#fff6df] flex items-center justify-center shadow-lg transition"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+                <CardVisual card={pinnedLogCard} variant="inspector" />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* 側邊滑出雕刻木框羊皮紙卷軸：場上家族勢力總覽 ＋ 行動紀錄 */}
         <AnimatePresence>
           {showInfoDrawer && (
@@ -1016,10 +1072,15 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                               R{entry.round}
                             </span>
                             <span className="min-w-0 break-words">
-                              {entry.message
-                                .replace(/終局/g, '遊戲結束')
-                                .replace(/(\d+)\s*VP/g, '$1 點勝利點數')
-                                .replace(/VP/g, '勝利點數')}
+                              <ActionLogMessage
+                                message={entry.message}
+                                activeCardId={pinnedLogCard?.id ?? null}
+                                onSelectCard={(card) =>
+                                  setPinnedLogCard((prev) =>
+                                    prev?.id === card.id ? null : card
+                                  )
+                                }
+                              />
                             </span>
                           </div>
                         ))}

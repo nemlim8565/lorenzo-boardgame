@@ -823,4 +823,100 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(state.winnerId).toBe(state.finalScores![0].playerId);
     });
   });
+
+  describe('10. 官方規則書邊界校對：3/4 樓格獎用途與第 6 輪絕罰後信仰計分', () => {
+    it('3/4 樓格獎金幣不可支付 3 元塔稅，但可先領取並支付卡牌費用', () => {
+      const rng = createSeededRng(42);
+      const state = createInitialState({
+        playerIds: ['p1', 'p2'],
+        playerNames: { p1: '玩家一', p2: '玩家二' },
+        rng,
+      });
+      state.turnOrder = ['p1', 'p2'];
+      state.currentPlayerIndex = 0;
+      state.dice = { black: 6, white: 6, orange: 6 };
+
+      // 投資塔 1 樓先放 p2 工人觸發 3 元塔稅；4 樓放 v1_2（#74 修繕教堂：費 1 木 1 石 1 金，立即 +1 信仰，無金幣立即效果）
+      state.towers.venture[0].worker = {
+        playerId: 'p2',
+        workerColor: 'black',
+        actionValue: 6,
+      };
+      state.towers.venture[3].cardId = 'v1_2';
+      state.players['p1'].resources.wood = 5;
+      state.players['p1'].resources.stone = 5;
+      state.players['p1'].resources.servant = 5;
+
+      // 案例 A：自有金幣只有 2 元（不夠付 3 元塔稅），即使 4 樓格獎給 +2 金也不可用來付塔稅！
+      state.players['p1'].resources.coin = 2;
+      const failTax = validateAction(state, 'p1', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'venture', floor: 4 },
+        servantsSpent: 1,
+      });
+      expect(failTax.isValid).toBe(false);
+      expect(failTax.reasons.some((r) => r.includes('塔稅'))).toBe(true);
+
+      // 案例 B：自有金幣剛好 3 元（足夠付 3 元塔稅），再靠 4 樓格獎 +2 金支付 v1_2 的 1 元卡費 → 合法且結算後金幣為 3 - 3 + 2 - 1 = 1！
+      state.players['p1'].resources.coin = 3;
+      const okCheck = validateAction(state, 'p1', {
+        workerColor: 'black',
+        target: { type: 'tower', color: 'venture', floor: 4 },
+        servantsSpent: 1,
+      });
+      expect(okCheck.isValid).toBe(true);
+
+      const res = placeWorker(
+        state,
+        'p1',
+        {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'venture', floor: 4 },
+          servantsSpent: 1,
+        },
+        rng
+      );
+      expect(res.ok).toBe(true);
+      expect(res.state.players['p1'].resources.coin).toBe(1);
+    });
+
+    it('第 6 輪（時期 3）信仰不足 5 點受絕罰後，仍可將現有信仰換成對應勝利點數並歸零', () => {
+      const rng = createSeededRng(99);
+      const state = createInitialState({
+        playerIds: ['p1', 'p2'],
+        playerNames: { p1: '玩家一', p2: '玩家二' },
+        rng,
+      });
+      state.turnOrder = ['p1', 'p2'];
+      state.round = 6;
+      state.period = 3;
+      state.phase = 'ACTION';
+      state.currentPlayerIndex = 0;
+      state.dice = { black: 5, white: 5, orange: 5 };
+
+      // 僅剩 p1 最後 1 顆棋子，放完直接進入第 6 輪教會報告
+      state.players['p1'].availableWorkers = ['black'];
+      state.players['p2'].availableWorkers = [];
+      state.players['p1'].resources.faith = 4; // 不足時期 3 門檻 5，受絕罰後應仍獲得 4 信仰對應 VP（4 分）
+      state.players['p2'].resources.faith = 5; // 達標，待決定是否支持教會
+      state.players['p1'].resources.vp = 10;
+
+      const res = placeWorker(
+        state,
+        'p1',
+        {
+          workerColor: 'black',
+          target: { type: 'market', slotIndex: 0 }, // +5 金，不加信仰也不加 VP
+          servantsSpent: 0,
+        },
+        rng
+      );
+      expect(res.ok).toBe(true);
+      expect(res.state.phase).toBe('VATICAN_REPORT');
+      expect(res.state.players['p1'].excommunicatedPeriods).toContain(3);
+      expect(res.state.players['p1'].resources.faith).toBe(0);
+      expect(res.state.players['p1'].resources.vp).toBe(10 + getFaithTrackVp(4));
+      expect(res.state.players['p1'].period3FaithVp).toBe(getFaithTrackVp(4));
+    });
+  });
 });

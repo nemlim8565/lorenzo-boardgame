@@ -1849,6 +1849,7 @@ export function pickBestLeaderToCopy(
   let best: { leaderId: string; value: number } | null = null;
 
   for (const p of Object.values(state.players)) {
+    if (p.id === ctx.botId) continue;
     for (const inst of p.leaders) {
       if (inst.status !== 'played') continue;
       if (seen.has(inst.leaderId)) continue;
