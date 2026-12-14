@@ -89,7 +89,9 @@ flowchart LR
    - 一次為所有空席加入指定難度之電腦。
 
 ### 2.4 Bot 生命週期與防記憶體洩漏
-- **思考節流與排隊鎖**：每個 `BotSession` 維護 `lastHandledStateID` 與思考計時器，同一狀態不重複派送指令；僅在 `G` 變更且輪到自己時排程 `setTimeout(delayMs)`。其中 `SETUP_DRAFT` 階段固定取 `min(thinkDelayMs, 1000)` 以加速開局板塊與領袖輪抽，正式對局階段則依設定值（預設 `10000ms`）執行。
+- **分級思考節奏與排隊鎖**：每個 `BotSession` 維護 `lastHandledStateID` 與思考計時器，同一狀態不重複派送指令；排程前先以純函式預判本步 Move 類型，依分級套用延遲：
+  - **主要行動（`placeWorker` 放置家族成員）**：套用大廳設定值（預設 `10000ms`），保留模擬真人思考與讓玩家觀察局勢的節奏。
+  - **所有次要決策與連鎖結算（快速通過，`min(thinkDelayMs, 1000ms)` ±150ms 抖動，約 0.85～1.15 秒）**：涵蓋開局獎勵板塊挑選、領袖私密輪抽、議會特權兌換、免費高塔／收成／生產與放棄、領袖打出／啟動／棄置、教廷報告支持與否、落子後結束回合（`endTurnAfterMainAction`）及無合法步跳過（`passTurn`）。
 - **隨機微抖動**：為避免多隻電腦在同步輪抽（`SETUP_DRAFT / LEADERS`）同時毫秒級搶寫，`thinkDelayMs` 加上 `±150ms` 抖動。
 - **自動清理**：
   - 監聽 `G.phase === 'GAME_OVER'`：延遲 3 秒後自動停止並銷毀該房所有 `BotSession`。

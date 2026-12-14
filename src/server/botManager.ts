@@ -20,6 +20,7 @@ import type {
 import { LORENZO_GAME_NAME, LorenzoGame } from '../game/lorenzoGame';
 
 const DEFAULT_THINK_DELAY_MS = 10000;
+const FAST_SECONDARY_DELAY_MS = 1000; // 次要決策與連鎖結算快速延遲（±150ms 抖動，約 0.85~1.15 秒）
 const WATCHDOG_TIMEOUT_MS = 2500;
 const GAME_OVER_CLEANUP_DELAY_MS = 3000;
 const DEFAULT_IDLE_TTL_MS = 60 * 60 * 1000; // 60 分鐘
@@ -365,21 +366,38 @@ class BotSession {
     }
 
     this.lastHandledStateID = stateID;
-    this.scheduleMove(stateID, G.phase);
+    this.scheduleMove(G, stateID);
   }
 
-  private scheduleMove(expectedStateID: number, phase: GameState['phase']): void {
+  private isPrimaryPlacementMove(move: string): boolean {
+    return move === 'placeWorker';
+  }
+
+  private scheduleMove(G: GameState, expectedStateID: number): void {
     if (this.thinkTimer) {
       clearTimeout(this.thinkTimer);
       this.thinkTimer = null;
     }
 
+    // 先以純函式預判本步 Move 類型（< 3ms），精準區分「主要落子」與「次要決策／連鎖結算」
+    const useFallback = this.consecutiveFailures >= 2;
+    const plannedCmd = useFallback
+      ? decideSafeFallbackMove(G, this.playerID)
+      : decideNextBotMove(G, this.playerID, this.config, Math.random, {
+          leaderActionsUsedThisTurn: Math.min(
+            this.leaderActionsUsedThisTurn,
+            MAX_LEADER_ACTIONS_PER_TURN
+          ),
+        });
+
+    if (!plannedCmd) return;
+
     const configuredDelay = this.config.thinkDelayMs ?? DEFAULT_THINK_DELAY_MS;
-    // 開局輪抽（個人獎勵板塊與領袖卡輪抽）固定加快至約 1 秒（若設定更短如測試模式則維持更短值）
-    const baseDelay =
-      phase === 'SETUP_DRAFT'
-        ? Math.min(configuredDelay, 1000)
-        : configuredDelay;
+    // 僅「放置家族成員（placeWorker）」套用完整思考時間（預設 10 秒）；
+    // 其餘所有次要決策與連鎖結算（輪抽、議會特權、免費高塔/收成/生產、領袖打/啟/棄、教廷表決、結束回合、跳過）一律快速通過（~1 秒）
+    const baseDelay = this.isPrimaryPlacementMove(plannedCmd.move)
+      ? configuredDelay
+      : Math.min(configuredDelay, FAST_SECONDARY_DELAY_MS);
     // 隨機微抖動（±150ms，避免同步輪抽多 Bot 同時搶寫）
     const maxJitter = Math.min(150, Math.floor(baseDelay * 0.25));
     const jitter =
@@ -388,11 +406,14 @@ class BotSession {
 
     this.thinkTimer = setTimeout(() => {
       this.thinkTimer = null;
-      this.executeDecision(expectedStateID);
+      this.executeDecision(expectedStateID, plannedCmd);
     }, delayMs);
   }
 
-  private executeDecision(expectedStateID: number): void {
+  private executeDecision(
+    expectedStateID: number,
+    precomputedCmd?: ReturnType<typeof decideNextBotMove>
+  ): void {
     if (this.stopped) return;
     const snapshot = this.client.getState();
     if (!snapshot || !snapshot.G) return;
@@ -400,14 +421,17 @@ class BotSession {
     if (!isBotsTurnToAct(G, this.playerID)) return;
 
     const useFallback = this.consecutiveFailures >= 2;
-    const cmd = useFallback
-      ? decideSafeFallbackMove(G, this.playerID)
-      : decideNextBotMove(G, this.playerID, this.config, Math.random, {
-          leaderActionsUsedThisTurn: Math.min(
-            this.leaderActionsUsedThisTurn,
-            MAX_LEADER_ACTIONS_PER_TURN
-          ),
-        });
+    const cmd =
+      precomputedCmd && snapshot._stateID === expectedStateID && !useFallback
+        ? precomputedCmd
+        : useFallback
+        ? decideSafeFallbackMove(G, this.playerID)
+        : decideNextBotMove(G, this.playerID, this.config, Math.random, {
+            leaderActionsUsedThisTurn: Math.min(
+              this.leaderActionsUsedThisTurn,
+              MAX_LEADER_ACTIONS_PER_TURN
+            ),
+          });
 
     if (!cmd) return;
 
