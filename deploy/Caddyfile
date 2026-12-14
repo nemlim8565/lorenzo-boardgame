@@ -7,7 +7,7 @@
     # 1. boardgame.io Lobby API、WebSocket 與房主踢人 API 轉發至本機 8000
     # 注意：必須用 handle 包起來，避免 try_files 先把 API 路徑改寫成 /index.html 導致 405
     @backend {
-        path /games /games/* /socket.io/* /api/*
+        path /games /games/* /socket.io/* /api/* /bot-api /bot-api/*
     }
     handle @backend {
         reverse_proxy 127.0.0.1:8000
