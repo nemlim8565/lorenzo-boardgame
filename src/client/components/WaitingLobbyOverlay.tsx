@@ -117,14 +117,9 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
               <div className="w-9 h-9 rounded-xl bg-[#241308] border-2 border-[#d6b272] flex items-center justify-center text-[#facc15] shadow">
                 <Crown className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="text-lg font-black tracking-wide">
-                  等待大廳 · 召集家族領袖
-                </h2>
-                <p className="text-xs text-[#e5cfa6] font-semibold">
-                  可邀請朋友輸入房號入座，或由房主隨時加入／移除電腦對手
-                </p>
-              </div>
+              <h2 className="text-lg font-black tracking-wide">
+                等待大廳 · 召集家族領袖
+              </h2>
             </div>
 
             <div className="flex items-center gap-2">

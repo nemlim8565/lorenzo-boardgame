@@ -305,16 +305,21 @@ class BotSession {
     }
 
     this.lastHandledStateID = stateID;
-    this.scheduleMove(stateID);
+    this.scheduleMove(stateID, G.phase);
   }
 
-  private scheduleMove(expectedStateID: number): void {
+  private scheduleMove(expectedStateID: number, phase: GameState['phase']): void {
     if (this.thinkTimer) {
       clearTimeout(this.thinkTimer);
       this.thinkTimer = null;
     }
 
-    const baseDelay = this.config.thinkDelayMs ?? DEFAULT_THINK_DELAY_MS;
+    const configuredDelay = this.config.thinkDelayMs ?? DEFAULT_THINK_DELAY_MS;
+    // 開局輪抽（個人獎勵板塊與領袖卡輪抽）固定加快至約 1 秒（若設定更短如測試模式則維持更短值）
+    const baseDelay =
+      phase === 'SETUP_DRAFT'
+        ? Math.min(configuredDelay, 1000)
+        : configuredDelay;
     // 隨機微抖動（±150ms，避免同步輪抽多 Bot 同時搶寫）
     const maxJitter = Math.min(150, Math.floor(baseDelay * 0.25));
     const jitter =
