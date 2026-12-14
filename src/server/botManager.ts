@@ -440,6 +440,11 @@ export class ServerBotManager {
     return total;
   }
 
+  getBotPlayerIds(matchID: string): Set<string> {
+    const bots = this.matches.get(matchID);
+    return bots ? new Set(bots.keys()) : new Set();
+  }
+
   private async verifyHostInLobby(
     matchID: string,
     hostCredentials?: string

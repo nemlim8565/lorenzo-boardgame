@@ -202,4 +202,8 @@ export interface LeaderInstance {
 - [x] **官方英文規則書邊界校對與大廳微調**：
   - 依 Cranio Creations / CMON 官方英文規則書（`Lorenzo_Rules_EN_v3`）完成逐條校對：① **高塔 3／4 樓格獎**（第 7 頁）不可用於支付 3 金錢塔稅，但可先領取並用於支付該張發展卡費用或領地／投資軍事門檻，引擎扣款順序嚴格為「先扣塔稅 → 領格獎 → 再扣卡費」；② **第 6 輪（時期 3）教廷報告**（第 10 頁）信仰不足或拒絕支持而承受第 3 時期絕罰後，仍結算剩餘信仰軌對應勝利點數並歸零（不觸發西斯都四世支持加分）；③ 確認中立家族成員進已有人的高塔依然須付 3 金錢塔稅。
   - 首頁建立房間預設人數為 **4 人**，並移除主畫面的「建立並一鍵補滿電腦（單人開打）」快捷鈕（統一於等待大廳內由房主管理電腦對手）。
-- [x] **編譯與測試全綠**：`tsc --noEmit && vite build` 零錯誤、Vitest **46 / 46 全部通過**（`engine.test.ts` 20 ＋ `m3.test.ts` 14 ＋ `lorenzoGame.test.ts` 2 ＋ `ai.test.ts` 8 含 100 場壓力測試 ＋ `botManager.test.ts` 2）。
+- [x] **房間生命週期管理：閒置房間自動清理（Room GC）**：
+  - 後端新增 `src/server/roomGc.ts`（`RoomGarbageCollector`），每 `ROOM_GC_INTERVAL_MS`（預設 60 秒）定時掃描 `boardgame.io` 記憶體房間實例。
+  - **全員離線／已結束回收**：當房間內無任何真人連線（排除伺服器託管電腦 Socket）或對局已進入 `GAME_OVER`，超過 `ROOM_EMPTY_TTL_MS`（預設 **10 分鐘**）即自動停止該房電腦並呼叫 `db.wipe(matchID)` 銷毀房間釋放記憶體；緩衝期內若有真人重新連線會自動重置計時。
+  - **掛機無操作上限**：即使分頁仍掛著，完全無任何狀態更新超過 `ROOM_IDLE_TTL_MS`（預設 **60 分鐘**）仍強制回收，防止長期佔用 `e2-micro` 記憶體。
+- [x] **編譯與測試全綠**：`tsc --noEmit && vite build` 零錯誤、Vitest **50 / 50 全部通過**（`engine.test.ts` 20 ＋ `m3.test.ts` 14 ＋ `lorenzoGame.test.ts` 2 ＋ `ai.test.ts` 8 含 100 場壓力測試 ＋ `botManager.test.ts` 2 ＋ `roomGc.test.ts` 4）。

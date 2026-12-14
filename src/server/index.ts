@@ -7,6 +7,7 @@ import {
   ServerBotManager,
   type UpdateBotOptions,
 } from './botManager';
+import { RoomGarbageCollector, type RoomGcOptions } from './roomGc';
 
 async function parseJsonBody(
   req: IncomingMessage,
@@ -63,6 +64,24 @@ class SpectatorAwareSocketIO extends SocketIO {
     }
     return count;
   }
+
+  /**
+   * 統計指定房間目前的真人連線數（含真人玩家與觀戰者，排除伺服器託管的電腦玩家）
+   */
+  getConnectedHumanCount(matchID: string, botPlayerIds: Set<string>): number {
+    const matchClients = this.roomInfo.get(matchID);
+    if (!matchClients) return 0;
+    let count = 0;
+    for (const socketId of matchClients) {
+      const client = this.clientInfo.get(socketId);
+      if (!client) continue;
+      if (client.playerID && botPlayerIds.has(client.playerID)) {
+        continue;
+      }
+      count += 1;
+    }
+    return count;
+  }
 }
 
 // 透過環境變數 ALLOWED_ORIGINS 設定正式網域（逗號分隔，例如 https://lorenzo.example.com；未設定時保留本機與區網）
@@ -85,7 +104,10 @@ function extractHostCredentials(
   return undefined;
 }
 
-export function createLorenzoServer(port: number) {
+export function createLorenzoServer(
+  port: number,
+  options?: { roomGcOptions?: RoomGcOptions }
+) {
   const transport = new SpectatorAwareSocketIO();
 
   const server = Server({
@@ -276,20 +298,33 @@ export function createLorenzoServer(port: number) {
     }
   );
 
-  return { server, botManager };
+  const roomGc = new RoomGarbageCollector(
+    {
+      db: server.db,
+      getConnectedHumanCount: (matchID, botIds) =>
+        transport.getConnectedHumanCount(matchID, botIds),
+      getBotPlayerIds: (matchID) => botManager.getBotPlayerIds(matchID),
+      destroyMatchBots: (matchID) => botManager.destroyMatchBots(matchID),
+    },
+    options?.roomGcOptions
+  );
+
+  return { server, botManager, roomGc };
 }
 
 if (!process.env.VITEST) {
   const PORT = Number(process.env.PORT) || 8000;
-  const { server, botManager } = createLorenzoServer(PORT);
+  const { server, botManager, roomGc } = createLorenzoServer(PORT);
 
   server.run(PORT, () => {
+    roomGc.start();
     console.log(
-      `[Lorenzo Server] boardgame.io 伺服器已啟動於 http://localhost:${PORT}（已啟用電腦玩家系統）`
+      `[Lorenzo Server] boardgame.io 伺服器已啟動於 http://localhost:${PORT}（已啟用電腦玩家系統與閒置房間自動清理）`
     );
   });
 
   const shutdown = () => {
+    roomGc.stop();
     botManager.destroyAll();
     process.exit(0);
   };

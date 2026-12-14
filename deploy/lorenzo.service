@@ -9,6 +9,10 @@ Environment=NODE_ENV=production
 Environment=PORT=8000
 # 走同源 Caddy 反向代理時設為 * 或指定你的網域（例如 https://lorenzo.duckdns.org）
 Environment=ALLOWED_ORIGINS=*
+# 閒置房間自動清理（GC）參數：全員退出／結算後 10 分鐘回收、掛機無操作 60 分鐘強制回收
+Environment=ROOM_EMPTY_TTL_MS=600000
+Environment=ROOM_IDLE_TTL_MS=3600000
+Environment=ROOM_GC_INTERVAL_MS=60000
 ExecStart=/usr/bin/npx tsx src/server/index.ts
 Restart=always
 RestartSec=3

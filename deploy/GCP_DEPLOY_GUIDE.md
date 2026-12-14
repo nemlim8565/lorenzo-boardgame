@@ -64,7 +64,8 @@ bash /opt/lorenzo-boardgame/deploy/setup_gcp_vm.sh
 
 部署腳本 `deploy/setup_gcp_vm.sh` 與 `deploy/lorenzo.service` 已內建長期運行防護，避免 1 GB RAM 與磁碟被塞滿：
 - **系統日誌自動輪替**：自動寫入 `/etc/systemd/journald.conf.d/99-lorenzo-limit.conf`，限制 `systemd-journald` 最多佔用 **`200 MB`** 且最長保留 **`14 天`**，超過自動清理；Caddy 預設不寫獨立檔案型 access log。
-- **後端記憶體安全閥**：`lorenzo.service` 設定 `MemoryMax=400M`，若長期未重啟累積舊房間狀態導致記憶體接近上限，會自動安全重啟釋放記憶體。
+- **閒置房間自動清理（Room GC）**：後端內建 `RoomGarbageCollector` 每 60 秒掃描一次，全員真人退出（排除電腦連線）或對局已結束（`GAME_OVER`）達 `ROOM_EMPTY_TTL_MS`（預設 **10 分鐘**），或掛機無操作達 `ROOM_IDLE_TTL_MS`（預設 **60 分鐘**）時，自動停止該房電腦並呼叫 `db.wipe(matchID)` 釋放記憶體。
+- **後端記憶體安全閥**：`lorenzo.service` 設定 `MemoryMax=400M`，作為最後一道防線避免 `e2-micro` OOM。
 
 ---
 
