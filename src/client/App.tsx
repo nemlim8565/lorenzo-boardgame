@@ -700,9 +700,6 @@ export const App: React.FC = () => {
                     placeholder="貼上房主分享的房號"
                     className="w-full h-10 rounded-lg bg-[#fbf3df] border-2 border-[#7c5a34] focus:border-[#1d4d82] focus:outline-none px-3 text-sm font-mono font-bold text-[#2b170a]"
                   />
-                  <p className="text-[11px] font-semibold text-[#7a5b33] leading-snug">
-                    輸入房號可入座遊玩，或點擊「觀戰」即時旁觀對局。
-                  </p>
                 </div>
               </div>
 
