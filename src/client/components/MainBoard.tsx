@@ -40,6 +40,7 @@ import {
   ResourceIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
+import type { PreMoveIntent } from '../preMove';
 import { StackedTrackTokens } from './ScoreTracks';
 import { PLAYER_COLOR_BADGE } from './uiHelpers';
 
@@ -48,6 +49,7 @@ interface MainBoardProps {
   myPlayerID: string;
   highlights: BoardHighlightMap | null;
   activeDraft: ActionDraft | null;
+  preMove?: PreMoveIntent | null;
   recentBotTarget?: ActionTarget | null;
   isDraggingPawn: boolean;
   onSelectTarget: (target: ActionTarget, suggestedServants?: number) => void;
@@ -76,6 +78,7 @@ const DroppableActionZone: React.FC<{
   target: ActionTarget;
   highlight?: SpaceHighlight;
   selected: boolean;
+  preMoved?: boolean;
   recentBotHighlight?: boolean;
   isDraggingPawn: boolean;
   onClick: () => void;
@@ -85,6 +88,7 @@ const DroppableActionZone: React.FC<{
   target,
   highlight,
   selected,
+  preMoved = false,
   recentBotHighlight = false,
   isDraggingPawn,
   onClick,
@@ -102,6 +106,9 @@ const DroppableActionZone: React.FC<{
       'ring-4 ring-emerald-300 scale-[1.02] shadow-[0_0_24px_rgba(74,222,128,0.65)] z-10';
   } else if (selected) {
     highlightClass = 'ring-3 ring-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.55)]';
+  } else if (preMoved) {
+    highlightClass =
+      'ring-4 ring-violet-400 shadow-[0_0_20px_rgba(167,139,250,0.8)] z-10';
   } else if (recentBotHighlight) {
     highlightClass =
       'ring-4 ring-[#facc15] shadow-[0_0_24px_rgba(250,204,21,0.85)] z-10';
@@ -296,6 +303,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
   myPlayerID,
   highlights,
   activeDraft,
+  preMove = null,
   recentBotTarget = null,
   isDraggingPawn,
   onSelectTarget,
@@ -306,20 +314,43 @@ export const MainBoard: React.FC<MainBoardProps> = ({
   const me = G.players[myPlayerID];
 
   const renderGhostPawn = (target: ActionTarget) => {
-    if (!activeDraft || !me || !isSameTarget(activeDraft.target, target)) {
-      return null;
+    if (!me) return null;
+    if (activeDraft && isSameTarget(activeDraft.target, target)) {
+      const effectiveVal = calculateActionValue(G, myPlayerID, activeDraft).finalValue;
+      return (
+        <FamilyPawn
+          playerColor={me.color}
+          workerColor={activeDraft.workerColor}
+          value={effectiveVal}
+          size="sm"
+          ghost
+          label={`預演落子位置（最終點數 ${effectiveVal}）`}
+        />
+      );
     }
-    const effectiveVal = calculateActionValue(G, myPlayerID, activeDraft).finalValue;
-    return (
-      <FamilyPawn
-        playerColor={me.color}
-        workerColor={activeDraft.workerColor}
-        value={effectiveVal}
-        size="sm"
-        ghost
-        label={`預演落子位置（最終點數 ${effectiveVal}）`}
-      />
-    );
+    if (preMove && isSameTarget(preMove.target, target)) {
+      const effectiveVal = calculateActionValue(G, myPlayerID, {
+        workerColor: preMove.workerColor,
+        target: preMove.target,
+        servantsSpent: preMove.servantsSpent,
+      }).finalValue;
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <FamilyPawn
+            playerColor={me.color}
+            workerColor={preMove.workerColor}
+            value={effectiveVal}
+            size="sm"
+            ghost
+            label={`已預約落子位置（點數 ${effectiveVal}）`}
+          />
+          <span className="px-1.5 py-0.2 rounded bg-violet-700 border border-violet-200 text-white text-[8.5px] font-black shadow">
+            已預約
+          </span>
+        </div>
+      );
+    }
+    return null;
   };
 
   return (
@@ -380,6 +411,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                         target={target}
                         highlight={hl}
                         selected={selected}
+                        preMoved={isSameTarget(preMove?.target ?? null, target)}
                         recentBotHighlight={isSameTarget(recentBotTarget, target)}
                         isDraggingPawn={isDraggingPawn}
                         onClick={() => onSelectTarget(target, suggested)}
@@ -641,6 +673,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     target={target}
                     highlight={item.hl}
                     selected={selected}
+                    preMoved={isSameTarget(preMove?.target ?? null, target)}
                     recentBotHighlight={isSameTarget(recentBotTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
@@ -747,6 +780,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     target={target}
                     highlight={item.hl}
                     selected={selected}
+                    preMoved={isSameTarget(preMove?.target ?? null, target)}
                     recentBotHighlight={isSameTarget(recentBotTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
@@ -839,6 +873,9 @@ export const MainBoard: React.FC<MainBoardProps> = ({
               target={{ type: 'council' }}
               highlight={highlights?.council}
               selected={isSameTarget(activeDraft?.target ?? null, {
+                type: 'council',
+              })}
+              preMoved={isSameTarget(preMove?.target ?? null, {
                 type: 'council',
               })}
               recentBotHighlight={isSameTarget(recentBotTarget, {
@@ -950,6 +987,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     target={target}
                     highlight={hl}
                     selected={selected}
+                    preMoved={isSameTarget(preMove?.target ?? null, target)}
                     recentBotHighlight={isSameTarget(recentBotTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}

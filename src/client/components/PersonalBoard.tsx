@@ -5,12 +5,16 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Crown,
   Eye,
   EyeOff,
+  Play,
   Radio,
   SkipForward,
+  X,
 } from 'lucide-react';
+import type { PreMoveIntent } from '../preMove';
 import { getCardById } from '../../engine/cards';
 import {
   getEffectiveBaseDieValue,
@@ -52,6 +56,11 @@ interface PersonalBoardProps {
   isDraggingPawn?: boolean;
   leaderOpen?: boolean;
   readOnly?: boolean;
+  canPreMove?: boolean;
+  preMove?: PreMoveIntent | null;
+  preMovePausedForLeader?: boolean;
+  onExecutePreMoveNow?: () => void;
+  onCancelPreMove?: () => void;
   activePlayerId?: string | null;
   autoFollowActive?: boolean;
   onSelectViewedPlayer?: (playerId: string) => void;
@@ -128,6 +137,11 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   isDraggingPawn = false,
   leaderOpen = false,
   readOnly = false,
+  canPreMove = false,
+  preMove = null,
+  preMovePausedForLeader = false,
+  onExecutePreMoveNow,
+  onCancelPreMove,
   activePlayerId = null,
   autoFollowActive = false,
   onSelectViewedPlayer,
@@ -701,6 +715,37 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               無合法格・跳過回合
             </button>
           )}
+
+          {/* 行動預約（Pre-move）狀態提示與一鍵取消／立即執行 */}
+          {!readOnly && preMove && (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-t-xl bg-[#4c1d95] border-2 border-b-0 border-[#ddd6fe] text-[#f5f3ff] text-xs font-extrabold shadow-lg">
+              <Clock className="w-3.5 h-3.5 text-[#c4b5fd] shrink-0" />
+              <span className="truncate max-w-[220px]">
+                已預約：{preMove.targetLabel}
+              </span>
+              {preMovePausedForLeader && onExecutePreMoveNow && (
+                <button
+                  type="button"
+                  onClick={onExecutePreMoveNow}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#15803d] hover:bg-[#166534] border border-[#bbf7d0] text-white text-[10.5px] font-black transition"
+                >
+                  <Play className="w-2.5 h-2.5" />
+                  立即執行
+                </button>
+              )}
+              {onCancelPreMove && (
+                <button
+                  type="button"
+                  onClick={onCancelPreMove}
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#7f1d1d] hover:bg-[#991b1b] text-[#fee2e2] text-[10.5px] font-black transition"
+                  title="取消行動預約"
+                >
+                  <X className="w-3 h-3" />
+                  取消
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ================= 底部雕刻橡木實體托盤（資源堆 ＋ 一體化大圖示指標 ＋ 4 枚立體大棋子） ================= */}
@@ -810,7 +855,10 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                   workerColor={color}
                   value={getEffectiveBaseDieValue(G, myPlayerID, color)}
                   selected={!readOnly && selectedWorker === color}
-                  canDrag={!readOnly && isMyActionTurn && !G.turnMainActionDone}
+                  canDrag={
+                    !readOnly &&
+                    ((isMyActionTurn && !G.turnMainActionDone) || canPreMove)
+                  }
                   readOnly={readOnly}
                   onClick={() => onSelectWorker(color)}
                 />

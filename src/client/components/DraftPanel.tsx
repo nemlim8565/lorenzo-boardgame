@@ -18,6 +18,7 @@ import type {
   ResourceBundle,
   ResourceType,
 } from '../../engine/types';
+import { makeHypotheticalMyTurnState } from '../preMove';
 import {
   FamilyPawn,
   ResourceBundleIcons,
@@ -29,6 +30,7 @@ interface DraftPanelProps {
   G: GameState;
   myPlayerID: string;
   draft: ActionDraft;
+  isPreMoveMode?: boolean;
   onChangeDraft: (next: ActionDraft) => void;
   onCancel: () => void;
   onConfirm: () => void;
@@ -66,12 +68,16 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
   G,
   myPlayerID,
   draft,
+  isPreMoveMode = false,
   onChangeDraft,
   onCancel,
   onConfirm,
 }) => {
   const me = G.players[myPlayerID];
-  const sim = simulateAction(G, myPlayerID, draft);
+  const evalState = isPreMoveMode
+    ? makeHypotheticalMyTurnState(G, myPlayerID)
+    : G;
+  const sim = simulateAction(evalState, myPlayerID, draft);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -540,10 +546,14 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
               type="button"
               disabled={!sim.isValid}
               onClick={onConfirm}
-              className="px-4 py-2 rounded-lg bg-[#1e7a44] hover:bg-[#196638] disabled:bg-[#bfa982] disabled:text-[#7c6544] border-2 border-[#113d22] text-white font-extrabold text-xs flex items-center gap-1.5 shadow transition"
+              className={`px-4 py-2 rounded-lg disabled:bg-[#bfa982] disabled:text-[#7c6544] border-2 text-white font-extrabold text-xs flex items-center gap-1.5 shadow transition ${
+                isPreMoveMode
+                  ? 'bg-[#6d28d9] hover:bg-[#5b21b6] border-[#3b0764]'
+                  : 'bg-[#1e7a44] hover:bg-[#196638] border-[#113d22]'
+              }`}
             >
               <CheckCircle2 className="w-4 h-4" />
-              確認落子
+              {isPreMoveMode ? '確認預約行動' : '確認落子'}
             </button>
           </div>
         </div>

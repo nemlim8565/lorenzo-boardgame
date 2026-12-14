@@ -61,6 +61,12 @@ import {
 import { SetupDraftOverlay } from './components/SetupDraftOverlay';
 import { TopBar } from './components/TopBar';
 import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
+import {
+  buildPreMoveIntent,
+  evaluatePreMoveOnMyTurn,
+  makeHypotheticalMyTurnState,
+  type PreMoveIntent,
+} from './preMove';
 
 export interface LorenzoBoardProps extends BoardProps<GameState> {
   playerDisplayName: string;
@@ -187,6 +193,14 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [recentBotTarget, setRecentBotTarget] = useState<ActionTarget | null>(
     null
   );
+  const [preMove, setPreMove] = useState<PreMoveIntent | null>(null);
+  const [preMovePausedForLeader, setPreMovePausedForLeader] =
+    useState<boolean>(false);
+  const [preMoveNotice, setPreMoveNotice] = useState<{
+    tone: 'info' | 'warning';
+    text: string;
+  } | null>(null);
+  const lastPreMoveTurnKeyRef = useRef<string | null>(null);
   const lastBotLogIdRef = useRef<string | null>(null);
   const syncedNameRef = useRef<boolean>(false);
   const wasJoinedInLobbyRef = useRef<boolean>(false);
@@ -347,11 +361,117 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     !G.turnMainActionDone &&
     G.turnOrder[G.currentPlayerIndex] === myPlayerID;
 
+  const canPreMove =
+    !isSpectator &&
+    G.phase === 'ACTION' &&
+    !isMyActionTurn &&
+    (me?.availableWorkers.length ?? 0) > 0;
+
+  // 提示條自動淡出
   useEffect(() => {
-    if (!isMyActionTurn && activeDraft !== null) {
+    if (!preMoveNotice) return;
+    const timer = window.setTimeout(() => setPreMoveNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [preMoveNotice]);
+
+  // 換輪、離開 ACTION 階段或預約的棋子已不存在時，自動清除預約
+  useEffect(() => {
+    if (!preMove) return;
+    if (
+      G.phase !== 'ACTION' ||
+      !me ||
+      !me.availableWorkers.includes(preMove.workerColor)
+    ) {
+      setPreMove(null);
+      setPreMovePausedForLeader(false);
+    }
+  }, [G.phase, G.round, me, preMove]);
+
+  useEffect(() => {
+    if (!isMyActionTurn && !canPreMove && activeDraft !== null) {
       setActiveDraft(null);
     }
-  }, [isMyActionTurn, activeDraft]);
+  }, [isMyActionTurn, canPreMove, activeDraft]);
+
+  // 輪到自己行動時，自動驗證並執行預約（若遇漲價／被搶格則自動取消並提示；若有可用領袖則暫停）
+  useEffect(() => {
+    if (!isMyActionTurn || !preMove || !me) {
+      if (!isMyActionTurn) {
+        setPreMovePausedForLeader(false);
+        lastPreMoveTurnKeyRef.current = null;
+      }
+      return;
+    }
+
+    const turnKey = `${G.round}:${G.currentPlayerIndex}:${G.actionLog.length}:${me.availableWorkers.length}`;
+    if (lastPreMoveTurnKeyRef.current === turnKey) {
+      return;
+    }
+    lastPreMoveTurnKeyRef.current = turnKey;
+
+    const evalRes = evaluatePreMoveOnMyTurn(G, myPlayerID, preMove);
+    if (evalRes.status === 'execute') {
+      const label = preMove.targetLabel;
+      setPreMove(null);
+      setPreMovePausedForLeader(false);
+      setActiveDraft(null);
+      moves.placeWorker(evalRes.draft);
+      setPreMoveNotice({
+        tone: 'info',
+        text: `已自動執行預約行動：${label}`,
+      });
+    } else if (evalRes.status === 'paused_for_leader') {
+      setPreMovePausedForLeader(true);
+      setPreMoveNotice({
+        tone: 'warning',
+        text: evalRes.reason,
+      });
+    } else {
+      setPreMove(null);
+      setPreMovePausedForLeader(false);
+      setPreMoveNotice({
+        tone: 'warning',
+        text: `預約已取消：${evalRes.reason}`,
+      });
+    }
+  }, [
+    isMyActionTurn,
+    preMove,
+    me,
+    G,
+    myPlayerID,
+    moves,
+  ]);
+
+  const handleExecutePreMoveNow = () => {
+    if (!isMyActionTurn || !preMove) return;
+    const evalRes = evaluatePreMoveOnMyTurn(G, myPlayerID, preMove, {
+      skipLeaderPause: true,
+    });
+    if (evalRes.status === 'execute') {
+      const label = preMove.targetLabel;
+      setPreMove(null);
+      setPreMovePausedForLeader(false);
+      setActiveDraft(null);
+      moves.placeWorker(evalRes.draft);
+      setPreMoveNotice({
+        tone: 'info',
+        text: `已執行預約行動：${label}`,
+      });
+    } else if (evalRes.status === 'cancelled') {
+      setPreMove(null);
+      setPreMovePausedForLeader(false);
+      setPreMoveNotice({
+        tone: 'warning',
+        text: `預約已取消：${evalRes.reason}`,
+      });
+    }
+  };
+
+  const handleCancelPreMove = () => {
+    setPreMove(null);
+    setPreMovePausedForLeader(false);
+  };
 
   // 電腦剛落子時，於主圖板短暫高亮該格子 2.2 秒，讓人類玩家清楚追蹤局勢
   useEffect(() => {
@@ -498,9 +618,19 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const activeWorkerForScan = draggingPawn ?? selectedWorker;
 
   const boardHighlights = useMemo(() => {
-    if (!isMyActionTurn || !activeWorkerForScan) return null;
-    return scanBoardHighlights(G, myPlayerID, activeWorkerForScan);
-  }, [G, isMyActionTurn, myPlayerID, activeWorkerForScan]);
+    if (!activeWorkerForScan) return null;
+    if (isMyActionTurn) {
+      return scanBoardHighlights(G, myPlayerID, activeWorkerForScan);
+    }
+    if (canPreMove) {
+      return scanBoardHighlights(
+        makeHypotheticalMyTurnState(G, myPlayerID),
+        myPlayerID,
+        activeWorkerForScan
+      );
+    }
+    return null;
+  }, [G, isMyActionTurn, canPreMove, myPlayerID, activeWorkerForScan]);
 
   const openDraftForTarget = (
     workerColor: DieColor,
@@ -519,8 +649,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
   const handleSelectTarget = (target: ActionTarget, suggestedServants = 0) => {
     if (isSpectator || !me) return;
-    if (!isMyActionTurn) {
-      setErrorReasons(['目前尚未輪到你的回合，請等待其他玩家完成行動']);
+    if (!isMyActionTurn && !canPreMove) {
+      setErrorReasons(['目前階段無法放置或預約家族成員']);
       return;
     }
     if (!selectedWorker) {
@@ -553,7 +683,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     setDraggingPawn(null);
     setHoveredDropTarget(null);
 
-    if (!pawn || !event.over || !isMyActionTurn) return;
+    if (!pawn || !event.over || (!isMyActionTurn && !canPreMove)) return;
     const target = dropIdToTarget(String(event.over.id));
     if (!target) return;
 
@@ -574,12 +704,31 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
   const handleConfirmDraft = () => {
     if (!activeDraft) return;
+    if (!isMyActionTurn && canPreMove) {
+      const built = buildPreMoveIntent(G, myPlayerID, activeDraft);
+      if (!built.ok) {
+        setErrorReasons(built.reasons);
+        return;
+      }
+      setErrorReasons([]);
+      setPreMove(built.intent);
+      setPreMovePausedForLeader(false);
+      setActiveDraft(null);
+      setPreMoveNotice({
+        tone: 'info',
+        text: `已預約行動：${built.intent.targetLabel}（輪到你時將自動驗證並執行）`,
+      });
+      return;
+    }
+
     const validation = validateAction(G, myPlayerID, activeDraft);
     if (!validation.isValid) {
       setErrorReasons(validation.reasons);
       return;
     }
     setErrorReasons([]);
+    setPreMove(null);
+    setPreMovePausedForLeader(false);
     moves.placeWorker(activeDraft);
     setActiveDraft(null);
   };
@@ -753,6 +902,31 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           />
         )}
 
+        {/* 行動預約提示條（自動執行／暫停／取消） */}
+        <AnimatePresence>
+          {preMoveNotice && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className={`fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[min(580px,92vw)] rounded-xl border-2 px-4 py-2 flex items-center justify-between gap-3 shadow-2xl text-xs font-extrabold ${
+                preMoveNotice.tone === 'warning'
+                  ? 'bg-[#fef3c7] border-[#b45309] text-[#78350f]'
+                  : 'bg-[#ede9fe] border-[#6d28d9] text-[#3b0764]'
+              }`}
+            >
+              <span>{preMoveNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setPreMoveNotice(null)}
+                className="p-0.5 rounded hover:bg-black/10 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* 錯誤回饋羊皮紙警示條 */}
         <AnimatePresence>
           {errorReasons.length > 0 && (
@@ -802,6 +976,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                   myPlayerID={myPlayerID}
                   highlights={boardHighlights}
                   activeDraft={activeDraft}
+                  preMove={preMove}
                   recentBotTarget={recentBotTarget}
                   isDraggingPawn={draggingPawn !== null}
                   onSelectTarget={handleSelectTarget}
@@ -822,6 +997,11 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           isDraggingPawn={draggingPawn !== null}
           leaderOpen={showLeaderTray}
           readOnly={isSpectator}
+          canPreMove={canPreMove}
+          preMove={preMove}
+          preMovePausedForLeader={preMovePausedForLeader}
+          onExecutePreMoveNow={handleExecutePreMoveNow}
+          onCancelPreMove={handleCancelPreMove}
           activePlayerId={activePlayerId}
           autoFollowActive={autoFollowActive}
           onSelectViewedPlayer={(pid) => {
@@ -1165,11 +1345,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
         {/* 放下棋子後的浮動羊皮紙確認卷軸 */}
         <AnimatePresence>
-          {activeDraft && (
+          {!isSpectator && activeDraft && (
             <DraftPanel
               G={G}
               myPlayerID={myPlayerID}
               draft={activeDraft}
+              isPreMoveMode={!isMyActionTurn && canPreMove}
               onChangeDraft={setActiveDraft}
               onCancel={() => setActiveDraft(null)}
               onConfirm={handleConfirmDraft}
