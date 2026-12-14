@@ -11,12 +11,14 @@ import {
 } from '@dnd-kit/core';
 import type { BoardProps } from 'boardgame.io/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Church, ScrollText, Users, X } from 'lucide-react';
+import { AlertCircle, Bot, Church, ScrollText, Users, X } from 'lucide-react';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
 import { scanBoardHighlights } from '../engine/simulator';
 import type {
   ActionDraft,
   ActionTarget,
+  BotArchetype,
+  BotDifficulty,
   CardDefinition,
   ColoredDie,
   CouncilPrivilegeOptionId,
@@ -59,6 +61,7 @@ import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
 export interface LorenzoBoardProps extends BoardProps<GameState> {
   playerDisplayName: string;
   serverUrl?: string;
+  hostCredentials?: string;
   onLeave: () => void;
 }
 
@@ -92,6 +95,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   isConnected,
   playerDisplayName,
   serverUrl,
+  hostCredentials,
   onLeave,
 }) => {
   const myPlayerID = playerID ?? '0';
@@ -109,6 +113,13 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
   const [showRulebook, setShowRulebook] = useState<boolean>(false);
   const [showLeaderTray, setShowLeaderTray] = useState<boolean>(false);
+  const [botBusy, setBotBusy] = useState<boolean>(false);
+  const [botError, setBotError] = useState<string>('');
+  const [botThinkDelayMs, setBotThinkDelayMs] = useState<number>(10000);
+  const [recentBotTarget, setRecentBotTarget] = useState<ActionTarget | null>(
+    null
+  );
+  const lastBotLogIdRef = useRef<string | null>(null);
   const syncedNameRef = useRef<boolean>(false);
   const wasJoinedInLobbyRef = useRef<boolean>(false);
   const prevPhaseRef = useRef(G.phase);
@@ -188,6 +199,148 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
       setActiveDraft(null);
     }
   }, [isMyActionTurn, activeDraft]);
+
+  // 電腦剛落子時，於主圖板短暫高亮該格子 2.2 秒，讓人類玩家清楚追蹤局勢
+  useEffect(() => {
+    const lp = G.lastPlacement;
+    if (!lp) return;
+    if (lp.logId === lastBotLogIdRef.current) return;
+    lastBotLogIdRef.current = lp.logId;
+    if (!G.players[lp.playerId]?.isBot) {
+      setRecentBotTarget(null);
+      return;
+    }
+    setRecentBotTarget(lp.target);
+    const timer = window.setTimeout(() => {
+      setRecentBotTarget(null);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [G.lastPlacement, G.players]);
+
+  // 同步場上電腦現有思考速度設定
+  useEffect(() => {
+    for (const p of Object.values(G.players)) {
+      if (p.isBot && typeof p.botConfig?.thinkDelayMs === 'number') {
+        setBotThinkDelayMs(p.botConfig.thinkDelayMs);
+        break;
+      }
+    }
+  }, [G.players]);
+
+  const resolvedServerUrl = useMemo(() => {
+    if (serverUrl) return serverUrl;
+    const host =
+      typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+    return `http://${host}:8000`;
+  }, [serverUrl]);
+
+  const callBotApi = async (
+    path: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body?: Record<string, unknown>
+  ) => {
+    if (!hostCredentials) {
+      setBotError('缺少房主認證資訊，請重新進入房間');
+      return false;
+    }
+    setBotBusy(true);
+    setBotError('');
+    try {
+      const res = await fetch(`${resolvedServerUrl}${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-host-credentials': hostCredentials,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setBotError(data.error ?? `操作失敗 (HTTP ${res.status})`);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      setBotError(
+        `無法連線至電腦管理服務：${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+      return false;
+    } finally {
+      setBotBusy(false);
+    }
+  };
+
+  const handleAddBot = (seatId: string) => {
+    void callBotApi(`/bot-api/matches/${matchID}/bots`, 'POST', {
+      seatId,
+      difficulty: 'standard',
+      archetype: 'random',
+      thinkDelayMs: botThinkDelayMs,
+    });
+  };
+
+  const handleFillBots = () => {
+    void callBotApi(`/bot-api/matches/${matchID}/bots/fill`, 'POST', {
+      difficulty: 'standard',
+      archetype: 'random',
+      thinkDelayMs: botThinkDelayMs,
+    });
+  };
+
+  const handleUpdateBot = (
+    targetPlayerID: string,
+    patch: {
+      difficulty?: BotDifficulty;
+      archetype?: BotArchetype | 'random';
+      thinkDelayMs?: number;
+    }
+  ) => {
+    void callBotApi(
+      `/bot-api/matches/${matchID}/bots/${targetPlayerID}`,
+      'PATCH',
+      patch
+    );
+  };
+
+  const handleRemoveBot = (targetPlayerID: string) => {
+    void callBotApi(
+      `/bot-api/matches/${matchID}/bots/${targetPlayerID}`,
+      'DELETE'
+    );
+  };
+
+  const handleChangeBotSpeed = (nextDelayMs: number) => {
+    setBotThinkDelayMs(nextDelayMs);
+    const botIds = G.turnOrder.filter((id) => G.players[id]?.isBot);
+    if (botIds.length === 0 || !hostCredentials) return;
+    void (async () => {
+      setBotBusy(true);
+      setBotError('');
+      try {
+        for (const bid of botIds) {
+          await fetch(
+            `${resolvedServerUrl}/bot-api/matches/${matchID}/bots/${bid}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-host-credentials': hostCredentials,
+              },
+              body: JSON.stringify({ thinkDelayMs: nextDelayMs }),
+            }
+          );
+        }
+      } catch (err) {
+        setBotError(
+          `更新電腦速度失敗：${err instanceof Error ? err.message : String(err)}`
+        );
+      } finally {
+        setBotBusy(false);
+      }
+    })();
+  };
 
   const activeWorkerForScan = draggingPawn ?? selectedWorker;
 
@@ -479,6 +632,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                   myPlayerID={myPlayerID}
                   highlights={boardHighlights}
                   activeDraft={activeDraft}
+                  recentBotTarget={recentBotTarget}
                   isDraggingPawn={draggingPawn !== null}
                   onSelectTarget={handleSelectTarget}
                   onHoverCard={setHoveredCard}
@@ -521,16 +675,24 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onDiscardLeader={handleDiscardLeader}
         />
 
-        {/* 等待大廳：全屏素色覆蓋，2-4 人全數入座後由房主開啟對局（含說明書、離開與房主踢人釋放幽靈席位） */}
+        {/* 等待大廳：全屏覆蓋，2-4 人全數入座後由房主開啟對局（含說明書、離開、房主踢人與電腦玩家管理） */}
         <WaitingLobbyOverlay
           G={G}
           matchID={matchID}
           myPlayerID={myPlayerID}
+          botBusy={botBusy}
+          botError={botError}
+          botThinkDelayMs={botThinkDelayMs}
           onToggleAdvancedRules={handleToggleLobbyAdvanced}
           onStartMatch={handleStartMatch}
           onKickPlayer={handleKickLobbyPlayer}
           onOpenRulebook={() => setShowRulebook(true)}
           onLeave={onLeave}
+          onAddBot={handleAddBot}
+          onFillBots={handleFillBots}
+          onUpdateBot={handleUpdateBot}
+          onRemoveBot={handleRemoveBot}
+          onChangeBotSpeed={handleChangeBotSpeed}
         />
 
         {/* 開局儀式與換輪擲骰動畫（抽順位 → 抽絕罰 → 進階輪抽 → 擲骰子 → 遊戲開始） */}
@@ -644,6 +806,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                               <span className="text-xs font-black text-[#2b170a] truncate">
                                 {p.name}
                               </span>
+                              {p.isBot && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-black px-1 rounded bg-[#4a2e19] text-[#fde68a] shrink-0">
+                                  <Bot className="w-2.5 h-2.5" />
+                                  AI
+                                </span>
+                              )}
                               {isMe && (
                                 <span className="text-[9px] font-black px-1 rounded bg-[#3b2414] text-[#fde68a] shrink-0">
                                   你

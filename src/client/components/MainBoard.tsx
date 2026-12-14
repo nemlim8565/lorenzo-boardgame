@@ -48,6 +48,7 @@ interface MainBoardProps {
   myPlayerID: string;
   highlights: BoardHighlightMap | null;
   activeDraft: ActionDraft | null;
+  recentBotTarget?: ActionTarget | null;
   isDraggingPawn: boolean;
   onSelectTarget: (target: ActionTarget, suggestedServants?: number) => void;
   onHoverCard: (card: CardDefinition | null) => void;
@@ -75,6 +76,7 @@ const DroppableActionZone: React.FC<{
   target: ActionTarget;
   highlight?: SpaceHighlight;
   selected: boolean;
+  recentBotHighlight?: boolean;
   isDraggingPawn: boolean;
   onClick: () => void;
   className?: string;
@@ -83,6 +85,7 @@ const DroppableActionZone: React.FC<{
   target,
   highlight,
   selected,
+  recentBotHighlight = false,
   isDraggingPawn,
   onClick,
   className = '',
@@ -99,6 +102,9 @@ const DroppableActionZone: React.FC<{
       'ring-4 ring-emerald-300 scale-[1.02] shadow-[0_0_24px_rgba(74,222,128,0.65)] z-10';
   } else if (selected) {
     highlightClass = 'ring-3 ring-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.55)]';
+  } else if (recentBotHighlight) {
+    highlightClass =
+      'ring-4 ring-[#facc15] shadow-[0_0_24px_rgba(250,204,21,0.85)] z-10';
   } else if (highlight?.status === 'green') {
     highlightClass = isDraggingPawn
       ? 'ring-3 ring-emerald-300 shadow-[0_0_16px_rgba(74,222,128,0.55)]'
@@ -290,6 +296,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
   myPlayerID,
   highlights,
   activeDraft,
+  recentBotTarget = null,
   isDraggingPawn,
   onSelectTarget,
   onHoverCard,
@@ -373,6 +380,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                         target={target}
                         highlight={hl}
                         selected={selected}
+                        recentBotHighlight={isSameTarget(recentBotTarget, target)}
                         isDraggingPawn={isDraggingPawn}
                         onClick={() => onSelectTarget(target, suggested)}
                         className="rounded-lg flex items-stretch gap-1 2xl:gap-1.5 h-[98px] 2xl:h-[104px] relative"
@@ -633,6 +641,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     target={target}
                     highlight={item.hl}
                     selected={selected}
+                    recentBotHighlight={isSameTarget(recentBotTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
                     className={`border-2 border-[#3a2313] p-1.5 min-h-[96px] flex flex-col items-center justify-between ${
@@ -738,6 +747,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     target={target}
                     highlight={item.hl}
                     selected={selected}
+                    recentBotHighlight={isSameTarget(recentBotTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
                     className={`border-2 border-[#3a2313] p-1.5 min-h-[96px] flex flex-col items-center justify-between ${
@@ -829,6 +839,9 @@ export const MainBoard: React.FC<MainBoardProps> = ({
               target={{ type: 'council' }}
               highlight={highlights?.council}
               selected={isSameTarget(activeDraft?.target ?? null, {
+                type: 'council',
+              })}
+              recentBotHighlight={isSameTarget(recentBotTarget, {
                 type: 'council',
               })}
               isDraggingPawn={isDraggingPawn}
@@ -937,6 +950,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     target={target}
                     highlight={hl}
                     selected={selected}
+                    recentBotHighlight={isSameTarget(recentBotTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
                     className={`rounded-md border-2 border-[#3a2313] p-1 min-h-[96px] flex flex-col items-center justify-between ${

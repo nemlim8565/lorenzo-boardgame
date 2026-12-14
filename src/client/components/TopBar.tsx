@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   BookOpen,
+  Bot,
   Check,
   Copy,
   Crown,
@@ -42,6 +43,35 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const specialPhase = SPECIAL_PHASE_LABEL[G.phase];
 
+  const activeBot = (() => {
+    if (G.phase === 'LOBBY' || G.phase === 'GAME_OVER') return null;
+    if (G.phase === 'SETUP_DRAFT' && G.setupDraft) {
+      if (G.setupDraft.stage === 'BONUS_TILE') {
+        const pid =
+          G.setupDraft.bonusTileOrder[G.setupDraft.bonusTileTurnIndex];
+        const p = pid ? G.players[pid] : undefined;
+        return p?.isBot ? p : null;
+      }
+      if (G.setupDraft.stage === 'LEADERS') {
+        const thinkingBotId = G.turnOrder.find(
+          (id) =>
+            G.players[id]?.isBot &&
+            G.setupDraft?.leaderPendingPicks[id] === null
+        );
+        return thinkingBotId ? G.players[thinkingBotId] : null;
+      }
+      return null;
+    }
+    const activeId =
+      G.pendingActions.length > 0
+        ? G.pendingActions[0].playerId
+        : G.phase === 'ACTION'
+        ? G.turnOrder[G.currentPlayerIndex]
+        : null;
+    const activePlayer = activeId ? G.players[activeId] : undefined;
+    return activePlayer?.isBot ? activePlayer : null;
+  })();
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(matchID);
@@ -81,6 +111,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   本輪教廷開示 · 需 {G.period + 2} 信仰
                 </span>
               )}
+
+            {activeBot && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#4a2e19] border border-[#facc15] text-[#fef08a] text-[11px] font-extrabold shadow-sm">
+                <Bot className="w-3.5 h-3.5 text-[#facc15] animate-pulse" />
+                <span>{activeBot.name} 思考中…</span>
+              </span>
+            )}
 
             {!isConnected && (
               <span className="px-2 py-0.5 rounded bg-rose-700 text-white text-[11px] font-extrabold animate-pulse">
