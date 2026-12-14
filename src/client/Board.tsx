@@ -761,6 +761,11 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     moves.declinePendingAction();
   };
 
+  const handleUndoMainAction = () => {
+    setErrorReasons([]);
+    moves.undoMainAction();
+  };
+
   const handleVaticanDecision = (supportChurch: boolean) => {
     setErrorReasons([]);
     moves.vaticanDecision(supportChurch);
@@ -1367,6 +1372,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onResolveBonusHarvest={handleResolveBonusHarvest}
           onResolveBonusProduction={handleResolveBonusProduction}
           onDeclinePending={handleDeclinePending}
+          onUndoMainAction={handleUndoMainAction}
           onVaticanDecision={handleVaticanDecision}
           onHoverCard={setHoveredCard}
           onLeave={handleLeaveBoard}

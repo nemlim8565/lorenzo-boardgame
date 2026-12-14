@@ -53,6 +53,7 @@ interface ModalsProps {
     productionChoices?: Record<string, number | null>;
   }) => void;
   onDeclinePending: () => void;
+  onUndoMainAction: () => void;
   onVaticanDecision: (supportChurch: boolean) => void;
   onHoverCard?: (card: CardDefinition | null) => void;
   onLeave: () => void;
@@ -81,6 +82,7 @@ export const Modals: React.FC<ModalsProps> = ({
   onResolveBonusHarvest,
   onResolveBonusProduction,
   onDeclinePending,
+  onUndoMainAction,
   onVaticanDecision,
   onHoverCard,
   onLeave,
@@ -716,14 +718,15 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                   )}
 
-                  {/* 底部操作列：放棄置於最左、確認拿取置於最右，拉開距離避免誤觸 */}
+                  {/* 底部操作列：反悔復原（Undo）置於最左、確認拿取置於最右，拉開距離避免誤觸 */}
                   <div className="flex items-center justify-between gap-4 pt-1">
                     <button
                       type="button"
                       onClick={() => setConfirmDeclineTower(true)}
-                      className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-rose-100 border-2 border-[#8c1d18]/60 text-xs font-black text-[#7f1d1d] transition"
+                      className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-rose-100 border-2 border-[#8c1d18]/60 text-xs font-black text-[#7f1d1d] inline-flex items-center gap-1.5 transition"
                     >
-                      放棄本次免費拿卡
+                      <Undo2 className="w-3.5 h-3.5" />
+                      {G.canUndoMainAction ? '反悔復原（Undo）' : '放棄本次免費拿卡'}
                     </button>
 
                     <button
@@ -752,22 +755,30 @@ export const Modals: React.FC<ModalsProps> = ({
           </div>
         </div>
 
-        {/* 放棄免費拿卡二次確認視窗 */}
+        {/* 反悔復原（Undo）二次確認視窗 */}
         {confirmDeclineTower && (
           <div className="fixed inset-0 z-[70] bg-[#1a0e06]/78 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl overflow-hidden">
                 <div className="bg-gradient-to-r from-[#6b1414] via-[#8c1d18] to-[#6b1414] text-[#fff4d4] px-4 py-3 border-b-2 border-[#3b0b08] flex items-center gap-2">
-                  <AlertCircle className="w-5 h-5 text-[#fde047] shrink-0" />
+                  <Undo2 className="w-5 h-5 text-[#fde047] shrink-0" />
                   <h4 className="text-sm font-black tracking-wide">
-                    確認放棄本次免費拿卡
+                    {G.canUndoMainAction
+                      ? '確認反悔並復原本次行動（Undo）'
+                      : '確認放棄本次免費拿卡'}
                   </h4>
                 </div>
                 <div className="p-4 space-y-4">
-                  <p className="text-xs font-bold text-[#3a2210] leading-relaxed">
-                    確定要放棄這次「{sourceName}」觸發的免費高塔行動（基礎點數{' '}
-                    {baseValue}）嗎？放棄後將直接結束此連鎖機會，無法復原。
-                  </p>
+                  {G.canUndoMainAction ? (
+                    <p className="text-xs font-bold text-[#3a2210] leading-relaxed">
+                      確定要反悔並完整復原這次購買「{sourceName}」的行動嗎？系統將把該張卡牌放回原高塔樓層、退還所有支付的資源／塔稅／墊點僕人、扣除已發放的立即獎勵與特權，並將家族成員退回手中讓你重新決策。
+                    </p>
+                  ) : (
+                    <p className="text-xs font-bold text-[#3a2210] leading-relaxed">
+                      確定要放棄這次「{sourceName}」觸發的免費高塔行動（基礎點數{' '}
+                      {baseValue}）嗎？放棄後將直接結束此連鎖機會，無法復原。
+                    </p>
+                  )}
                   <div className="flex items-center justify-between gap-3">
                     <button
                       type="button"
@@ -783,11 +794,15 @@ export const Modals: React.FC<ModalsProps> = ({
                         setBonusTowerPick(null);
                         setBonusServants(0);
                         onHoverCard?.(null);
-                        onDeclinePending();
+                        if (G.canUndoMainAction) {
+                          onUndoMainAction();
+                        } else {
+                          onDeclinePending();
+                        }
                       }}
                       className="px-4 py-2 rounded-xl bg-[#991b1b] hover:bg-[#7f1d1d] border-2 border-[#450a0a] text-xs font-black text-white shadow transition"
                     >
-                      確認放棄
+                      {G.canUndoMainAction ? '確認復原（Undo）' : '確認放棄'}
                     </button>
                   </div>
                 </div>

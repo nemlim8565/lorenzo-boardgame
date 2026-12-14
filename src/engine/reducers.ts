@@ -357,7 +357,8 @@ function resolveImmediateEffects(
 ): void {
   const newlyQueued: PendingAction[] = [];
 
-  effects.forEach((effect, idx) => {
+  // 階段一：優先完整結算並發放所有「立即入帳」資源與點數，確保玩家資源池先更新
+  effects.forEach((effect) => {
     switch (effect.kind) {
       case 'gain_resources': {
         // 依原版 FAQ：聖麗塔翻倍與第 1 時期減產絕罰同時存在時，先套用減產（每次獲得各少 1），再將基礎資源（木/石/金/僕）翻倍
@@ -399,6 +400,14 @@ function resolveImmediateEffects(
         }
         break;
       }
+      default:
+        break;
+    }
+  });
+
+  // 階段二：再收集互動型連鎖項目，並強制排序使「議會特權（拿資源）」優先於「免費高塔／收成／生產」
+  effects.forEach((effect, idx) => {
+    switch (effect.kind) {
       case 'council_privilege': {
         newlyQueued.push({
           id: makePendingId(state, 'priv', idx),
@@ -455,7 +464,12 @@ function resolveImmediateEffects(
     }
   });
 
-  // 推入連鎖動作堆疊頂端（保持同卡內由左至右順序，且子連鎖優先於外層未處理項目）
+  // 議會特權（拿取資源）永遠排在免費高塔／收成／生產之前，讓玩家先領完資源再執行免費行動
+  const pendingPriority = (pa: PendingAction): number =>
+    pa.type === 'COUNCIL_PRIVILEGE' ? 0 : 1;
+  newlyQueued.sort((a, b) => pendingPriority(a) - pendingPriority(b));
+
+  // 推入連鎖動作堆疊頂端（子連鎖優先於外層未處理項目）
   if (newlyQueued.length > 0) {
     state.pendingActions.unshift(...newlyQueued);
   }
@@ -1043,6 +1057,8 @@ function finishTurnIfReady(
   if (state.pendingActions.length > 0 || state.phase !== 'ACTION') {
     return state;
   }
+  // 所有連鎖已清空，清除本回合放棋反悔快照
+  state.turnUndoSnapshot = null;
   // 若玩家僅執行了主行動前的領袖動作，保留回合繼續放置家族成員
   if (!state.turnMainActionDone) {
     return state;
@@ -1057,6 +1073,7 @@ function finishTurnIfReady(
 
 function advanceTurnOrPhase(state: GameState, rng: RngFn): GameState {
   state.turnMainActionDone = false;
+  state.turnUndoSnapshot = null;
   const totalPlayers = state.turnOrder.length;
   const anyWorkersLeft = state.turnOrder.some(
     (id) => state.players[id].availableWorkers.length > 0
@@ -1128,7 +1145,13 @@ export function placeWorker(
     };
   }
 
+  // 保存放棋前的完整乾淨狀態快照（供連鎖階段反悔 Undo 完整回溯）
+  const prePlaceSnapshot = cloneState(inputState);
+  delete prePlaceSnapshot.turnUndoSnapshot;
+  delete prePlaceSnapshot.canUndoMainAction;
+
   const state = cloneState(inputState);
+  state.turnUndoSnapshot = null;
   const player = state.players[playerId];
   const { finalValue } = validation.actionValueBreakdown;
 
@@ -1318,13 +1341,55 @@ export function placeWorker(
   state.turnMainActionDone = true;
 
   if (state.pendingActions.length === 0) {
+    state.turnUndoSnapshot = null;
     return {
       ok: true,
       state: finishTurnIfReady(state, playerId, rng),
     };
   }
 
+  state.turnUndoSnapshot = {
+    playerId,
+    snapshot: prePlaceSnapshot,
+  };
   return { ok: true, state };
+}
+
+/**
+ * 反悔／狀態回溯（Undo）：於本回合連鎖行動期間，將遊戲狀態完整回溯至放置家族成員之前
+ * （收回發展卡回高塔、退還卡費／塔稅／墊點數僕人、扣除已發放立即資源與議會特權、家族成員回到玩家手中）
+ */
+export function undoMainAction(
+  inputState: GameState,
+  playerId: string
+): ActionExecutionResult {
+  const undoEntry = inputState.turnUndoSnapshot;
+  if (!undoEntry || undoEntry.playerId !== playerId) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前沒有可反悔復原的行動',
+    };
+  }
+  const pending = inputState.pendingActions[0];
+  if (!pending || pending.playerId !== playerId) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '目前並非你的連鎖選擇階段，無法反悔',
+    };
+  }
+
+  const restored = cloneState(undoEntry.snapshot) as GameState;
+  restored.turnUndoSnapshot = null;
+  restored.canUndoMainAction = false;
+  const player = restored.players[playerId];
+  pushLog(
+    restored,
+    `${player?.name ?? playerId} 反悔並復原了本次放置行動`,
+    playerId
+  );
+  return { ok: true, state: restored };
 }
 
 export function chooseCouncilPrivilege(

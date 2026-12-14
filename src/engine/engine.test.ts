@@ -19,6 +19,7 @@ import {
   resolveBonusProduction,
   resolveBonusTowerAction,
   resolveVaticanDecision,
+  undoMainAction,
 } from './reducers';
 import { scanBoardHighlights, simulateAction } from './simulator';
 import type { ActionDraft, GameState, Period, RngFn } from './types';
@@ -917,6 +918,137 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(res.state.players['p1'].resources.faith).toBe(0);
       expect(res.state.players['p1'].resources.vp).toBe(10 + getFaithTrackVp(4));
       expect(res.state.players['p1'].period3FaithVp).toBe(getFaithTrackVp(4));
+    });
+
+    it('購買同時帶議會特權與免費高塔行動的卡牌（如 #60 英雄）時，先結算議會特權入帳再進入免費高塔行動', () => {
+      const rng = createSeededRng(123);
+      const state = createInitialState({
+        playerIds: ['p1', 'p2'],
+        playerNames: { p1: '玩家一', p2: '玩家二' },
+        rng,
+      });
+      state.turnOrder = ['p1', 'p2'];
+      state.currentPlayerIndex = 0;
+      state.dice = { black: 5, white: 5, orange: 5 };
+
+      // 角色塔 1 樓放 c2_4（#60 英雄：費 4 金，立即「投資塔免費 6 點」＋「1 個議會特權」）
+      state.towers.character[0].cardId = 'c2_4';
+      // 投資塔 1 樓放 v1_2（#74 修繕教堂：費 1 木 1 石 1 金）
+      state.towers.venture[0].cardId = 'v1_2';
+
+      // p1 初始只有 5 金、0 木、0 石：買完英雄剩 1 金，必須靠英雄的議會特權選「1 木 1 石」才買得起 v1_2！
+      state.players['p1'].resources = {
+        wood: 0,
+        stone: 0,
+        servant: 2,
+        coin: 5,
+        military: 0,
+        faith: 0,
+        vp: 0,
+      };
+
+      const buyHero = placeWorker(
+        state,
+        'p1',
+        {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'character', floor: 1 },
+          servantsSpent: 0,
+        },
+        rng
+      );
+      expect(buyHero.ok).toBe(true);
+      // 佇列最頂端必須先是 COUNCIL_PRIVILEGE，再來才是 BONUS_TOWER_ACTION
+      expect(buyHero.state.pendingActions).toHaveLength(2);
+      expect(buyHero.state.pendingActions[0].type).toBe('COUNCIL_PRIVILEGE');
+      expect(buyHero.state.pendingActions[1].type).toBe('BONUS_TOWER_ACTION');
+
+      // 先選議會特權拿 1 木 1 石
+      const afterPriv = chooseCouncilPrivilege(
+        buyHero.state,
+        'p1',
+        ['wood_stone'],
+        rng
+      );
+      expect(afterPriv.ok).toBe(true);
+      expect(afterPriv.state.players['p1'].resources.wood).toBe(1);
+      expect(afterPriv.state.players['p1'].resources.stone).toBe(1);
+      expect(afterPriv.state.pendingActions[0].type).toBe('BONUS_TOWER_ACTION');
+
+      // 用剛入帳的 1 木 1 石 ＋ 剩餘 1 金成功執行免費高塔拿取 v1_2
+      const afterBonus = resolveBonusTowerAction(
+        afterPriv.state,
+        'p1',
+        { color: 'venture', floor: 1, servantsSpent: 0 },
+        rng
+      );
+      expect(afterBonus.ok).toBe(true);
+      expect(afterBonus.state.players['p1'].cards.venture).toContain('v1_2');
+      expect(afterBonus.state.turnUndoSnapshot).toBeNull();
+    });
+
+    it('免費高塔行動階段點擊反悔復原（undoMainAction）能完整回溯卡牌、資源、塔稅、僕人、立即獎勵與家族成員', () => {
+      const rng = createSeededRng(456);
+      const state = createInitialState({
+        playerIds: ['p1', 'p2'],
+        playerNames: { p1: '玩家一', p2: '玩家二' },
+        rng,
+      });
+      state.turnOrder = ['p1', 'p2'];
+      state.currentPlayerIndex = 0;
+      state.dice = { black: 4, white: 4, orange: 4 };
+
+      // 角色塔 1 樓先放 p2 工人觸發 3 金塔稅；3 樓（格獎 +1 石、點數 5）放 c2_4（#60 英雄：費 4 金、議會特權＋免費投資塔）
+      state.towers.character[0].worker = {
+        playerId: 'p2',
+        workerColor: 'white',
+        actionValue: 4,
+      };
+      state.towers.character[2].cardId = 'c2_4';
+      state.players['p1'].resources = {
+        wood: 2,
+        stone: 2,
+        servant: 3,
+        coin: 10,
+        military: 1,
+        faith: 0,
+        vp: 5,
+      };
+
+      const beforeResources = { ...state.players['p1'].resources };
+      const beforeWorkers = [...state.players['p1'].availableWorkers];
+
+      // 放黑棋 +1 僕人進角色塔 3 樓拿英雄（花 3 金塔稅 + 4 金卡費 + 1 僕，領 3 樓格獎 +1 石）
+      const buyRes = placeWorker(
+        state,
+        'p1',
+        {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'character', floor: 3 },
+          servantsSpent: 1,
+        },
+        rng
+      );
+      expect(buyRes.ok).toBe(true);
+      expect(buyRes.state.towers.character[2].cardId).toBeNull();
+      expect(buyRes.state.players['p1'].cards.character).toContain('c2_4');
+
+      // 先選完議會特權（+2 金）進入免費高塔行動視窗
+      const privRes = chooseCouncilPrivilege(buyRes.state, 'p1', ['coins'], rng);
+      expect(privRes.ok).toBe(true);
+      expect(privRes.state.pendingActions[0].type).toBe('BONUS_TOWER_ACTION');
+
+      // 在免費高塔視窗點擊反悔復原（Undo）
+      const undone = undoMainAction(privRes.state, 'p1');
+      expect(undone.ok).toBe(true);
+      expect(undone.state.pendingActions).toHaveLength(0);
+      expect(undone.state.towers.character[2].cardId).toBe('c2_4');
+      expect(undone.state.towers.character[2].worker).toBeNull();
+      expect(undone.state.players['p1'].cards.character).not.toContain('c2_4');
+      expect(undone.state.players['p1'].resources).toEqual(beforeResources);
+      expect(undone.state.players['p1'].availableWorkers).toEqual(beforeWorkers);
+      expect(undone.state.turnOrder[undone.state.currentPlayerIndex]).toBe('p1');
+      expect(undone.state.turnUndoSnapshot).toBeNull();
     });
   });
 });

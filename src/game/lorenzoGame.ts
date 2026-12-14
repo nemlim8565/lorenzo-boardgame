@@ -23,6 +23,7 @@ import {
   selectPersonalBonusTile,
   setLobbyAdvancedRules,
   startMatchFromLobby,
+  undoMainAction,
   unregisterBotSeat,
   updatePlayerName,
 } from '../engine/reducers';
@@ -128,8 +129,16 @@ export const LorenzoGame: Game<GameState> = {
       return pa;
     });
 
+    const canUndoMainAction = Boolean(
+      G.turnUndoSnapshot &&
+        G.turnUndoSnapshot.playerId === playerID &&
+        G.pendingActions[0]?.playerId === playerID
+    );
+
     return {
       ...G,
+      turnUndoSnapshot: undefined,
+      canUndoMainAction,
       players: maskedPlayers,
       setupDraft: maskedDraft,
       pendingActions: maskedPendingActions,
@@ -229,6 +238,17 @@ export const LorenzoGame: Game<GameState> = {
       client: false,
       move: ({ G, playerID, random }) => {
         const result = declinePendingAction(G, playerID, () => random.Number());
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
+      },
+    },
+
+    undoMainAction: {
+      client: false,
+      move: ({ G, playerID }) => {
+        const result = undoMainAction(G, playerID);
         if (!result.ok) {
           return INVALID_MOVE;
         }

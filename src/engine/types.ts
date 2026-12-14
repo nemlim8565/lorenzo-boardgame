@@ -428,6 +428,13 @@ export interface GameState {
     target: ActionTarget;
     logId: string;
   };
+  /** 本回合放置家族成員前的狀態快照（僅於伺服器端保存，供連鎖階段反悔 Undo 完整回溯） */
+  turnUndoSnapshot?: {
+    playerId: string;
+    snapshot: Omit<GameState, 'turnUndoSnapshot' | 'canUndoMainAction'>;
+  } | null;
+  /** 由 playerView 計算給本人前端：目前連鎖視窗是否可反悔並復原本次放置行動 */
+  canUndoMainAction?: boolean;
   finalScores?: PlayerScoreBreakdown[];
   winnerId?: string;
 }
