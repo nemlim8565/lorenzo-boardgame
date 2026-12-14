@@ -38,7 +38,8 @@
      - 難度切換器：**見習（Easy）** / **執政（Standard，預設）** / **大師（Hard）**
      - 流派性格選擇：**隨機（預設）** / **領地收成** / **工坊生產** / **名士投資** / **虔誠均衡**
      - 「**移除**」按鈕（僅房主可見，移除後立即釋放席位）
-   - 底部新增房主可調的「**電腦行動速度**」切換：`標準節奏（~800ms）` / `快速節奏（~250ms）`。
+   - 底部新增房主可調的「**電腦速度**」三段切換：`10秒（預設）` / `3秒` / `1秒`（讓玩家有充足時間觀察局勢；**進階模式開局輪抽 `SETUP_DRAFT` 階段固定自動加快至約 1 秒**，進入正式行動階段後再恢復為設定速度）。
+   - 等待大廳維持精簡標頭（不顯示冗長副標題），同時保留房主踢除離線真人席位、說明書與離開按鈕。
 3. **對局中體感**：
    - 輪到電腦行動時，頂部狀態欄與左側順位欄顯示「`🤖 <電腦名> 思考中…`」。
    - 電腦每個動作之間保留適當停頓（`thinkDelayMs`），且所有放置棋子、連鎖選擇、領袖打出／啟動、教會決定都會寫入 `actionLog`，並於主圖板短暫高亮電腦剛落子的格子，讓人類玩家清楚掌握局勢變化。
@@ -88,7 +89,7 @@ flowchart LR
    - 一次為所有空席加入指定難度之電腦。
 
 ### 2.4 Bot 生命週期與防記憶體洩漏
-- **思考節流與排隊鎖**：每個 `BotSession` 維護 `isThinking` 旗標與 `lastHandledStateID`，同一狀態不重複派送指令；僅在 `G` 變更且輪到自己時排程 `setTimeout(thinkDelayMs)`。
+- **思考節流與排隊鎖**：每個 `BotSession` 維護 `lastHandledStateID` 與思考計時器，同一狀態不重複派送指令；僅在 `G` 變更且輪到自己時排程 `setTimeout(delayMs)`。其中 `SETUP_DRAFT` 階段固定取 `min(thinkDelayMs, 1000)` 以加速開局板塊與領袖輪抽，正式對局階段則依設定值（預設 `10000ms`）執行。
 - **隨機微抖動**：為避免多隻電腦在同步輪抽（`SETUP_DRAFT / LEADERS`）同時毫秒級搶寫，`thinkDelayMs` 加上 `±150ms` 抖動。
 - **自動清理**：
   - 監聽 `G.phase === 'GAME_OVER'`：延遲 3 秒後自動停止並銷毀該房所有 `BotSession`。
@@ -263,7 +264,7 @@ export type BotArchetype =
 export interface BotConfig {
   difficulty: BotDifficulty;
   archetype: BotArchetype;
-  thinkDelayMs?: number; // 預設 800ms，快速模式 250ms
+  thinkDelayMs?: number; // 預設 10000ms（10秒），可切換 3000ms / 1000ms；SETUP_DRAFT 階段固定加快至 <= 1000ms
 }
 
 // PlayerState 擴充（全部為可選欄位，100% 向後相容既有存檔與測試）
@@ -271,6 +272,16 @@ export interface PlayerState {
   // ...既有欄位
   isBot?: boolean;
   botConfig?: BotConfig;
+}
+
+// GameState 擴充（用於主圖板短暫高亮電腦最近落子格子）
+export interface GameState {
+  // ...既有欄位
+  lastPlacement?: {
+    playerId: string;
+    target: ActionTarget;
+    logId: string;
+  };
 }
 ```
 
@@ -291,6 +302,7 @@ src/
 │   └── ai.test.ts           # 策略單元測試 ＋ 百場 Bot-vs-Bot 自我對戰回歸與強度測試
 ├── server/
 │   ├── botManager.ts        # ServerBotManager 與 BotSession（管理 Lobby 佔位、SocketIO Client 與回收）
+│   ├── botManager.test.ts   # Bot REST API 權限、鎖座／釋放與 1 人＋3 電腦進階版 6 輪整合測試
 │   └── index.ts             # 掛載 /bot-api/matches/:matchID/bots* REST 端點
 └── client/
     ├── App.tsx              # 建房支援「一鍵補滿電腦」與傳遞 hostCredentials
@@ -331,10 +343,10 @@ src/
 
 ## 7. 驗收檢查清單（Acceptance Criteria）
 
-- [ ] **大廳自由增減電腦**：房主可於 `LOBBY` 對任意空席加入／移除電腦，並即時調整難度（見習 / 執政 / 大師）與性格；電腦席位確實鎖定，其他真人以房號加入不會發生座位衝突。
-- [ ] **單人與混打全支援**：支援 1 人＋1～3 電腦，以及 2～3 位真人＋電腦混打（2/3/4 人規則、市集格數與收成生產大格限制皆正確套用）。
-- [ ] **基礎版與進階版全覆蓋**：電腦能完成個人獎勵板塊挑選、3 輪領袖卡私密輪抽、回合內自由打出／啟動／棄置領袖、羅倫佐複製能力、各類連鎖獎勵與教廷決定。
-- [ ] **嚴格公平資訊隔離**：電腦透過 `playerView` 運作，不讀取他人未打出領袖卡與未翻開牌庫。
-- [ ] **策略合理性與強度分級**：100 場 Bot-vs-Bot 測試 0 死鎖、0 非法步；`hard` > `standard` > `easy` 展現明確分數與勝率差距。
-- [ ] **介面流暢與可讀性**：電腦思考具合理節奏（支援標準／快速切換）、不阻塞人類檢視圖板與說明書，且對局結束後 Server 自動釋放所有 `BotSession`。
-- [ ] **編譯與測試全綠**：`npm run build` 零錯誤，既有 31 項 Vitest 測試與新增 AI 測試全數通過。
+- [x] **大廳自由增減電腦**：房主可於 `LOBBY` 對任意空席加入／移除電腦，並即時調整難度（見習 / 執政 / 大師）、性格與速度（10秒 / 3秒 / 1秒）；電腦席位確實鎖定，其他真人以房號加入不會發生座位衝突。
+- [x] **單人與混打全支援**：支援 1 人＋1～3 電腦，以及 2～3 位真人＋電腦混打（2/3/4 人規則、市集格數與收成生產大格限制皆正確套用）。
+- [x] **基礎版與進階版全覆蓋**：電腦能完成個人獎勵板塊挑選、3 輪領袖卡私密輪抽（`SETUP_DRAFT` 階段固定約 1 秒快選）、回合內自由打出／啟動／棄置領袖、羅倫佐複製能力、各類連鎖獎勵與教廷決定。
+- [x] **嚴格公平資訊隔離**：電腦透過 `playerView` 運作，不讀取他人未打出領袖卡與未翻開牌庫。
+- [x] **策略合理性與強度分級**：100 場 Bot-vs-Bot 測試 100/100 完賽、0 死鎖、0 非法步；`hard`（83.0 VP / 勝率 52.0%）> `standard`（80.1 VP / 勝率 40.5%）> `easy`（44.3 VP / 勝率 1.2%）。
+- [x] **介面流暢與可讀性**：電腦思考具合理節奏（預設 10 秒並支援 10秒／3秒／1秒切換，開局輪抽自動加速至 1 秒）、不阻塞人類檢視圖板與說明書，主圖板具 2.2 秒金光落子提示，且對局結束後 Server 自動釋放所有 `BotSession`。
+- [x] **編譯與測試全綠**：`npm run build` 零錯誤，5 個測試檔共 41 項 Vitest 測試（含既有 31 項、AI 單元與 100 場壓力測試、ServerBotManager 端對端整合測試）與 Chrome 實機測試全數通過。
