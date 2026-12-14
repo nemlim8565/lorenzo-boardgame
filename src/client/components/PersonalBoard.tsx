@@ -691,7 +691,11 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               }`}
               title="展開／收合領袖卡"
             >
-              <Crown className="w-3.5 h-3.5 text-[#facc15]" />
+              <Crown
+                className={`w-3.5 h-3.5 ${
+                  leaderOpen ? 'text-[#fde047]' : 'text-[#8c4b0f]'
+                }`}
+              />
               <span>
                 領袖 {myPlayedLeaderCount}/{myPlayedLeaderCount + myHandLeaderCount}
               </span>

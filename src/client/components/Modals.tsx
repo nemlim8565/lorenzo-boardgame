@@ -170,27 +170,44 @@ export const Modals: React.FC<ModalsProps> = ({
     return null;
   }
 
-  // 暫時收合檢視圖板模式：不擋主桌面與個人板，隨時可一鍵恢復選擇視窗
-  if (minimized) {
-    return (
-      <div className="fixed top-[56px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
-        <div className="pointer-events-auto wood-tray rounded-full p-1 shadow-[0_10px_28px_rgba(12,6,2,0.75)]">
-          <div className="parchment-scroll rounded-full px-3.5 py-1.5 flex items-center gap-3">
-            <span className="text-xs font-black text-[#2b170a]">
-              {pendingTitleMap[pending.type]}
-            </span>
-            <button
-              type="button"
-              onClick={() => setMinimized(false)}
-              className="px-3 py-1 rounded-full bg-[#3f3185] hover:bg-[#31256b] border border-[#1d1542] text-[#fff6df] text-xs font-black inline-flex items-center gap-1.5 transition shadow"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              顯示選擇視窗
-            </button>
-          </div>
+  // 統一固定於畫面正上方中央的「隱藏視窗 / 顯示視窗」切換列（頻繁切換時滑鼠完全無須移動）
+  const floatingToggleBar = (
+    <div className="fixed top-[56px] inset-x-0 z-[65] flex justify-center px-3 pointer-events-none">
+      <div className="pointer-events-auto wood-tray rounded-full p-1 shadow-[0_10px_28px_rgba(12,6,2,0.75)]">
+        <div className="parchment-scroll rounded-full px-3.5 py-1.5 flex items-center gap-3">
+          <span className="text-xs font-black text-[#2b170a]">
+            {pendingTitleMap[pending.type]}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMinimized((v) => !v)}
+            className="px-3 py-1 rounded-full bg-[#3f3185] hover:bg-[#31256b] border border-[#1d1542] text-[#fff6df] text-xs font-black inline-flex items-center gap-1.5 transition shadow"
+            title={
+              minimized
+                ? '重新展開選擇視窗'
+                : '暫時隱藏視窗以檢視圖板與現有資源'
+            }
+          >
+            {minimized ? (
+              <>
+                <Eye className="w-3.5 h-3.5" />
+                顯示視窗
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-3.5 h-3.5" />
+                隱藏視窗
+              </>
+            )}
+          </button>
         </div>
       </div>
-    );
+    </div>
+  );
+
+  // 暫時收合檢視圖板模式：不擋主桌面與個人板，隨時可於同一位置一鍵恢復選擇視窗
+  if (minimized) {
+    return floatingToggleBar;
   }
 
   // 2. 議會特權選擇彈窗（羊皮紙大圖示 5 選 N）
@@ -220,7 +237,9 @@ export const Modals: React.FC<ModalsProps> = ({
     };
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <>
+        {floatingToggleBar}
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
           <div className="parchment-scroll rounded-xl overflow-hidden">
             <div className="bg-gradient-to-r from-[#2e2461] via-[#3f3185] to-[#2e2461] text-[#fff6df] px-4 py-3 border-b-2 border-[#241308] flex items-center justify-between gap-2">
@@ -248,15 +267,6 @@ export const Modals: React.FC<ModalsProps> = ({
                     連鎖剩 {stackCount} 項
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setMinimized(true)}
-                  className="px-2.5 py-1 rounded-lg bg-[#1d1542]/80 hover:bg-[#1d1542] border border-[#a594f9]/70 text-[#f3efff] text-[11px] font-black inline-flex items-center gap-1 transition"
-                  title="暫時隱藏視窗以檢視圖板與現有資源"
-                >
-                  <EyeOff className="w-3.5 h-3.5" />
-                  隱藏視窗
-                </button>
               </div>
             </div>
 
@@ -344,6 +354,7 @@ export const Modals: React.FC<ModalsProps> = ({
           </div>
         </div>
       </div>
+      </>
     );
   }
 
@@ -388,7 +399,9 @@ export const Modals: React.FC<ModalsProps> = ({
     );
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+      <>
+        {floatingToggleBar}
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
         <div className="wood-tray rounded-2xl p-2 max-w-[1520px] w-[98vw] shadow-2xl">
           <div className="parchment-scroll rounded-xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="bg-gradient-to-r from-[#1c4f87] via-[#2563a6] to-[#1c4f87] text-[#fff6df] px-4 py-2.5 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -408,15 +421,6 @@ export const Modals: React.FC<ModalsProps> = ({
                 <span className="text-xs font-bold text-[#dbeafe]">
                   來源：{sourceName}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setMinimized(true)}
-                  className="px-2.5 py-1 rounded-lg bg-[#102e52]/80 hover:bg-[#102e52] border border-[#93c5fd]/60 text-[#eff6ff] text-[11px] font-black inline-flex items-center gap-1 transition"
-                  title="暫時隱藏視窗以檢視圖板"
-                >
-                  <EyeOff className="w-3.5 h-3.5" />
-                  隱藏視窗
-                </button>
               </div>
             </div>
 
@@ -817,6 +821,7 @@ export const Modals: React.FC<ModalsProps> = ({
           </div>
         )}
       </div>
+      </>
     );
   }
 
@@ -851,7 +856,9 @@ export const Modals: React.FC<ModalsProps> = ({
       );
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-4">
+      <>
+        {floatingToggleBar}
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="wood-tray rounded-2xl p-2 max-w-xl w-full shadow-2xl">
           <div className="parchment-scroll rounded-xl overflow-hidden">
             <div
@@ -875,15 +882,6 @@ export const Modals: React.FC<ModalsProps> = ({
                   <div className="text-[10px] opacity-85">來源：{sourceName}</div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setMinimized(true)}
-                className="px-2.5 py-1 rounded-lg bg-black/25 hover:bg-black/40 border border-[#fde68a]/50 text-[#fff6df] text-[11px] font-black inline-flex items-center gap-1 transition"
-                title="暫時隱藏視窗以檢視圖板"
-              >
-                <EyeOff className="w-3.5 h-3.5" />
-                隱藏視窗
-              </button>
             </div>
 
             <div className="p-4 space-y-3">
@@ -1009,29 +1007,51 @@ export const Modals: React.FC<ModalsProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBonusServants(0);
-                        setBonusProdChoices({});
-                        onDeclinePending();
-                      }}
-                      title={
-                        typeof pending.payload.activatedLeaderId === 'string'
-                          ? '取消本次領袖發動並保留本輪使用次數'
-                          : undefined
-                      }
-                      className="px-4 py-2 rounded-xl bg-[#e2cca0] hover:bg-[#d4b781] border-2 border-[#6d4c2a] text-xs font-black text-[#3a2210] inline-flex items-center gap-1.5 transition"
-                    >
-                      {typeof pending.payload.activatedLeaderId === 'string' ? (
-                        <>
-                          <Undo2 className="w-3.5 h-3.5" />
-                          取消發動
-                        </>
-                      ) : (
-                        '放棄'
-                      )}
-                    </button>
+                    {(() => {
+                      const isLeaderBonus =
+                        typeof pending.payload.activatedLeaderId === 'string';
+                      const canUndoBonus = !isLeaderBonus && Boolean(G.canUndoMainAction);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBonusServants(0);
+                            setBonusProdChoices({});
+                            if (canUndoBonus) {
+                              onUndoMainAction();
+                            } else {
+                              onDeclinePending();
+                            }
+                          }}
+                          title={
+                            isLeaderBonus
+                              ? '取消本次領袖發動並保留本輪使用次數'
+                              : canUndoBonus
+                                ? '反悔並完整復原本次放置行動（退回卡牌、資源與家族成員）'
+                                : undefined
+                          }
+                          className={`px-4 py-2 rounded-xl border-2 text-xs font-black inline-flex items-center gap-1.5 transition ${
+                            canUndoBonus
+                              ? 'bg-[#e6d3ab] hover:bg-rose-100 border-[#8c1d18]/60 text-[#7f1d1d]'
+                              : 'bg-[#e2cca0] hover:bg-[#d4b781] border-[#6d4c2a] text-[#3a2210]'
+                          }`}
+                        >
+                          {isLeaderBonus ? (
+                            <>
+                              <Undo2 className="w-3.5 h-3.5" />
+                              取消發動
+                            </>
+                          ) : canUndoBonus ? (
+                            <>
+                              <Undo2 className="w-3.5 h-3.5" />
+                              反悔復原（Undo）
+                            </>
+                          ) : (
+                            '放棄'
+                          )}
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       disabled={breakdown.finalValue < 1}
@@ -1058,6 +1078,7 @@ export const Modals: React.FC<ModalsProps> = ({
           </div>
         </div>
       </div>
+      </>
     );
   }
 
@@ -1077,7 +1098,9 @@ export const Modals: React.FC<ModalsProps> = ({
     );
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-4">
+      <>
+        {floatingToggleBar}
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
           <div className="parchment-scroll rounded-xl overflow-hidden">
             <div className="bg-gradient-to-r from-[#5e1212] via-[#8c1d18] to-[#5e1212] text-[#fff6df] px-4 py-3 border-b-2 border-[#d4a442] flex items-center justify-between gap-2">
@@ -1092,15 +1115,6 @@ export const Modals: React.FC<ModalsProps> = ({
                   <span>門檻</span>
                   <ResourceIcon type="faith" value={requiredFaith} size={24} />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMinimized(true)}
-                  className="px-2.5 py-1 rounded-lg bg-[#3b0b08]/80 hover:bg-[#3b0b08] border border-[#facc15]/60 text-[#fef3c7] text-[11px] font-black inline-flex items-center gap-1 transition"
-                  title="暫時隱藏視窗以檢視圖板"
-                >
-                  <EyeOff className="w-3.5 h-3.5" />
-                  隱藏視窗
-                </button>
               </div>
             </div>
 
@@ -1158,6 +1172,7 @@ export const Modals: React.FC<ModalsProps> = ({
           </div>
         </div>
       </div>
+      </>
     );
   }
 

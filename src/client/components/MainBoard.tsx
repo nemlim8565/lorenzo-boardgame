@@ -41,8 +41,7 @@ import {
   TowerMiniIcon,
 } from './icons/GameIcons';
 import type { PreMoveIntent } from '../preMove';
-import { StackedTrackTokens } from './ScoreTracks';
-import { PLAYER_COLOR_BADGE } from './uiHelpers';
+import { StackedTrackTokens, WoodenTrackDisc } from './ScoreTracks';
 
 interface MainBoardProps {
   G: GameState;
@@ -544,11 +543,13 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                             <span
                               key={p.id}
                               title={`${p.name} 已受第 ${period} 時期懲罰`}
-                              className={`w-4 h-4 rounded-sm border text-[9px] font-extrabold flex items-center justify-center shadow ${
-                                PLAYER_COLOR_BADGE[p.color]
-                              }`}
+                              className="inline-flex"
                             >
-                              !
+                              <WoodenTrackDisc
+                                player={p}
+                                isMe={p.id === myPlayerID}
+                                size="sm"
+                              />
                             </span>
                           ))}
                         </div>
