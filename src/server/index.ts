@@ -195,7 +195,7 @@ export function createLorenzoServer(
     transport,
     // 雙憑證驗證：AI 接管期間同一席位同時承認原玩家憑證與 Bot 憑證，供原玩家無縫重連取回
     authenticateCredentials: (credentials, playerMetadata) => {
-      if (!credentials) return false;
+      if (!credentials || !playerMetadata) return false;
       if (
         playerMetadata.credentials &&
         credentials === playerMetadata.credentials
