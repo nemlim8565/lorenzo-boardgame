@@ -1,31 +1,77 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Bot,
   Check,
   Copy,
   Crown,
+  Gauge,
   Play,
+  Plus,
+  RefreshCw,
   Sparkles,
+  Trash2,
   UserCheck,
   Users,
 } from 'lucide-react';
-import type { GameState } from '../../engine/types';
+import {
+  BOT_ARCHETYPE_LABELS,
+  BOT_DIFFICULTY_LABELS,
+} from '../../ai/weights';
+import type {
+  BotArchetype,
+  BotDifficulty,
+  GameState,
+} from '../../engine/types';
 import { WoodenTrackDisc } from './ScoreTracks';
 
 interface WaitingLobbyOverlayProps {
   G: GameState;
   matchID: string;
   myPlayerID: string;
+  botBusy?: boolean;
+  botError?: string;
+  botThinkDelayMs?: number;
   onToggleAdvancedRules: (useAdvanced: boolean) => void;
   onStartMatch: () => void;
+  onAddBot?: (seatId: string) => void;
+  onFillBots?: () => void;
+  onUpdateBot?: (
+    playerID: string,
+    patch: {
+      difficulty?: BotDifficulty;
+      archetype?: BotArchetype | 'random';
+      thinkDelayMs?: number;
+    }
+  ) => void;
+  onRemoveBot?: (playerID: string) => void;
+  onChangeBotSpeed?: (thinkDelayMs: number) => void;
 }
+
+const DIFFICULTIES: BotDifficulty[] = ['easy', 'standard', 'hard'];
+const ARCHETYPE_OPTIONS: { value: BotArchetype | 'random'; label: string }[] = [
+  { value: 'balanced', label: '虔誠均衡（均衡）' },
+  { value: 'territory', label: '領地收成' },
+  { value: 'building', label: '工坊生產' },
+  { value: 'character_venture', label: '名士投資' },
+  { value: 'faith', label: '虔誠修道' },
+  { value: 'random', label: '隨機重抽流派' },
+];
 
 export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   G,
   matchID,
   myPlayerID,
+  botBusy = false,
+  botError = '',
+  botThinkDelayMs = 10000,
   onToggleAdvancedRules,
   onStartMatch,
+  onAddBot,
+  onFillBots,
+  onUpdateBot,
+  onRemoveBot,
+  onChangeBotSpeed,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -36,6 +82,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   const joinedCount = G.turnOrder.filter((id) => joined.includes(id)).length;
   const allJoined = joinedCount === totalSeats;
   const isHost = myPlayerID === '0';
+  const hasAnyBot = G.turnOrder.some((id) => G.players[id]?.isBot);
 
   const handleCopy = async () => {
     try {
@@ -66,7 +113,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                   等待大廳 · 召集家族領袖
                 </h2>
                 <p className="text-xs text-[#e5cfa6] font-semibold">
-                  等待全部 {totalSeats} 位玩家入座後，由房主開啟對局
+                  可邀請朋友輸入房號入座，或由房主隨時加入／移除電腦對手
                 </p>
               </div>
             </div>
@@ -76,7 +123,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
             </span>
           </div>
 
-          <div className="p-5 space-y-5">
+          <div className="p-5 space-y-4">
             {/* 房號分享卡片 */}
             <div className="rounded-xl bg-[#f8eed6] border-2 border-[#9e7c4c] p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
@@ -111,64 +158,174 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
               </button>
             </div>
 
+            {botError && (
+              <div className="rounded-xl bg-rose-100 border-2 border-rose-700 px-3.5 py-2 text-xs font-bold text-rose-900">
+                {botError}
+              </div>
+            )}
+
             {/* 玩家席位清單 */}
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
-                <Users className="w-4 h-4 text-[#8c4b0f]" />
-                <span>家族席位</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
+                  <Users className="w-4 h-4 text-[#8c4b0f]" />
+                  <span>家族席位</span>
+                </div>
+
+                {isHost && !allJoined && onFillBots && (
+                  <button
+                    type="button"
+                    disabled={botBusy}
+                    onClick={onFillBots}
+                    className="px-2.5 py-1 rounded-lg bg-[#3b2414] hover:bg-[#52321c] disabled:opacity-50 border border-[#d6b272] text-[#fde68a] text-[11px] font-black inline-flex items-center gap-1 transition shadow-sm"
+                  >
+                    {botBusy ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Bot className="w-3.5 h-3.5" />
+                    )}
+                    一鍵補滿電腦
+                  </button>
+                )}
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {G.turnOrder.map((pid, idx) => {
                   const p = G.players[pid];
                   const isJoined = joined.includes(pid);
                   const isMe = pid === myPlayerID;
                   const seatIsHost = pid === '0';
+                  const isBot = Boolean(p.isBot);
+                  const botDiff = p.botConfig?.difficulty ?? 'standard';
+                  const botArch = p.botConfig?.archetype ?? 'balanced';
 
                   return (
                     <div
                       key={pid}
-                      className={`rounded-xl border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 transition ${
+                      className={`rounded-xl border-2 px-3 py-2.5 space-y-2 transition ${
                         isJoined
                           ? isMe
                             ? 'bg-[#e6f3e8] border-[#15803d] shadow-sm'
+                            : isBot
+                            ? 'bg-[#f4e8ce] border-[#8f5e24] shadow-sm'
                             : 'bg-[#faf1dc] border-[#9e7c4c] shadow-sm'
                           : 'bg-[#efe0bd]/60 border-dashed border-[#a68352]'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <WoodenTrackDisc player={p} isMe={isMe} size="md" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-black text-[#2b170a] truncate">
-                              {isJoined ? p.name : `席位 ${idx + 1}`}
-                            </span>
-                            {seatIsHost && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#7c2d12] text-[#fde68a] text-[9px] font-black shrink-0">
-                                房主
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <WoodenTrackDisc player={p} isMe={isMe} size="md" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              {isBot && (
+                                <Bot className="w-3.5 h-3.5 text-[#7c2d12] shrink-0" />
+                              )}
+                              <span className="text-sm font-black text-[#2b170a] truncate">
+                                {isJoined ? p.name : `席位 ${idx + 1}`}
                               </span>
-                            )}
-                            {isMe && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#3b2414] text-[#fde68a] text-[9px] font-black shrink-0">
-                                你
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] font-bold text-[#6d4c2a]">
-                            開局隨機抽籤決定順位
+                              {seatIsHost && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#7c2d12] text-[#fde68a] text-[9px] font-black shrink-0">
+                                  房主
+                                </span>
+                              )}
+                              {isMe && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#3b2414] text-[#fde68a] text-[9px] font-black shrink-0">
+                                  你
+                                </span>
+                              )}
+                              {isBot && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#4a2e19] text-[#fde68a] text-[9px] font-black shrink-0">
+                                  AI
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-bold text-[#6d4c2a]">
+                              {isBot
+                                ? `${BOT_DIFFICULTY_LABELS[botDiff]} · ${BOT_ARCHETYPE_LABELS[botArch]}`
+                                : '開局隨機抽籤決定順位'}
+                            </div>
                           </div>
                         </div>
+
+                        {isJoined ? (
+                          isBot && isHost && onRemoveBot ? (
+                            <button
+                              type="button"
+                              disabled={botBusy}
+                              onClick={() => onRemoveBot(pid)}
+                              title="移除此電腦並釋放席位給真人"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#fbe4dc] hover:bg-rose-200 disabled:opacity-50 border border-[#991b1b] text-[#7f1d1d] text-[10px] font-black shrink-0 transition"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              移除
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#166534] text-[#dcfce7] text-[10px] font-black shrink-0">
+                              <UserCheck className="w-3 h-3" />
+                              已入座
+                            </span>
+                          )
+                        ) : isHost && onAddBot ? (
+                          <button
+                            type="button"
+                            disabled={botBusy}
+                            onClick={() => onAddBot(pid)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#c9881b] hover:bg-[#b57813] disabled:opacity-50 border-2 border-[#4a2b06] text-white text-[10.5px] font-black shrink-0 transition shadow-sm"
+                          >
+                            <Plus className="w-3 h-3" />
+                            加入電腦
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8a6532] shrink-0">
+                            <span className="w-2 h-2 rounded-full bg-[#b47412] animate-pulse" />
+                            等待加入…
+                          </span>
+                        )}
                       </div>
 
-                      {isJoined ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#166534] text-[#dcfce7] text-[10px] font-black shrink-0">
-                          <UserCheck className="w-3 h-3" />
-                          已入座
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8a6532] shrink-0">
-                          <span className="w-2 h-2 rounded-full bg-[#b47412] animate-pulse" />
-                          等待加入…
-                        </span>
+                      {/* 電腦難度與流派性格切換（僅房主可調整） */}
+                      {isJoined && isBot && isHost && onUpdateBot && (
+                        <div className="pt-1.5 border-t border-[#cfb280] flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="inline-flex rounded-lg overflow-hidden border border-[#8f6c3d] bg-[#efe0bd]">
+                            {DIFFICULTIES.map((diff) => (
+                              <button
+                                key={diff}
+                                type="button"
+                                disabled={botBusy}
+                                onClick={() =>
+                                  onUpdateBot(pid, { difficulty: diff })
+                                }
+                                className={`px-2 py-0.5 text-[10px] font-black transition ${
+                                  botDiff === diff
+                                    ? 'bg-[#7c2d12] text-[#fde68a]'
+                                    : 'text-[#4a2e19] hover:bg-[#e5d0a1]'
+                                }`}
+                              >
+                                {BOT_DIFFICULTY_LABELS[diff]}
+                              </button>
+                            ))}
+                          </div>
+
+                          <select
+                            aria-label={`${p.name} 流派性格`}
+                            disabled={botBusy}
+                            value={botArch}
+                            onChange={(e) =>
+                              onUpdateBot(pid, {
+                                archetype: e.target.value as
+                                  | BotArchetype
+                                  | 'random',
+                              })
+                            }
+                            className="rounded-lg bg-[#fbf3df] border border-[#8f6c3d] px-1.5 py-0.5 text-[10px] font-extrabold text-[#2b170a] focus:outline-none focus:border-[#4a2e19]"
+                          >
+                            {ARCHETYPE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       )}
                     </div>
                   );
@@ -176,54 +333,107 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
               </div>
             </div>
 
-            {/* 遊戲規則模式（房主可開局前切換） */}
-            <div className="rounded-xl bg-[#efe0bd] border border-[#b08f59] p-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
-                <Sparkles className="w-4 h-4 text-[#a46b14]" />
-                <span>對局規則</span>
+            {/* 對局規則 ＋ 電腦行動速度設定 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-[#efe0bd] border border-[#b08f59] p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
+                  <Sparkles className="w-4 h-4 text-[#a46b14]" />
+                  <span>對局規則</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => onToggleAdvancedRules(false)}
+                    className={`px-2.5 py-1 rounded-lg border-2 text-xs font-black transition ${
+                      !G.settings.useAdvancedRules
+                        ? 'bg-[#c9881b] border-[#4a2b06] text-white'
+                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                    }`}
+                  >
+                    基礎版
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => onToggleAdvancedRules(true)}
+                    className={`px-2.5 py-1 rounded-lg border-2 text-xs font-black transition ${
+                      G.settings.useAdvancedRules
+                        ? 'bg-[#7c2d12] border-[#3b1506] text-[#fde68a]'
+                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                    }`}
+                  >
+                    進階版
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={!isHost}
-                  onClick={() => onToggleAdvancedRules(false)}
-                  className={`px-3 py-1 rounded-lg border-2 text-xs font-black transition ${
-                    !G.settings.useAdvancedRules
-                      ? 'bg-[#c9881b] border-[#4a2b06] text-white'
-                      : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
-                  }`}
-                >
-                  基礎版
-                </button>
-                <button
-                  type="button"
-                  disabled={!isHost}
-                  onClick={() => onToggleAdvancedRules(true)}
-                  className={`px-3 py-1 rounded-lg border-2 text-xs font-black transition ${
-                    G.settings.useAdvancedRules
-                      ? 'bg-[#7c2d12] border-[#3b1506] text-[#fde68a]'
-                      : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
-                  }`}
-                >
-                  進階版
-                </button>
+              <div className="rounded-xl bg-[#efe0bd] border border-[#b08f59] p-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
+                  <Gauge className="w-4 h-4 text-[#7c2d12]" />
+                  <span>電腦速度</span>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={!isHost || botBusy || !onChangeBotSpeed}
+                    onClick={() => onChangeBotSpeed?.(10000)}
+                    className={`px-2 py-1 rounded-lg border-2 text-xs font-black transition ${
+                      botThinkDelayMs >= 6000
+                        ? 'bg-[#3b2414] border-[#241308] text-[#fde68a]'
+                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                    }`}
+                    title="每次行動約 10 秒"
+                  >
+                    10秒
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isHost || botBusy || !onChangeBotSpeed}
+                    onClick={() => onChangeBotSpeed?.(3000)}
+                    className={`px-2 py-1 rounded-lg border-2 text-xs font-black transition ${
+                      botThinkDelayMs >= 1500 && botThinkDelayMs < 6000
+                        ? 'bg-[#c9881b] border-[#4a2b06] text-white'
+                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                    }`}
+                    title="每次行動約 3 秒"
+                  >
+                    3秒
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isHost || botBusy || !onChangeBotSpeed}
+                    onClick={() => onChangeBotSpeed?.(1000)}
+                    className={`px-2 py-1 rounded-lg border-2 text-xs font-black transition ${
+                      botThinkDelayMs < 1500
+                        ? 'bg-[#15803d] border-[#14532d] text-white'
+                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                    }`}
+                    title="每次行動約 1 秒"
+                  >
+                    1秒
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* 底部開始行動區 */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
               <span className="text-xs font-bold text-[#6d4c2a]">
-                等待期間可直接點擊右上角「說明書」瀏覽圖示字典。
+                {hasAnyBot
+                  ? '朋友臨時趕到時，可先點「移除」釋放電腦席位。'
+                  : '等待期間可直接點擊右上角「說明書」瀏覽圖示字典。'}
               </span>
 
               {isHost ? (
                 <button
                   type="button"
-                  disabled={!allJoined}
+                  disabled={!allJoined || botBusy}
                   onClick={onStartMatch}
                   className={`px-6 py-2.5 rounded-xl border-2 text-sm font-black inline-flex items-center gap-2 transition shadow-lg ${
-                    allJoined
+                    allJoined && !botBusy
                       ? 'bg-[#15803d] hover:bg-[#166534] border-[#fde047] text-white'
                       : 'bg-[#c9b793] border-[#8c724c] text-[#6e5635] cursor-not-allowed'
                   }`}

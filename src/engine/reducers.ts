@@ -26,6 +26,7 @@ import {
 } from './personalBonusTiles';
 import type {
   ActionDraft,
+  BotConfig,
   CardColor,
   CardEffect,
   ColoredDie,
@@ -755,6 +756,7 @@ export function startRound(
   }
 
   state.turnMainActionDone = false;
+  state.lastPlacement = undefined;
   state.currentPlayerIndex = 0;
   state.phase = 'ACTION';
 
@@ -1225,6 +1227,13 @@ export function placeWorker(
       break;
     }
   }
+
+  const lastLog = state.actionLog[state.actionLog.length - 1];
+  state.lastPlacement = {
+    playerId,
+    target,
+    logId: lastLog?.id ?? `place_${state.actionLog.length}`,
+  };
 
   state.turnMainActionDone = true;
 
@@ -1726,6 +1735,84 @@ export function updatePlayerName(
     state.joinedPlayerIds.push(playerId);
   }
   return state;
+}
+
+export function registerBotProfile(
+  inputState: GameState,
+  playerId: string,
+  name: string,
+  config: BotConfig
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '僅可在等待大廳階段設定電腦玩家',
+    };
+  }
+  if (!inputState.players[playerId]) {
+    return { ok: false, state: inputState, error: '找不到指定的席位' };
+  }
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const trimmed = name.trim();
+  if (trimmed) {
+    player.name = trimmed;
+  }
+  player.isBot = true;
+  player.botConfig = {
+    difficulty: config.difficulty,
+    archetype: config.archetype,
+    thinkDelayMs: config.thinkDelayMs,
+  };
+  if (!state.joinedPlayerIds) {
+    state.joinedPlayerIds = [];
+  }
+  if (!state.joinedPlayerIds.includes(playerId)) {
+    state.joinedPlayerIds.push(playerId);
+  }
+  return { ok: true, state };
+}
+
+export function unregisterBotSeat(
+  inputState: GameState,
+  callerPlayerId: string,
+  targetPlayerId: string
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return {
+      ok: false,
+      state: inputState,
+      error: '遊戲已開始，無法移除電腦玩家',
+    };
+  }
+  if (callerPlayerId !== '0' && callerPlayerId !== targetPlayerId) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '僅房主或該電腦本人可移除席位',
+    };
+  }
+  const target = inputState.players[targetPlayerId];
+  if (!target) {
+    return { ok: false, state: inputState, error: '找不到指定的席位' };
+  }
+  if (!target.isBot) {
+    return { ok: false, state: inputState, error: '該席位並非電腦玩家' };
+  }
+
+  const state = cloneState(inputState);
+  const seatIdx = Math.max(0, state.turnOrder.indexOf(targetPlayerId));
+  const player = state.players[targetPlayerId];
+  player.isBot = false;
+  delete player.botConfig;
+  player.name = `玩家 ${seatIdx + 1}`;
+  if (state.joinedPlayerIds) {
+    state.joinedPlayerIds = state.joinedPlayerIds.filter(
+      (id) => id !== targetPlayerId
+    );
+  }
+  return { ok: true, state };
 }
 
 export function setLobbyAdvancedRules(
