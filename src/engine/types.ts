@@ -15,6 +15,21 @@ export type Period = 1 | 2 | 3;
 export type RoundNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type FloorNumber = 1 | 2 | 3 | 4;
 
+export type BotDifficulty = 'easy' | 'standard' | 'hard';
+
+export type BotArchetype =
+  | 'balanced'
+  | 'territory'
+  | 'building'
+  | 'character_venture'
+  | 'faith';
+
+export interface BotConfig {
+  difficulty: BotDifficulty;
+  archetype: BotArchetype;
+  thinkDelayMs?: number; // 預設 800ms，快速模式 250ms
+}
+
 export type GamePhase =
   | 'LOBBY'
   | 'SETUP_DRAFT'     // 進階模式：個人獎勵板塊挑選 ＋ 領袖卡輪抽
@@ -131,6 +146,8 @@ export interface PlayerState {
   timeBankRemaining: number;
   skippedFirstTurnThisRound?: boolean; // 第 2 時期懲罰 ex_2_7 追蹤
   period3FaithVp?: number;             // 第 3 時期教廷開示支持教會獲得的信仰勝利點數
+  isBot?: boolean;
+  botConfig?: BotConfig;
 }
 
 export interface ActionLogEntry {
@@ -404,6 +421,11 @@ export interface GameState {
   joinedPlayerIds?: string[];         // 等待大廳已入座連線的玩家 ID 列表
   setupDraft?: SetupDraftState;       // 進階模式：開局板塊挑選與領袖卡私密輪抽狀態
   turnMainActionDone?: boolean;       // 方案 A：本回合已放置棋子但尚有可用領袖行動時，等待玩家結束回合
+  lastPlacement?: {
+    playerId: string;
+    target: ActionTarget;
+    logId: string;
+  };
   finalScores?: PlayerScoreBreakdown[];
   winnerId?: string;
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronRight, Crown } from 'lucide-react';
+import { Bot, ChevronRight, Crown } from 'lucide-react';
 import type { GameState, PlayerColor, PlayerState } from '../../engine/types';
 import { Die3D, ResourceIcon, TowerMiniIcon } from './icons/GameIcons';
 
@@ -307,6 +307,20 @@ export const TurnOrderPanel: React.FC<{
                   </span>
                 </div>
 
+                {p.isBot && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 text-[9px] font-black px-1 py-0.2 rounded shrink-0 ${
+                      isActive
+                        ? 'bg-[#7c2d12] text-[#fde68a]'
+                        : 'bg-[#d9c396] text-[#3b2414]'
+                    }`}
+                    title="電腦玩家"
+                  >
+                    <Bot className="w-2.5 h-2.5" />
+                    AI
+                  </span>
+                )}
+
                 {isMe && (
                   <span
                     className={`text-[9px] font-black px-1 py-0.2 rounded shrink-0 ${
@@ -332,7 +346,9 @@ export const TurnOrderPanel: React.FC<{
                   }`}
                 >
                   {isActive
-                    ? G.phase === 'VATICAN_REPORT'
+                    ? p.isBot
+                      ? '🤖 思考中…'
+                      : G.phase === 'VATICAN_REPORT'
                       ? '教廷表決中'
                       : G.pendingActions.length > 0
                       ? '結算獎勵中'
@@ -421,6 +437,9 @@ export const VictoryScorePanel: React.FC<{
                 >
                   {p.name}
                 </span>
+                {p.isBot && (
+                  <Bot className="w-3 h-3 text-[#7c2d12] shrink-0" />
+                )}
               </div>
 
               <span className="text-sm font-black text-[#991b1b] tabular-nums shrink-0">
@@ -647,8 +666,13 @@ export const CompactScoreBar: React.FC<{
             >
               <span>{idx + 1}.</span>
               <WoodenTrackDisc player={p} isMe={isMe} size="xs" />
+              {p.isBot && <Bot className="w-3 h-3 shrink-0" />}
               <span>{p.name}</span>
-              {isActive && <span className="text-[10px]">◀</span>}
+              {isActive && (
+                <span className="text-[10px]">
+                  {p.isBot ? '思考中…' : '◀'}
+                </span>
+              )}
             </span>
           );
         })}

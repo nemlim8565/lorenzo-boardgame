@@ -12,6 +12,7 @@ import {
   pickDraftLeader,
   placeWorker,
   playLeader,
+  registerBotProfile,
   resolveBonusHarvest,
   resolveBonusProduction,
   resolveBonusTowerAction,
@@ -19,10 +20,12 @@ import {
   selectPersonalBonusTile,
   setLobbyAdvancedRules,
   startMatchFromLobby,
+  unregisterBotSeat,
   updatePlayerName,
 } from '../engine/reducers';
 import type {
   ActionDraft,
+  BotConfig,
   ColoredDie,
   CouncilPrivilegeOptionId,
   GameState,
@@ -375,6 +378,34 @@ export const LorenzoGame: Game<GameState> = {
       ignoreStaleStateID: true,
       move: ({ G, playerID }, name: string) => {
         return updatePlayerName(G, playerID, name);
+      },
+    },
+
+    registerBotProfile: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }, name: string, config: BotConfig) => {
+        const result = registerBotProfile(G, playerID, name, config);
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
+      },
+    },
+
+    unregisterBotSeat: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }, targetPlayerId?: string) => {
+        const result = unregisterBotSeat(
+          G,
+          playerID,
+          targetPlayerId ?? playerID
+        );
+        if (!result.ok) {
+          return INVALID_MOVE;
+        }
+        return result.state;
       },
     },
   },
