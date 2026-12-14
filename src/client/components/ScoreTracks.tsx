@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Bot, ChevronRight, Crown } from 'lucide-react';
+import { Bot, ChevronRight, Crown, Users } from 'lucide-react';
 import type { GameState, PlayerColor, PlayerState } from '../../engine/types';
 import { Die3D, ResourceIcon, TowerMiniIcon } from './icons/GameIcons';
 
@@ -220,7 +220,9 @@ const TrackCellTooltip: React.FC<{
 export const TurnOrderPanel: React.FC<{
   G: GameState;
   myPlayerID: string;
-}> = ({ G, myPlayerID }) => {
+  showOpponentPanel?: boolean;
+  onToggleOpponentPanel?: () => void;
+}> = ({ G, myPlayerID, showOpponentPanel = false, onToggleOpponentPanel }) => {
   const activePlayerId =
     G.phase === 'ACTION'
       ? G.pendingActions.length > 0
@@ -383,6 +385,22 @@ export const TurnOrderPanel: React.FC<{
             </motion.div>
           );
         })}
+
+        {onToggleOpponentPanel && (
+          <button
+            type="button"
+            onClick={onToggleOpponentPanel}
+            className={`w-full mt-1 py-1.5 px-2 rounded-lg border text-[11px] font-black inline-flex items-center justify-center gap-1 transition shadow-sm ${
+              showOpponentPanel
+                ? 'bg-[#3b2414] border-[#241308] text-[#fde68a]'
+                : 'bg-[#e8d5ac] hover:bg-[#dfc692] border-[#8f6c3d] text-[#3a2210]'
+            }`}
+            title="檢視所有對手的資源、已買發展卡與已打出領袖"
+          >
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            <span>{showOpponentPanel ? '收合對手詳情' : '對手卡片詳情'}</span>
+          </button>
+        )}
       </div>
     </section>
   );
@@ -483,9 +501,16 @@ export const DicePanel: React.FC<{ G: GameState }> = ({ G }) => (
 export const LeftHudColumn: React.FC<{
   G: GameState;
   myPlayerID: string;
-}> = ({ G, myPlayerID }) => (
+  showOpponentPanel?: boolean;
+  onToggleOpponentPanel?: () => void;
+}> = ({ G, myPlayerID, showOpponentPanel, onToggleOpponentPanel }) => (
   <aside className="hidden xl:flex flex-col gap-2 w-[138px] 2xl:w-[156px] shrink-0">
-    <TurnOrderPanel G={G} myPlayerID={myPlayerID} />
+    <TurnOrderPanel
+      G={G}
+      myPlayerID={myPlayerID}
+      showOpponentPanel={showOpponentPanel}
+      onToggleOpponentPanel={onToggleOpponentPanel}
+    />
     <VictoryScorePanel G={G} myPlayerID={myPlayerID} />
     <DicePanel G={G} />
   </aside>

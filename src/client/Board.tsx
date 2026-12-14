@@ -49,6 +49,7 @@ import {
   OpeningCeremonyOverlay,
   type CeremonyStep,
 } from './components/OpeningCeremonyOverlay';
+import { OpponentPanel } from './components/OpponentPanel';
 import { PersonalBoard } from './components/PersonalBoard';
 import { RulebookDrawer } from './components/RulebookDrawer';
 import {
@@ -128,6 +129,28 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [hoveredExcomm, setHoveredExcomm] =
     useState<ExcommunicationTile | null>(null);
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
+  const [showOpponentPanel, setShowOpponentPanel] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('lorenzo_opponent_panel_open_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const setOpponentPanelOpen = (next: boolean | ((v: boolean) => boolean)) => {
+    setShowOpponentPanel((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      try {
+        localStorage.setItem(
+          'lorenzo_opponent_panel_open_v1',
+          resolved ? '1' : '0'
+        );
+      } catch {
+        // ignore storage errors
+      }
+      return resolved;
+    });
+  };
 
   useEffect(() => {
     if (!showInfoDrawer) setPinnedLogCard(null);
@@ -714,8 +737,10 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             isConnected={isConnected}
             isSpectator={isSpectator}
             spectatorCount={spectatorCount}
+            showOpponentPanel={showOpponentPanel}
             showInfoDrawer={showInfoDrawer}
             showRulebook={showRulebook}
+            onToggleOpponentPanel={() => setOpponentPanelOpen((v) => !v)}
             onToggleInfoDrawer={() => {
               setShowRulebook(false);
               setShowInfoDrawer((v) => !v);
@@ -765,7 +790,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
           <div className="w-full overflow-x-auto pb-1">
             <div className="flex items-stretch gap-2">
-              <LeftHudColumn G={G} myPlayerID={myPlayerID} />
+              <LeftHudColumn
+                G={G}
+                myPlayerID={myPlayerID}
+                showOpponentPanel={showOpponentPanel}
+                onToggleOpponentPanel={() => setOpponentPanelOpen((v) => !v)}
+              />
               <div className="flex-1 min-w-0">
                 <MainBoard
                   G={G}
@@ -932,6 +962,17 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* 左側滑出可收合對手資訊面板（7 項資源、四色發展卡明細、已打出領袖卡） */}
+        <OpponentPanel
+          G={G}
+          myPlayerID={myPlayerID}
+          isSpectator={isSpectator}
+          matchData={matchData}
+          open={showOpponentPanel}
+          onClose={() => setOpponentPanelOpen(false)}
+          onHoverCard={setHoveredCard}
+        />
 
         {/* 側邊滑出雕刻木框羊皮紙卷軸：場上家族勢力總覽 ＋ 行動紀錄 */}
         <AnimatePresence>

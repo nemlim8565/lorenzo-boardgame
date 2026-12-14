@@ -18,8 +18,10 @@ interface TopBarProps {
   isConnected: boolean;
   isSpectator?: boolean;
   spectatorCount?: number;
+  showOpponentPanel?: boolean;
   showInfoDrawer: boolean;
   showRulebook: boolean;
+  onToggleOpponentPanel?: () => void;
   onToggleInfoDrawer: () => void;
   onToggleRulebook: () => void;
   onLeave: () => void;
@@ -38,8 +40,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   isConnected,
   isSpectator = false,
   spectatorCount = 0,
+  showOpponentPanel = false,
   showInfoDrawer,
   showRulebook,
+  onToggleOpponentPanel,
   onToggleInfoDrawer,
   onToggleRulebook,
   onLeave,
@@ -148,8 +152,26 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
 
-          {/* 右段：說明書 ＋ 勢力與紀錄 ＋ 房號 ＋ 離開 */}
+          {/* 右段：對手資訊 ＋ 說明書 ＋ 勢力與紀錄 ＋ 房號 ＋ 離開 */}
           <div className="flex items-center gap-1.5">
+            {onToggleOpponentPanel && (
+              <button
+                type="button"
+                onClick={onToggleOpponentPanel}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-extrabold transition ${
+                  showOpponentPanel
+                    ? 'bg-[#3b2414] border-[#24140a] text-[#fde68a]'
+                    : 'bg-[#e6d3ab] hover:bg-[#dbc18c] border-[#7c5a34] text-[#3a2210]'
+                }`}
+                title="展開／收合左側對手發展卡、資源與領袖面板"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {isSpectator ? '全場資訊' : '對手資訊'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleRulebook}
