@@ -60,7 +60,15 @@ bash /opt/lorenzo-boardgame/deploy/setup_gcp_vm.sh
 
 ---
 
-## 五、常用維運指令
+## 五、日誌自動清理與記憶體防護
+
+部署腳本 `deploy/setup_gcp_vm.sh` 與 `deploy/lorenzo.service` 已內建長期運行防護，避免 1 GB RAM 與磁碟被塞滿：
+- **系統日誌自動輪替**：自動寫入 `/etc/systemd/journald.conf.d/99-lorenzo-limit.conf`，限制 `systemd-journald` 最多佔用 **`200 MB`** 且最長保留 **`14 天`**，超過自動清理；Caddy 預設不寫獨立檔案型 access log。
+- **後端記憶體安全閥**：`lorenzo.service` 設定 `MemoryMax=400M`，若長期未重啟累積舊房間狀態導致記憶體接近上限，會自動安全重啟釋放記憶體。
+
+---
+
+## 六、常用維運指令
 
 ```bash
 # 查看後端即時日誌
