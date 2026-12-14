@@ -196,13 +196,12 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
 
             {/* 玩家席位清單（房主可踢除離線／幽靈席位或管理電腦玩家） */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
-                  <Users className="w-4 h-4 text-[#8c4b0f]" />
-                  <span>家族席位</span>
-                </div>
-
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-black text-[#3a2210]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#8c4b0f]" />
+                    <span>家族席位</span>
+                  </span>
                   {(spectatorCount > 0 || isSpectator) && (
                     <span
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ede9fe] border border-[#7c3aed]/60 text-[#4c1d95] text-[11px] font-black"
@@ -212,23 +211,23 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                       目前觀戰 {spectatorCount} 人
                     </span>
                   )}
-
-                  {isHost && !allJoined && onFillBots && (
-                    <button
-                      type="button"
-                      disabled={botBusy}
-                      onClick={onFillBots}
-                      className="px-2.5 py-1 rounded-lg bg-[#3b2414] hover:bg-[#52321c] disabled:opacity-50 border border-[#d6b272] text-[#fde68a] text-[11px] font-black inline-flex items-center gap-1 transition shadow-sm"
-                    >
-                      {botBusy ? (
-                        <RefreshCw className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Bot className="w-3.5 h-3.5" />
-                      )}
-                      一鍵補滿電腦
-                    </button>
-                  )}
                 </div>
+
+                {isHost && !allJoined && onFillBots && (
+                  <button
+                    type="button"
+                    disabled={botBusy}
+                    onClick={onFillBots}
+                    className="px-2.5 py-1 rounded-lg bg-[#3b2414] hover:bg-[#52321c] disabled:opacity-50 border border-[#d6b272] text-[#fde68a] text-[11px] font-black inline-flex items-center gap-1 transition shadow-sm"
+                  >
+                    {botBusy ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Bot className="w-3.5 h-3.5" />
+                    )}
+                    一鍵補滿電腦
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
