@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core';
 import type { BoardProps } from 'boardgame.io/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Bot, Church, ScrollText, Users, X } from 'lucide-react';
+import { Bot, CheckCircle2, Church, Crown, ScrollText, Users, X } from 'lucide-react';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
 import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
@@ -932,35 +932,53 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           )}
         </AnimatePresence>
 
-        {/* 錯誤回饋羊皮紙警示條 */}
+        {/* 方案 A：已放置家族成員且尚有可操作領袖時，於畫面正中央顯示無暗底醒目提醒卡片，防止忘記按結束回合 */}
         <AnimatePresence>
-          {errorReasons.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[min(600px,92vw)] rounded-xl bg-[#fbe4dc] border-2 border-[#8c1d18] px-4 py-2.5 flex items-start justify-between gap-3 shadow-2xl text-[#4a0e0b]"
-            >
-              <div className="flex items-start gap-2">
-                <AlertCircle className="w-5 h-5 text-[#991b1b] shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <div className="text-xs font-extrabold">無法放置於此格：</div>
-                  <ul className="list-disc list-inside text-xs font-semibold space-y-0.5">
-                    {errorReasons.map((reason, idx) => (
-                      <li key={idx}>{reason}</li>
-                    ))}
-                  </ul>
-                </div>
+          {isMyActionTurn &&
+            G.turnMainActionDone &&
+            G.pendingActions.length === 0 &&
+            !showLeaderTray &&
+            ceremonyQueue.length === 0 && (
+              <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                  transition={{ duration: 0.18 }}
+                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-[#fde047]/85 max-w-md w-full"
+                >
+                  <div className="parchment-scroll rounded-xl px-4 py-3.5 space-y-3 text-center">
+                    <div className="flex items-center justify-center gap-2 text-[#78350f]">
+                      <Crown className="w-5 h-5 text-[#c9881b] shrink-0" />
+                      <span className="text-sm font-black tracking-wide">
+                        尚有可發動或打出的領袖卡
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-[#4b2e16] leading-relaxed">
+                      本回合已放置家族成員，你可以開啟領袖面板操作領袖卡，或直接結束回合交給下一位玩家。
+                    </p>
+                    <div className="flex items-center justify-center gap-3 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowLeaderTray(true)}
+                        className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#6b3410] to-[#4a2208] hover:from-[#803f14] hover:to-[#5a290a] border-2 border-[#facc15] text-[#fef08a] font-black text-xs inline-flex items-center gap-1.5 shadow transition"
+                      >
+                        <Crown className="w-4 h-4" />
+                        開啟領袖卡
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleEndTurnAfterMain}
+                        className="px-5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] border-2 border-[#fde047] text-white font-black text-xs inline-flex items-center gap-1.5 shadow-md transition"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-[#fde047]" />
+                        結束回合
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
               </div>
-              <button
-                type="button"
-                onClick={() => setErrorReasons([])}
-                className="p-1 rounded hover:bg-rose-200 text-[#8c1d18]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </motion.div>
-          )}
+            )}
         </AnimatePresence>
 
         {/* 全幅 2D 實體桌遊主桌面：左上玩家狀態與勝利點數 ＋ 中央四座高塔與行動區 ＋ 右側軍事軌 */}
@@ -1002,6 +1020,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           isDraggingPawn={draggingPawn !== null}
           leaderOpen={showLeaderTray}
           readOnly={isSpectator}
+          errorReasons={errorReasons}
+          onClearError={() => setErrorReasons([])}
           canPreMove={canPreMove}
           preMove={preMove}
           preMovePausedForLeader={preMovePausedForLeader}
@@ -1038,6 +1058,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onPlayLeader={handlePlayLeader}
           onActivateLeader={handleActivateLeader}
           onDiscardLeader={handleDiscardLeader}
+          onEndTurnAfterMain={handleEndTurnAfterMain}
         />
 
         {/* 等待大廳：全屏覆蓋，2-4 人全數入座後由房主開啟對局（含說明書、離開、觀戰人數、房主踢人與電腦玩家管理） */}

@@ -1734,6 +1734,31 @@ export function declinePendingAction(
     return { ok: true, state };
   }
 
+  if (typeof pending.payload.activatedLeaderId === 'string') {
+    const state = cloneState(inputState);
+    const player = state.players[playerId];
+    const activatedLeaderId = pending.payload.activatedLeaderId;
+    const leaderInst = player.leaders.find(
+      (l) =>
+        l.leaderId === activatedLeaderId &&
+        l.status === 'played' &&
+        l.usedThisRound
+    );
+    if (!leaderInst) {
+      return { ok: false, state: inputState, error: '找不到對應的已啟動領袖卡' };
+    }
+    leaderInst.usedThisRound = false;
+    state.pendingActions.shift();
+    pushLog(
+      state,
+      `${player.name} 取消啟動領袖「${String(
+        pending.payload.sourceName ?? activatedLeaderId
+      ).replace(/^領袖：/, '')}」，保留本輪使用次數`,
+      playerId
+    );
+    return { ok: true, state };
+  }
+
   if (
     pending.type !== 'BONUS_TOWER_ACTION' &&
     pending.type !== 'BONUS_HARVEST' &&
@@ -2452,6 +2477,7 @@ export function activateLeader(
           count: effDef.effect.count,
           mustBeDifferent: effDef.effect.mustBeDifferent,
           sourceName: `領袖：${displayName}`,
+          activatedLeaderId: leaderId,
         },
       });
       pushLog(
@@ -2469,6 +2495,7 @@ export function activateLeader(
         payload: {
           baseValue: effDef.effect.baseValue,
           sourceName: `領袖：${displayName}`,
+          activatedLeaderId: leaderId,
         },
       });
       pushLog(
@@ -2486,6 +2513,7 @@ export function activateLeader(
         payload: {
           baseValue: effDef.effect.baseValue,
           sourceName: `領袖：${displayName}`,
+          activatedLeaderId: leaderId,
         },
       });
       pushLog(

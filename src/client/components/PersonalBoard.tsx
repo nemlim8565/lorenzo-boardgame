@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -56,6 +57,8 @@ interface PersonalBoardProps {
   isDraggingPawn?: boolean;
   leaderOpen?: boolean;
   readOnly?: boolean;
+  errorReasons?: string[];
+  onClearError?: () => void;
   canPreMove?: boolean;
   preMove?: PreMoveIntent | null;
   preMovePausedForLeader?: boolean;
@@ -137,6 +140,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   isDraggingPawn = false,
   leaderOpen = false,
   readOnly = false,
+  errorReasons = [],
+  onClearError,
   canPreMove = false,
   preMove = null,
   preMovePausedForLeader = false,
@@ -835,6 +840,39 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          {/* 中央空白處：遊戲內錯誤回饋訊息（不遮擋主圖板、鎖高不撐開托盤、5 秒自動淡出） */}
+          <div className="flex-1 min-w-[180px] flex items-center justify-center px-1">
+            <AnimatePresence>
+              {errorReasons.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                  transition={{ duration: 0.16 }}
+                  title={errorReasons.join('；')}
+                  className="w-full max-w-[560px] max-h-[54px] rounded-lg bg-[#fbe4dc] border-2 border-[#8c1d18] px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-lg text-[#4a0e0b]"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AlertCircle className="w-4 h-4 text-[#991b1b] shrink-0" />
+                    <span className="text-[11px] font-extrabold leading-snug line-clamp-2">
+                      {errorReasons.join('；')}
+                    </span>
+                  </div>
+                  {onClearError && (
+                    <button
+                      type="button"
+                      onClick={onClearError}
+                      className="p-0.5 rounded hover:bg-rose-200 text-[#8c1d18] shrink-0"
+                      title="關閉提示"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* 右段：4 枚放大版立體圓柱木質家族成員棋子凹槽 */}

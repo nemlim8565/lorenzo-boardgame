@@ -613,4 +613,50 @@ describe('Milestone 3：進階個人獎勵板塊、20 張領袖卡與防作弊�
     expect(res.ok).toBe(true);
     expect(res.state.players['0'].resources.coin).toBe(coinBefore + 4);
   });
+
+  it('15. 啟動會彈窗的領袖（斯福爾扎／達文西／貢扎加）後點擊取消，應還原 usedThisRound 且不中斷回合', () => {
+    const rng = makeDeterministicRng(777);
+    const state = createInitialState({
+      playerIds: ['0', '1'],
+      playerNames: { '0': '玩家一', '1': '玩家二' },
+      settings: { useAdvancedRules: true },
+      rng,
+    });
+    state.phase = 'ACTION';
+    state.turnOrder = ['0', '1'];
+    state.currentPlayerIndex = 0;
+    state.players['0'].leaders = [
+      { leaderId: 'ldr_francesco_sforza', status: 'played', usedThisRound: false },
+      { leaderId: 'ldr_leonardo_da_vinci', status: 'played', usedThisRound: false },
+      { leaderId: 'ldr_ludovico_iii_gonzaga', status: 'played', usedThisRound: false },
+    ];
+
+    // 1. 斯福爾扎（免費收成）啟動 → 取消 → usedThisRound 恢復 false
+    const actHarvest = activateLeader(state, '0', 'ldr_francesco_sforza');
+    expect(actHarvest.ok).toBe(true);
+    expect(actHarvest.state.pendingActions[0].type).toBe('BONUS_HARVEST');
+    expect(actHarvest.state.players['0'].leaders[0].usedThisRound).toBe(true);
+    const cancelHarvest = declinePendingAction(actHarvest.state, '0', rng);
+    expect(cancelHarvest.ok).toBe(true);
+    expect(cancelHarvest.state.pendingActions).toHaveLength(0);
+    expect(cancelHarvest.state.players['0'].leaders[0].usedThisRound).toBe(false);
+    expect(cancelHarvest.state.turnOrder[cancelHarvest.state.currentPlayerIndex]).toBe('0');
+
+    // 2. 達文西（免費生產）啟動 → 取消 → usedThisRound 恢復 false
+    const actProd = activateLeader(cancelHarvest.state, '0', 'ldr_leonardo_da_vinci');
+    expect(actProd.ok).toBe(true);
+    expect(actProd.state.pendingActions[0].type).toBe('BONUS_PRODUCTION');
+    const cancelProd = declinePendingAction(actProd.state, '0', rng);
+    expect(cancelProd.ok).toBe(true);
+    expect(cancelProd.state.players['0'].leaders[1].usedThisRound).toBe(false);
+
+    // 3. 貢扎加（議會特權）啟動 → 取消 → usedThisRound 恢復 false
+    const actPriv = activateLeader(cancelProd.state, '0', 'ldr_ludovico_iii_gonzaga');
+    expect(actPriv.ok).toBe(true);
+    expect(actPriv.state.pendingActions[0].type).toBe('COUNCIL_PRIVILEGE');
+    const cancelPriv = declinePendingAction(actPriv.state, '0', rng);
+    expect(cancelPriv.ok).toBe(true);
+    expect(cancelPriv.state.pendingActions).toHaveLength(0);
+    expect(cancelPriv.state.players['0'].leaders[2].usedThisRound).toBe(false);
+  });
 });

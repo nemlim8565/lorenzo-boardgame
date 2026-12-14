@@ -200,6 +200,8 @@ export const Modals: React.FC<ModalsProps> = ({
     const sourceName = String(pending.payload.sourceName ?? '');
     const canCancelLeaderDiscard =
       isMine && typeof pending.payload.discardedLeaderId === 'string';
+    const canCancelLeaderActivate =
+      isMine && typeof pending.payload.activatedLeaderId === 'string';
 
     const toggleOption = (id: CouncilPrivilegeOptionId) => {
       if (selectedPrivileges.includes(id)) {
@@ -308,18 +310,22 @@ export const Modals: React.FC<ModalsProps> = ({
                       已選擇 {selectedPrivileges.length} / {count} 項
                     </span>
                     <div className="flex items-center gap-2">
-                      {canCancelLeaderDiscard && (
+                      {(canCancelLeaderDiscard || canCancelLeaderActivate) && (
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedPrivileges([]);
                             onDeclinePending();
                           }}
-                          title="取消棄置領袖卡並收回手牌"
+                          title={
+                            canCancelLeaderActivate
+                              ? '取消本次領袖發動並保留使用次數'
+                              : '取消棄置領袖卡並收回手牌'
+                          }
                           className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-[#d8be89] border-2 border-[#7c5a34] text-[#3a2210] font-black text-sm inline-flex items-center gap-1 transition"
                         >
                           <Undo2 className="w-4 h-4" />
-                          取消
+                          {canCancelLeaderActivate ? '取消發動' : '取消'}
                         </button>
                       )}
                       <button
@@ -1010,9 +1016,21 @@ export const Modals: React.FC<ModalsProps> = ({
                         setBonusProdChoices({});
                         onDeclinePending();
                       }}
-                      className="px-4 py-2 rounded-xl bg-[#e2cca0] hover:bg-[#d4b781] border-2 border-[#6d4c2a] text-xs font-black text-[#3a2210]"
+                      title={
+                        typeof pending.payload.activatedLeaderId === 'string'
+                          ? '取消本次領袖發動並保留本輪使用次數'
+                          : undefined
+                      }
+                      className="px-4 py-2 rounded-xl bg-[#e2cca0] hover:bg-[#d4b781] border-2 border-[#6d4c2a] text-xs font-black text-[#3a2210] inline-flex items-center gap-1.5 transition"
                     >
-                      放棄
+                      {typeof pending.payload.activatedLeaderId === 'string' ? (
+                        <>
+                          <Undo2 className="w-3.5 h-3.5" />
+                          取消發動
+                        </>
+                      ) : (
+                        '放棄'
+                      )}
                     </button>
                     <button
                       type="button"

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronDown,
   Crown,
   Play,
@@ -27,6 +28,7 @@ interface LeaderTrayProps {
   onPlayLeader: (leaderId: string, options?: { copiedLeaderId?: string }) => void;
   onActivateLeader: (leaderId: string, options?: { dieColor?: ColoredDie }) => void;
   onDiscardLeader: (leaderId: string) => void;
+  onEndTurnAfterMain?: () => void;
 }
 
 export const LeaderTray: React.FC<LeaderTrayProps> = ({
@@ -38,6 +40,7 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
   onPlayLeader,
   onActivateLeader,
   onDiscardLeader,
+  onEndTurnAfterMain,
 }) => {
   const me = G.players[myPlayerID];
   const [pickingCopyFor, setPickingCopyFor] = useState<string | null>(null);
@@ -105,14 +108,26 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                         : `領袖卡 · 已打出 ${playedLeaders.length} 張 · 手牌 ${handLeaders.length} 張`}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="p-1 rounded bg-[#2b170a]/70 hover:bg-[#6b4122] text-[#fde68a]"
-                    title="收合領袖面板"
-                  >
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {canActLeader && G.turnMainActionDone && onEndTurnAfterMain && (
+                      <button
+                        type="button"
+                        onClick={onEndTurnAfterMain}
+                        className="px-3 py-1 rounded-lg bg-[#15803d] hover:bg-[#166534] border border-[#fde047] text-white text-xs font-black inline-flex items-center gap-1 shadow transition"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#fde047]" />
+                        結束回合
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="p-1 rounded bg-[#2b170a]/70 hover:bg-[#6b4122] text-[#fde68a]"
+                      title="收合領袖面板"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-3 space-y-3 overflow-y-auto">
