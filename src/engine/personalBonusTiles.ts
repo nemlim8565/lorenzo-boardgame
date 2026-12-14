@@ -8,35 +8,35 @@ export const BASIC_PERSONAL_BONUS_TILE: PersonalBonusTile = {
   productionGain: { coin: 2, military: 1 },
 };
 
-// 進階模式 4 組非對稱個人獎勵板塊（開局依反向初始順位輪流挑選）
+// 進階模式 4 組官方非對稱個人獎勵板塊（對齊 Cranio Creations / CMON 官方規則書第 12 頁，開局依反向初始順位輪流挑選）
 export const ADVANCED_PERSONAL_BONUS_TILES: PersonalBonusTile[] = [
   {
     id: 'adv_tile_1',
     name: '商貿工坊板塊',
     isAdvanced: true,
-    harvestGain: { wood: 1, stone: 1, servant: 1 },
-    productionGain: { coin: 2, military: 1 },
+    harvestGain: { wood: 1, stone: 1, military: 1 },
+    productionGain: { servant: 1, coin: 2 },
   },
   {
     id: 'adv_tile_2',
     name: '軍備領主板塊',
     isAdvanced: true,
-    harvestGain: { servant: 1, military: 2 },
-    productionGain: { wood: 1, stone: 1, coin: 1 },
+    harvestGain: { wood: 1, stone: 1, coin: 1 },
+    productionGain: { servant: 1, military: 2 },
   },
   {
     id: 'adv_tile_3',
-    name: '修道院派板塊',
+    name: '僕役工坊板塊',
     isAdvanced: true,
-    harvestGain: { wood: 1, stone: 1, faith: 1 },
-    productionGain: { coin: 2, servant: 1 },
+    harvestGain: { wood: 1, stone: 1, military: 1 },
+    productionGain: { servant: 2, coin: 1 },
   },
   {
     id: 'adv_tile_4',
     name: '城邦總督板塊',
     isAdvanced: true,
-    harvestGain: { wood: 1, coin: 1, servant: 1 },
-    productionGain: { stone: 1, military: 1, faith: 1 },
+    harvestGain: { wood: 1, stone: 1, servant: 1 },
+    productionGain: { military: 2, coin: 1 },
   },
 ];
 
