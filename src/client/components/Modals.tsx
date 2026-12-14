@@ -1028,17 +1028,17 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
-  // 5. 教廷開示彈窗（教廷紅金大教堂風格）
+  // 5. 教廷開示彈窗（教廷紅金大教堂風格；僅對尚待抉擇的本人顯示，其他人不跳等待視窗遮擋圖板）
   if (G.phase === 'VATICAN_REPORT') {
     const myVaticanAction = G.pendingActions.find(
       (pa) => pa.type === 'VATICAN_DECISION' && pa.playerId === myPlayerID
     );
-    const activeVatican = myVaticanAction ?? pending;
-    const vaticanOwnerName =
-      G.players[activeVatican.playerId]?.name ?? activeVatican.playerId;
-    const requiredFaith = Number(activeVatican.payload.requiredFaith ?? 3);
-    const currentFaith = Number(activeVatican.payload.currentFaith ?? 0);
-    const vpReward = Number(activeVatican.payload.vpReward ?? 0);
+    if (!myVaticanAction) {
+      return null;
+    }
+    const requiredFaith = Number(myVaticanAction.payload.requiredFaith ?? 3);
+    const currentFaith = Number(myVaticanAction.payload.currentFaith ?? 0);
+    const vpReward = Number(myVaticanAction.payload.vpReward ?? 0);
     const currentTile = getExcommunicationById(
       G.excommunicationTiles[G.period - 1]
     );
@@ -1083,54 +1083,44 @@ export const Modals: React.FC<ModalsProps> = ({
                 </div>
               )}
 
-              {!myVaticanAction ? (
-                <p className="text-sm font-bold text-[#3a2210] py-4 text-center">
-                  正在等待{' '}
-                  <strong className="text-[#8c4b0f]">{vaticanOwnerName}</strong>{' '}
-                  做出教廷開示決定…
-                </p>
-              ) : (
-                <>
-                  <div className="flex items-center justify-center gap-3 py-1 text-sm font-black text-[#2b170a]">
-                    <span>你目前持有</span>
-                    <ResourceIcon type="faith" value={currentFaith} size={32} />
-                    <span>已達教廷門檻，請抉擇：</span>
-                  </div>
+              <div className="flex items-center justify-center gap-3 py-1 text-sm font-black text-[#2b170a]">
+                <span>你目前持有</span>
+                <ResourceIcon type="faith" value={currentFaith} size={32} />
+                <span>已達教廷門檻，請抉擇：</span>
+              </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onVaticanDecision(true)}
-                      className="p-3.5 rounded-xl border-2 border-[#166534] bg-[#e2f2e6] hover:bg-[#d1ebd8] text-left space-y-1.5 transition shadow-sm"
-                    >
-                      <div className="font-black text-sm text-[#14532d] flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1">
-                          <Award className="w-4 h-4" />
-                          支持教會
-                        </span>
-                        <ResourceIcon type="vp" value={vpReward} size={30} />
-                      </div>
-                      <p className="text-xs font-semibold text-[#234d31]">
-                        信仰點數歸零，立即獲得 {vpReward} 點勝利點數並免受絕罰。
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onVaticanDecision(false)}
-                      className="p-3.5 rounded-xl border-2 border-[#991b1b] bg-[#fce8e6] hover:bg-[#f7d5d1] text-left space-y-1.5 transition shadow-sm"
-                    >
-                      <div className="font-black text-sm text-[#7f1d1d]">
-                        拒絕支持
-                      </div>
-                      <p className="text-xs font-semibold text-[#5c1c1c]">
-                        保留全部 {currentFaith} 點信仰點數，但承受「
-                        {currentTile?.name ?? `第 ${G.period} 時期絕罰`}」。
-                      </p>
-                    </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onVaticanDecision(true)}
+                  className="p-3.5 rounded-xl border-2 border-[#166534] bg-[#e2f2e6] hover:bg-[#d1ebd8] text-left space-y-1.5 transition shadow-sm"
+                >
+                  <div className="font-black text-sm text-[#14532d] flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1">
+                      <Award className="w-4 h-4" />
+                      支持教會
+                    </span>
+                    <ResourceIcon type="vp" value={vpReward} size={30} />
                   </div>
-                </>
-              )}
+                  <p className="text-xs font-semibold text-[#234d31]">
+                    信仰點數歸零，立即獲得 {vpReward} 點勝利點數並免受絕罰。
+                  </p>
+                </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onVaticanDecision(false)}
+                    className="p-3.5 rounded-xl border-2 border-[#991b1b] bg-[#fce8e6] hover:bg-[#f7d5d1] text-left space-y-1.5 transition shadow-sm"
+                  >
+                    <div className="font-black text-sm text-[#7f1d1d]">
+                      拒絕支持
+                    </div>
+                    <p className="text-xs font-semibold text-[#5c1c1c]">
+                      保留全部 {currentFaith} 點信仰點數，但承受「
+                      {currentTile?.name ?? `第 ${G.period} 時期絕罰`}」。
+                    </p>
+                  </button>
+                </div>
             </div>
           </div>
         </div>
