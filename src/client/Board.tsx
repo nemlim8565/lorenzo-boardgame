@@ -189,7 +189,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     }, 5000);
     return () => window.clearTimeout(timer);
   }, [botError]);
-  const [botThinkDelayMs, setBotThinkDelayMs] = useState<number>(10000);
+  const [botThinkDelayMs, setBotThinkDelayMs] = useState<number>(3000);
   const [recentBotTarget, setRecentBotTarget] = useState<ActionTarget | null>(
     null
   );

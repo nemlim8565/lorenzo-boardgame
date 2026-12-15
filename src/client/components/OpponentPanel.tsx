@@ -260,48 +260,51 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
                       </div>
                     </button>
 
-                    {/* 展開內容 */}
-                    {!isCollapsed && (
-                      <div className="p-2.5 space-y-2.5">
-                        {/* 1. 當前 7 項資源 ＋ 個人獎勵板塊收成／生產圖示 */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                          <div className="flex items-center gap-1.5">
-                            {ALL_RESOURCES.map((res) => (
-                              <ResourceIcon
-                                key={res}
-                                type={res}
-                                value={p.resources[res]}
-                                size={res === 'vp' || res === 'military' ? 30 : 27}
-                              />
-                            ))}
-                          </div>
+                    {/* 1. 當前 7 項基礎資源（收合後仍常駐可見） */}
+                    <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-[#f8eed6]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ALL_RESOURCES.map((res) => (
+                          <ResourceIcon
+                            key={res}
+                            type={res}
+                            value={p.resources[res]}
+                            size={res === 'vp' || res === 'military' ? 28 : 25}
+                          />
+                        ))}
+                      </div>
 
-                          <div className="flex items-center gap-2 rounded-lg bg-[#efe0bd] border border-[#bfa06e] px-2 py-1">
-                            <div
-                              className="flex items-center gap-1"
-                              title={`${bonusTile.name} — 收成獎勵`}
-                            >
-                              <HarvestIcon size={18} />
-                              <ResourceBundleIcons
-                                bundle={bonusTile.harvestGain}
-                                size={18}
-                                compact
-                              />
-                            </div>
-                            <div className="w-[1px] h-4 bg-[#bfa06e]" />
-                            <div
-                              className="flex items-center gap-1"
-                              title={`${bonusTile.name} — 生產獎勵`}
-                            >
-                              <ProductionIcon size={18} />
-                              <ResourceBundleIcons
-                                bundle={bonusTile.productionGain}
-                                size={18}
-                                compact
-                              />
-                            </div>
+                      {!isCollapsed && (
+                        <div className="flex items-center gap-2 rounded-lg bg-[#efe0bd] border border-[#bfa06e] px-2 py-1 shrink-0">
+                          <div
+                            className="flex items-center gap-1"
+                            title={`${bonusTile.name} — 收成獎勵`}
+                          >
+                            <HarvestIcon size={18} />
+                            <ResourceBundleIcons
+                              bundle={bonusTile.harvestGain}
+                              size={18}
+                              compact
+                            />
+                          </div>
+                          <div className="w-[1px] h-4 bg-[#bfa06e]" />
+                          <div
+                            className="flex items-center gap-1"
+                            title={`${bonusTile.name} — 生產獎勵`}
+                          >
+                            <ProductionIcon size={18} />
+                            <ResourceBundleIcons
+                              bundle={bonusTile.productionGain}
+                              size={18}
+                              compact
+                            />
                           </div>
                         </div>
+                      )}
+                    </div>
+
+                    {/* 展開內容 */}
+                    {!isCollapsed && (
+                      <div className="px-2.5 pb-2.5 pt-1 space-y-2.5 border-t border-[#e5d4b0]">
 
                         {/* 2. 四色發展卡區（比照個人面板直接以 CardVisual mini 呈現完整能力圖示） */}
                         <div className="space-y-1.5">

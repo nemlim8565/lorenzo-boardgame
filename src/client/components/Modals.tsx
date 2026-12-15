@@ -715,15 +715,24 @@ export const Modals: React.FC<ModalsProps> = ({
                     </div>
                   )}
 
-                  {/* 底部操作列：反悔復原（Undo）置於最左、確認拿取置於最右，拉開距離避免誤觸 */}
+                  {/* 底部操作列：Undo 置於最左（直接執行不跳確認）、確認置於最右 */}
                   <div className="flex items-center justify-between gap-4 pt-1">
                     <button
                       type="button"
-                      onClick={() => setConfirmDeclineTower(true)}
+                      onClick={() => {
+                        if (G.canUndoMainAction) {
+                          setBonusTowerPick(null);
+                          setBonusServants(0);
+                          onHoverCard?.(null);
+                          onUndoMainAction();
+                        } else {
+                          setConfirmDeclineTower(true);
+                        }
+                      }}
                       className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-rose-100 border-2 border-[#8c1d18]/60 text-xs font-black text-[#7f1d1d] inline-flex items-center gap-1.5 transition"
                     >
                       <Undo2 className="w-3.5 h-3.5" />
-                      {G.canUndoMainAction ? '反悔復原（Undo）' : '放棄本次免費拿卡'}
+                      {G.canUndoMainAction ? 'Undo' : '放棄'}
                     </button>
 
                     <button
@@ -743,7 +752,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       }}
                       className="px-6 py-2 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-40 border-2 border-[#0e2d52] text-white font-black text-sm shadow-md transition"
                     >
-                      確認免費拿取
+                      確認
                     </button>
                   </div>
                 </>

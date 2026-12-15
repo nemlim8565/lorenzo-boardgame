@@ -505,6 +505,7 @@ export const LeftHudColumn: React.FC<{
   onToggleOpponentPanel?: () => void;
 }> = ({ G, myPlayerID, showOpponentPanel, onToggleOpponentPanel }) => (
   <aside className="hidden xl:flex flex-col gap-2 w-[138px] 2xl:w-[156px] shrink-0">
+    <DicePanel G={G} />
     <TurnOrderPanel
       G={G}
       myPlayerID={myPlayerID}
@@ -512,7 +513,6 @@ export const LeftHudColumn: React.FC<{
       onToggleOpponentPanel={onToggleOpponentPanel}
     />
     <VictoryScorePanel G={G} myPlayerID={myPlayerID} />
-    <DicePanel G={G} />
   </aside>
 );
 

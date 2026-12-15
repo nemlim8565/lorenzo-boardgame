@@ -78,7 +78,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   matchData,
   botBusy = false,
   botError = '',
-  botThinkDelayMs = 10000,
+  botThinkDelayMs = 3000,
   onToggleAdvancedRules,
   onStartMatch,
   onKickPlayer,
@@ -290,11 +290,11 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] font-bold text-[#6d4c2a]">
-                              {isBot
-                                ? `${BOT_DIFFICULTY_LABELS[botDiff]} · ${BOT_ARCHETYPE_LABELS[botArch]}`
-                                : '開局隨機抽籤決定順位'}
-                            </div>
+                            {isBot && (
+                              <div className="text-[10px] font-bold text-[#6d4c2a]">
+                                {BOT_DIFFICULTY_LABELS[botDiff]} · {BOT_ARCHETYPE_LABELS[botArch]}
+                              </div>
+                            )}
                           </div>
                         </div>
 
