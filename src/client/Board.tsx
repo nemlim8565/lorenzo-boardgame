@@ -702,10 +702,11 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     openDraftForTarget(pawn, target, suggested);
   };
 
-  const handleConfirmDraft = () => {
-    if (!activeDraft) return;
+  const handleConfirmDraft = (overrideDraft?: ActionDraft) => {
+    const finalDraft = overrideDraft ?? activeDraft;
+    if (!finalDraft) return;
     if (!isMyActionTurn && canPreMove) {
-      const built = buildPreMoveIntent(G, myPlayerID, activeDraft);
+      const built = buildPreMoveIntent(G, myPlayerID, finalDraft);
       if (!built.ok) {
         setErrorReasons(built.reasons);
         return;
@@ -721,7 +722,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
       return;
     }
 
-    const validation = validateAction(G, myPlayerID, activeDraft);
+    const validation = validateAction(G, myPlayerID, finalDraft);
     if (!validation.isValid) {
       setErrorReasons(validation.reasons);
       return;
@@ -729,7 +730,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     setErrorReasons([]);
     setPreMove(null);
     setPreMovePausedForLeader(false);
-    moves.placeWorker(activeDraft);
+    moves.placeWorker(finalDraft);
     setActiveDraft(null);
   };
 
@@ -1359,6 +1360,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
               onChangeDraft={setActiveDraft}
               onCancel={() => setActiveDraft(null)}
               onConfirm={handleConfirmDraft}
+              onHoverCard={setHoveredCard}
             />
           )}
         </AnimatePresence>

@@ -12,10 +12,11 @@ import {
   Undo2,
 } from 'lucide-react';
 import { GameOverCeremony } from './GameOverCeremony';
+import { HarvestProductionPanel } from './HarvestProductionPanel';
 import { getCardById } from '../../engine/cards';
 import { getExcommunicationById } from '../../engine/excommunications';
 import { COUNCIL_PRIVILEGE_OPTIONS } from '../../engine/mockCards';
-import { calculateActionValue, getServantCostMultiplier } from '../../engine/modifiers';
+import { getServantCostMultiplier } from '../../engine/modifiers';
 import { CARD_COLORS } from '../../engine/reducers';
 import type {
   CardColor,
@@ -32,10 +33,8 @@ import {
 import { CardVisual } from './CardVisual';
 import {
   DifferentPrivilegesIcon,
-  HarvestIcon,
   ImmediateLightningIcon,
   PrivilegeIcon,
-  ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
   TowerMiniIcon,
@@ -170,38 +169,26 @@ export const Modals: React.FC<ModalsProps> = ({
     return null;
   }
 
-  // 統一固定於畫面正上方中央的「隱藏視窗 / 顯示視窗」切換列（頻繁切換時滑鼠完全無須移動）
+  // 統一固定於選擇視窗下方的獨立放大眼睛切換鈕（無文字說明，頻繁切換時滑鼠無須移動）
   const floatingToggleBar = (
-    <div className="fixed top-[56px] inset-x-0 z-[65] flex justify-center px-3 pointer-events-none">
-      <div className="pointer-events-auto wood-tray rounded-full p-1 shadow-[0_10px_28px_rgba(12,6,2,0.75)]">
-        <div className="parchment-scroll rounded-full px-3.5 py-1.5 flex items-center gap-3">
-          <span className="text-xs font-black text-[#2b170a]">
-            {pendingTitleMap[pending.type]}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMinimized((v) => !v)}
-            className="px-3 py-1 rounded-full bg-[#3f3185] hover:bg-[#31256b] border border-[#1d1542] text-[#fff6df] text-xs font-black inline-flex items-center gap-1.5 transition shadow"
-            title={
-              minimized
-                ? '重新展開選擇視窗'
-                : '暫時隱藏視窗以檢視圖板與現有資源'
-            }
-          >
-            {minimized ? (
-              <>
-                <Eye className="w-3.5 h-3.5" />
-                顯示視窗
-              </>
-            ) : (
-              <>
-                <EyeOff className="w-3.5 h-3.5" />
-                隱藏視窗
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+    <div className="fixed bottom-[128px] inset-x-0 z-[65] flex justify-center pointer-events-none">
+      <button
+        type="button"
+        onClick={() => setMinimized((v) => !v)}
+        className="pointer-events-auto w-12 h-12 rounded-full bg-[#3f3185] hover:bg-[#31256b] border-2 border-[#f5d380] text-[#fff6df] flex items-center justify-center transition shadow-[0_10px_28px_rgba(12,6,2,0.75)] hover:scale-105 active:scale-95"
+        title={
+          minimized
+            ? '顯示選擇視窗'
+            : '隱藏選擇視窗以檢視圖板'
+        }
+        aria-label={minimized ? '顯示選擇視窗' : '隱藏選擇視窗'}
+      >
+        {minimized ? (
+          <Eye className="w-6 h-6" />
+        ) : (
+          <EyeOff className="w-6 h-6" />
+        )}
+      </button>
     </div>
   );
 
@@ -825,259 +812,60 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
-  // 4. 連鎖免費收成 / 免費生產（BONUS_HARVEST / BONUS_PRODUCTION）
+  // 4. 連鎖免費收成 / 免費生產（BONUS_HARVEST / BONUS_PRODUCTION：與一般落子共用 HarvestProductionPanel）
   if (
     pending.type === 'BONUS_HARVEST' ||
     pending.type === 'BONUS_PRODUCTION'
   ) {
     const isHarvest = pending.type === 'BONUS_HARVEST';
     const baseValue = Number(pending.payload.baseValue ?? 1);
-    const sourceName = String(pending.payload.sourceName ?? '連鎖效果');
-    const breakdown = calculateActionValue(G, myPlayerID, {
-      overrideBaseValue: baseValue,
-      target: isHarvest
-        ? { type: 'harvest', isMulti: false }
-        : { type: 'production', isMulti: false },
-      servantsSpent: bonusServants,
-    });
-
-    const eligibleCards = (
-      isHarvest ? me?.cards.territory ?? [] : me?.cards.building ?? []
-    )
-      .map((cid, idx) => ({
-        card: getCardById(cid),
-        key: `${cid}#${idx}`,
-      }))
-      .filter(
-        (item) =>
-          item.card &&
-          item.card.activationValue !== undefined &&
-          breakdown.finalValue >= item.card.activationValue
-      );
+    const isLeaderBonus =
+      typeof pending.payload.activatedLeaderId === 'string';
+    const canUndoBonus = !isLeaderBonus && Boolean(G.canUndoMainAction);
 
     return (
       <>
         {floatingToggleBar}
         <div className="fixed inset-0 z-50 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="wood-tray rounded-2xl p-2 max-w-xl w-full shadow-2xl">
-          <div className="parchment-scroll rounded-xl overflow-hidden">
-            <div
-              className={`px-4 py-3 border-b-2 border-[#241308] text-[#fff6df] flex items-center justify-between gap-2 ${
-                isHarvest
-                  ? 'bg-gradient-to-r from-[#17522e] via-[#1f6f3d] to-[#17522e]'
-                  : 'bg-gradient-to-r from-[#7c480a] via-[#a66210] to-[#7c480a]'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                {isHarvest ? (
-                  <HarvestIcon value={breakdown.finalValue} size={34} />
-                ) : (
-                  <ProductionIcon value={breakdown.finalValue} size={34} />
-                )}
-                <div>
-                  <h3 className="text-sm font-black">
-                    免費{isHarvest ? '收成' : '生產'} · 基礎 {baseValue} → 最終{' '}
-                    {breakdown.finalValue}
-                  </h3>
-                  <div className="text-[10px] opacity-85">來源：{sourceName}</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 space-y-3">
-              {!isMine ? (
-                <p className="text-sm font-bold text-[#3a2210] py-5 text-center">
-                  正在等待 <strong className="text-[#8c4b0f]">{ownerName}</strong>{' '}
-                  執行免費{isHarvest ? '收成' : '生產'}…
-                </p>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2 bg-[#efe0bd] border-2 border-[#a88652] rounded-xl p-2.5 text-xs font-bold text-[#2b170a]">
-                    <ResourceIcon type="servant" size={24} />
-                    <span>補僕人提升點數：</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBonusServants(
-                          Math.max(0, bonusServants - breakdown.servantRatio)
-                        )
-                      }
-                      className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34]"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="font-black">
-                      {bonusServants} / {me?.resources.servant ?? 0}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={
-                        bonusServants + breakdown.servantRatio >
-                        (me?.resources.servant ?? 0)
-                      }
-                      onClick={() => {
-                        const next = bonusServants + breakdown.servantRatio;
-                        if (next <= (me?.resources.servant ?? 0)) {
-                          setBonusServants(next);
-                        }
-                      }}
-                      className="p-1 rounded bg-[#e2cca0] border border-[#7c5a34] disabled:opacity-40"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5 text-xs">
-                    <div className="font-black text-[#3a2210]">
-                      本次將觸發的卡片（啟動點數 ≤ {breakdown.finalValue}）：
-                    </div>
-                    {eligibleCards.length === 0 ? (
-                      <div className="text-[#6d4c2a] font-semibold">
-                        無符合點數的卡片，但仍會觸發你的個人獎勵板塊。
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                        {eligibleCards.map(({ card, key }) => {
-                          const convertEff = card!.permanentEffects.find(
-                            (e) => e.kind === 'convert'
-                          );
-                          const curChoice =
-                            key in bonusProdChoices ? bonusProdChoices[key] : 0;
-
-                          return (
-                            <div
-                              key={key}
-                              className="rounded-lg bg-[#faf1dc] border border-[#c7ab7a] p-2 space-y-1"
-                            >
-                              <div className="font-black text-[#2b170a]">
-                                {card!.name} · 啟動 {card!.activationValue}
-                              </div>
-                              {!isHarvest &&
-                              convertEff &&
-                              convertEff.kind === 'convert' ? (
-                                <div className="flex flex-wrap gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setBonusProdChoices({
-                                        ...bonusProdChoices,
-                                        [key]: null,
-                                      })
-                                    }
-                                    className={`px-2 py-0.5 rounded border text-[11px] font-bold ${
-                                      curChoice === null
-                                        ? 'bg-[#3b2414] border-[#241308] text-white'
-                                        : 'bg-[#efe0bd] border-[#9e7c4c] text-[#5c3917]'
-                                    }`}
-                                  >
-                                    不啟動
-                                  </button>
-                                  {convertEff.options.map((opt, idx) => (
-                                    <button
-                                      key={idx}
-                                      type="button"
-                                      onClick={() =>
-                                        setBonusProdChoices({
-                                          ...bonusProdChoices,
-                                          [key]: idx,
-                                        })
-                                      }
-                                      className={`px-2 py-0.5 rounded border text-[11px] font-bold ${
-                                        curChoice === idx
-                                          ? 'bg-[#a46310] border-[#452404] text-white'
-                                          : 'bg-[#efe0bd] border-[#9e7c4c] text-[#3a2210]'
-                                      }`}
-                                    >
-                                      {opt.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="text-[11px] font-semibold text-[#5c3f21]">
-                                  {card!.description
-                                    .replace(/終局/g, '遊戲結束時')
-                                    .replace(/(\d+)\s*VP/g, '$1 點勝利點數')}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    {(() => {
-                      const isLeaderBonus =
-                        typeof pending.payload.activatedLeaderId === 'string';
-                      const canUndoBonus = !isLeaderBonus && Boolean(G.canUndoMainAction);
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBonusServants(0);
-                            setBonusProdChoices({});
-                            if (canUndoBonus) {
-                              onUndoMainAction();
-                            } else {
-                              onDeclinePending();
-                            }
-                          }}
-                          title={
-                            isLeaderBonus
-                              ? '取消本次領袖發動並保留本輪使用次數'
-                              : canUndoBonus
-                                ? '反悔並完整復原本次放置行動（退回卡牌、資源與家族成員）'
-                                : undefined
-                          }
-                          className={`px-4 py-2 rounded-xl border-2 text-xs font-black inline-flex items-center gap-1.5 transition ${
-                            canUndoBonus
-                              ? 'bg-[#e6d3ab] hover:bg-rose-100 border-[#8c1d18]/60 text-[#7f1d1d]'
-                              : 'bg-[#e2cca0] hover:bg-[#d4b781] border-[#6d4c2a] text-[#3a2210]'
-                          }`}
-                        >
-                          {isLeaderBonus ? (
-                            <>
-                              <Undo2 className="w-3.5 h-3.5" />
-                              取消發動
-                            </>
-                          ) : canUndoBonus ? (
-                            <>
-                              <Undo2 className="w-3.5 h-3.5" />
-                              反悔復原（Undo）
-                            </>
-                          ) : (
-                            '放棄'
-                          )}
-                        </button>
-                      );
-                    })()}
-                    <button
-                      type="button"
-                      disabled={breakdown.finalValue < 1}
-                      onClick={() => {
-                        if (isHarvest) {
-                          onResolveBonusHarvest({ servantsSpent: bonusServants });
-                        } else {
-                          onResolveBonusProduction({
-                            servantsSpent: bonusServants,
-                            productionChoices: bonusProdChoices,
-                          });
-                        }
-                        setBonusServants(0);
-                        setBonusProdChoices({});
-                      }}
-                      className="px-5 py-2 rounded-xl bg-[#1e7a44] hover:bg-[#196638] disabled:opacity-40 border-2 border-[#113d22] text-white font-black text-sm shadow"
-                    >
-                      確認執行免費{isHarvest ? '收成' : '生產'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+          <div className="max-w-[680px] w-full">
+            <HarvestProductionPanel
+              G={G}
+              myPlayerID={myPlayerID}
+              actionType={isHarvest ? 'harvest' : 'production'}
+              mode="bonus"
+              title={isHarvest ? '免費收成' : '免費生產'}
+              overrideBaseValue={baseValue}
+              servantsSpent={bonusServants}
+              productionChoices={bonusProdChoices}
+              isLeaderBonus={isLeaderBonus}
+              canUndo={canUndoBonus}
+              onChangeServants={setBonusServants}
+              onChangeProductionChoices={setBonusProdChoices}
+              onConfirm={(resolvedChoices) => {
+                if (isHarvest) {
+                  onResolveBonusHarvest({ servantsSpent: bonusServants });
+                } else {
+                  onResolveBonusProduction({
+                    servantsSpent: bonusServants,
+                    productionChoices: resolvedChoices,
+                  });
+                }
+                setBonusServants(0);
+                setBonusProdChoices({});
+              }}
+              onCancelOrUndo={() => {
+                setBonusServants(0);
+                setBonusProdChoices({});
+                if (canUndoBonus) {
+                  onUndoMainAction();
+                } else {
+                  onDeclinePending();
+                }
+              }}
+              onHoverCard={onHoverCard}
+            />
           </div>
         </div>
-      </div>
       </>
     );
   }

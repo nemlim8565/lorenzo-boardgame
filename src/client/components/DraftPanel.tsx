@@ -14,11 +14,13 @@ import { RESOURCE_LABELS } from '../../engine/mockCards';
 import { simulateAction } from '../../engine/simulator';
 import type {
   ActionDraft,
+  CardDefinition,
   GameState,
   ResourceBundle,
   ResourceType,
 } from '../../engine/types';
 import { makeHypotheticalMyTurnState } from '../preMove';
+import { HarvestProductionPanel } from './HarvestProductionPanel';
 import {
   FamilyPawn,
   ResourceBundleIcons,
@@ -33,7 +35,8 @@ interface DraftPanelProps {
   isPreMoveMode?: boolean;
   onChangeDraft: (next: ActionDraft) => void;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (overrideDraft?: ActionDraft) => void;
+  onHoverCard?: (card: CardDefinition | null) => void;
 }
 
 const TOWER_NAME: Record<string, string> = {
@@ -72,6 +75,7 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
   onChangeDraft,
   onCancel,
   onConfirm,
+  onHoverCard,
 }) => {
   const me = G.players[myPlayerID];
   const evalState = isPreMoveMode
@@ -94,6 +98,61 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
 
   if (!me) return null;
 
+  // 收成／生產一般放棋改用與免費收成／生產統一的圖 1 融合版 HarvestProductionPanel
+  if (draft.target.type === 'harvest' || draft.target.type === 'production') {
+    const isHarvest = draft.target.type === 'harvest';
+    const isMulti = draft.target.isMulti;
+    const panelTitle = isHarvest
+      ? isMulti
+        ? '收成大拱門'
+        : '收成單人格'
+      : isMulti
+        ? '生產大拱門'
+        : '生產單人格';
+    const externalErrors = sim.blockingReasons.filter(
+      (r) => !r.includes('點數不足')
+    );
+
+    return (
+      <div className="fixed bottom-[116px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
+        <motion.section
+          initial={{ opacity: 0, y: 14, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 14, scale: 0.98 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          className="pointer-events-auto w-[min(680px,100%)]"
+        >
+          <HarvestProductionPanel
+            G={evalState}
+            myPlayerID={myPlayerID}
+            actionType={draft.target.type}
+            mode="draft"
+            title={panelTitle}
+            isMulti={isMulti}
+            workerColor={draft.workerColor}
+            servantsSpent={draft.servantsSpent}
+            productionChoices={draft.productionChoices ?? {}}
+            externalErrors={externalErrors}
+            onChangeServants={(nextServants) =>
+              onChangeDraft({ ...draft, servantsSpent: nextServants })
+            }
+            onChangeProductionChoices={(nextChoices) =>
+              onChangeDraft({ ...draft, productionChoices: nextChoices })
+            }
+            onConfirm={(resolvedChoices) =>
+              onConfirm({
+                ...draft,
+                productionChoices: isHarvest ? undefined : resolvedChoices,
+              })
+            }
+            onCancelOrUndo={onCancel}
+            onHoverCard={onHoverCard}
+          />
+        </motion.section>
+      </div>
+    );
+  }
+
   const { actionValueBreakdown: bd } = sim;
 
   const targetCard =
@@ -112,33 +171,6 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
       targetCard.militaryRequirement !== undefined &&
       targetCard.militaryCost !== undefined
   );
-
-  const productionBuildings =
-    draft.target.type === 'production'
-      ? me.cards.building
-          .map((cid, idx) => ({
-            card: getCardById(cid),
-            key: `${cid}#${idx}`,
-            cardId: cid,
-          }))
-          .filter(
-            (item) =>
-              item.card &&
-              item.card.activationValue !== undefined &&
-              bd.finalValue >= item.card.activationValue &&
-              item.card.permanentEffects.some((e) => e.kind === 'convert')
-          )
-      : [];
-
-  const handleSetProductionChoice = (key: string, value: number | null) => {
-    onChangeDraft({
-      ...draft,
-      productionChoices: {
-        ...(draft.productionChoices ?? {}),
-        [key]: value,
-      },
-    });
-  };
 
   const handleToggleFlexibleDiscount = (res: ResourceType, maxAmt: number) => {
     const current: ResourceBundle = { ...(draft.discountAllocations ?? {}) };
@@ -413,80 +445,11 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
             </div>
           )}
 
-          {draft.target.type === 'production' && (
-            <div className="space-y-1.5 text-xs">
-              <div className="text-[10px] text-[#854d0e] font-bold">
-                ※ 生產暫存區：產出不可供本輪其他建築消耗。
-              </div>
-              {productionBuildings.length === 0 ? (
-                <div className="text-[#785a3a] text-[11px] font-medium">
-                  目前點數無轉換型建築（仍會領取個人板塊與固定產出）。
-                </div>
-              ) : (
-                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                  {productionBuildings.map(({ card, key }) => {
-                    const convertEffect = card!.permanentEffects.find(
-                      (e) => e.kind === 'convert'
-                    );
-                    if (!convertEffect || convertEffect.kind !== 'convert') {
-                      return null;
-                    }
-                    const currentChoice =
-                      draft.productionChoices && key in draft.productionChoices
-                        ? draft.productionChoices[key]
-                        : 0;
-
-                    return (
-                      <div
-                        key={key}
-                        className="rounded bg-[#efe0bd] border border-[#9e7c4c] p-1.5 space-y-1"
-                      >
-                        <div className="font-extrabold text-[#5c3917] text-[11px]">
-                          {card!.name}（啟動 {card!.activationValue}）
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleSetProductionChoice(key, null)}
-                            className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
-                              currentChoice === null
-                                ? 'bg-[#4a3520] border-[#2b170a] text-white'
-                                : 'bg-[#f8eed6] border-[#9e7c4c] text-[#5c3917]'
-                            }`}
-                          >
-                            不啟動
-                          </button>
-                          {convertEffect.options.map((opt, optIdx) => (
-                            <button
-                              key={optIdx}
-                              type="button"
-                              onClick={() =>
-                                handleSetProductionChoice(key, optIdx)
-                              }
-                              className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
-                                currentChoice === optIdx
-                                  ? 'bg-[#a46310] border-[#452404] text-white'
-                                  : 'bg-[#f8eed6] border-[#9e7c4c] text-[#3a2210]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+          {draft.target.type !== 'tower' && (
+            <div className="text-xs text-[#6d4c2a] font-medium">
+              確認點數與右側淨資源變化後，點擊「確認落子」即可完成。
             </div>
           )}
-
-          {draft.target.type !== 'tower' &&
-            draft.target.type !== 'production' && (
-              <div className="text-xs text-[#6d4c2a] font-medium">
-                確認點數與右側淨資源變化後，點擊「確認落子」即可完成。
-              </div>
-            )}
         </div>
 
         {/* 右欄：資源 Delta 預覽與確認鍵 */}
@@ -545,7 +508,7 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
             <button
               type="button"
               disabled={!sim.isValid}
-              onClick={onConfirm}
+              onClick={() => onConfirm()}
               className={`px-4 py-2 rounded-lg disabled:bg-[#bfa982] disabled:text-[#7c6544] border-2 text-white font-extrabold text-xs flex items-center gap-1.5 shadow transition ${
                 isPreMoveMode
                   ? 'bg-[#6d28d9] hover:bg-[#5b21b6] border-[#3b0764]'
