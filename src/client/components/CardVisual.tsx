@@ -48,16 +48,131 @@ function formatRulebookLines(text: string): string[] {
     .filter(Boolean);
 }
 
+// ================= 高塔卡面圖示密度分級縮放 =================
+// 依「預估圖示列寬度 ÷ 可用寬度」分級縮放（以 5% 為一級，最小 60%），
+// 只縮小真的會溢出的卡面；寬度預估以各圖示在 scale=1 時的實際尺寸加總。
+const TOWER_TOP_BUDGET_PX = 142; // 上排：費用 ＋ 立即效果可用寬度（125% 縮放基準）
+const TOWER_BOTTOM_BUDGET_PX = 134; // 下排：啟動點數 ＋ 分隔線 ＋ 永久效果可用寬度
+const MIN_DENSITY_SCALE = 0.6;
+
+function bundleWidth(count: number, size: number): number {
+  return count <= 0 ? 0 : count * size + (count - 1) * 4;
+}
+
+function effectsWidth(effects: CardEffect[], iconSz: number): number {
+  const parts = effects.map((e): number => {
+    switch (e.kind) {
+      case 'gain_resources':
+        return bundleWidth(
+          Object.values(e.resources).filter((v) => (v ?? 0) > 0).length,
+          iconSz
+        );
+      case 'council_privilege':
+        return iconSz;
+      case 'gain_per_card':
+      case 'gain_per_resource':
+        return bundleWidth(Object.keys(e.gain).length, 26) + 8 + 26 + 8;
+      case 'convert': {
+        const multi = e.options.length > 1;
+        const sz = multi ? 24 : 30;
+        return Math.max(
+          ...e.options.map(
+            (o) =>
+              bundleWidth(Object.keys(o.cost).length, sz) +
+              12 +
+              bundleWidth(Object.keys(o.gain).length, sz + 1) +
+              (o.privilegeCount ? sz + 4 : 0) +
+              8
+          )
+        );
+      }
+      case 'bonus_tower_action':
+        return (
+          34 +
+          (e.discount?.fixed
+            ? 8 + bundleWidth(Object.keys(e.discount.fixed).length, 22)
+            : 0)
+        );
+      case 'bonus_harvest':
+      case 'bonus_production':
+        return 34;
+      case 'permanent_action_modifier':
+        return (
+          42 +
+          20 +
+          (e.discount?.fixed
+            ? 14 + bundleWidth(Object.keys(e.discount.fixed).length, 28)
+            : 0) +
+          (e.discount?.choice ? 14 + e.discount.choice.options.length * 32 : 0)
+        );
+      case 'no_tower_floor_bonus':
+        return 92;
+      default:
+        return iconSz;
+    }
+  });
+  return parts.reduce((a, b) => a + b, 0) + Math.max(0, parts.length - 1) * 6;
+}
+
+function snapDensityScale(width: number, budget: number): number {
+  if (width <= budget) return 1;
+  const ratio = budget / width;
+  return Math.max(MIN_DENSITY_SCALE, Math.floor(ratio * 20) / 20);
+}
+
+export function getTowerRowScales(card: CardDefinition): {
+  top: number;
+  bottom: number;
+} {
+  // ---- 上排：費用 ＋ 閃電 ＋ 立即效果 ----
+  const resN = card.cost
+    ? Object.values(card.cost).filter((v) => (v ?? 0) > 0).length
+    : 0;
+  const hasMil =
+    card.militaryRequirement !== undefined && card.militaryCost !== undefined;
+  const costSz = resN > 0 && hasMil ? 29 : resN >= 2 ? 30 : 33;
+  const costW =
+    bundleWidth(resN, costSz) +
+    (hasMil ? costSz + 2 : 0) +
+    (resN > 0 && hasMil ? 16 : 0);
+  const immW =
+    card.immediateEffects.length > 0
+      ? 22 + 2 + effectsWidth(card.immediateEffects, 32)
+      : 0;
+  const topW = costW + (costW > 0 && immW > 0 ? 4 : 0) + immW;
+
+  // ---- 下排：啟動點數圖示 ＋ 分隔線 ＋ 永久效果／終局勝利盾 ----
+  const actW = card.activationValue !== undefined ? 44 + 10 + 2 + 10 : 0;
+  const permW =
+    card.permanentEffects.length > 0
+      ? effectsWidth(card.permanentEffects, 34)
+      : card.endGameVp !== undefined
+      ? 48
+      : 0;
+  const bottomW = actW + permW;
+
+  return {
+    top: snapDensityScale(topW, TOWER_TOP_BUDGET_PX),
+    bottom: snapDensityScale(bottomW, TOWER_BOTTOM_BUDGET_PX),
+  };
+}
+
 export const EffectRowVisual: React.FC<{
   effects: CardEffect[];
   compact?: boolean;
   zone?: 'top' | 'bottom' | 'inspector';
-}> = ({ effects, compact = true, zone = 'bottom' }) => {
+  scale?: number;
+}> = ({ effects, compact = true, zone = 'bottom', scale = 1 }) => {
   if (effects.length === 0) return null;
+  const S = (n: number) => (scale >= 1 ? n : Math.max(16, Math.round(n * scale)));
   const iconSz = zone === 'inspector' ? 30 : zone === 'top' ? 32 : compact ? 34 : 30;
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-1.5">
+    <div
+      className={`flex flex-wrap items-center justify-center ${
+        scale < 1 ? 'gap-0.5' : 'gap-1.5'
+      }`}
+    >
       {effects.map((eff, idx) => {
         switch (eff.kind) {
           case 'gain_resources':
@@ -65,7 +180,7 @@ export const EffectRowVisual: React.FC<{
               <ResourceBundleIcons
                 key={idx}
                 bundle={eff.resources}
-                size={iconSz}
+                size={S(iconSz)}
                 compact
               />
             );
@@ -74,12 +189,12 @@ export const EffectRowVisual: React.FC<{
             return eff.count >= 2 && eff.mustBeDifferent ? (
               <DifferentPrivilegesIcon
                 key={idx}
-                size={Math.max(24, iconSz - 4)}
+                size={S(Math.max(24, iconSz - 4))}
                 count={eff.count}
               />
             ) : (
               <span key={idx} title={`獲得 ${eff.count} 個議會特權`}>
-                <PrivilegeIcon size={iconSz} count={eff.count} />
+                <PrivilegeIcon size={S(iconSz)} count={eff.count} />
               </span>
             );
 
@@ -91,11 +206,11 @@ export const EffectRowVisual: React.FC<{
               >
                 <ResourceBundleIcons
                   bundle={eff.gain}
-                  size={compact ? 26 : 28}
+                  size={S(compact ? 26 : 28)}
                   compact
                 />
                 <span>/</span>
-                <TowerMiniIcon color={eff.targetColor} size={compact ? 26 : 28} />
+                <TowerMiniIcon color={eff.targetColor} size={S(compact ? 26 : 28)} />
               </span>
             );
 
@@ -107,13 +222,13 @@ export const EffectRowVisual: React.FC<{
               >
                 <ResourceBundleIcons
                   bundle={eff.gain}
-                  size={compact ? 26 : 28}
+                  size={S(compact ? 26 : 28)}
                   compact
                 />
                 <span>/</span>
                 <ResourceIcon
                   type={eff.sourceResource}
-                  size={compact ? 26 : 28}
+                  size={S(compact ? 26 : 28)}
                   value={eff.step}
                 />
               </span>
@@ -127,14 +242,14 @@ export const EffectRowVisual: React.FC<{
               >
                 {eff.scope === 'harvest' ? (
                   <span className="inline-flex items-center gap-1">
-                    <HarvestIcon size={compact ? 42 : 40} />
+                    <HarvestIcon size={S(compact ? 42 : 40)} />
                     <span className="text-base font-black text-[#174a29]">
                       +{eff.delta}
                     </span>
                   </span>
                 ) : eff.scope === 'production' ? (
                   <span className="inline-flex items-center gap-1">
-                    <ProductionIcon size={compact ? 42 : 40} />
+                    <ProductionIcon size={S(compact ? 42 : 40)} />
                     <span className="text-base font-black text-[#7c3f0c]">
                       +{eff.delta}
                     </span>
@@ -142,7 +257,7 @@ export const EffectRowVisual: React.FC<{
                 ) : (
                   <TowerMiniIcon
                     color={eff.scope}
-                    size={compact ? 42 : 42}
+                    size={S(compact ? 42 : 42)}
                     label={`+${eff.delta}`}
                   />
                 )}
@@ -154,7 +269,7 @@ export const EffectRowVisual: React.FC<{
                       <span className="text-sm font-black text-[#991b1b]">-</span>
                       <ResourceBundleIcons
                         bundle={eff.discount.fixed}
-                        size={compact ? 28 : 28}
+                        size={S(compact ? 28 : 28)}
                         compact
                       />
                     </span>
@@ -175,7 +290,7 @@ export const EffectRowVisual: React.FC<{
                               /
                             </span>
                           )}
-                          <ResourceIcon type={r} size={compact ? 28 : 28} />
+                          <ResourceIcon type={r} size={S(compact ? 28 : 28)} />
                         </React.Fragment>
                       ))}
                     </span>
@@ -210,14 +325,14 @@ export const EffectRowVisual: React.FC<{
                 <BonusTowerActionIcon
                   allowedColors={eff.allowedColors}
                   baseValue={eff.baseValue}
-                  size={compact ? 34 : 36}
+                  size={S(compact ? 34 : 36)}
                 />
                 {eff.discount?.fixed && (
                   <span className="inline-flex items-center gap-0.5">
                     <span className="text-xs font-black text-[#991b1b]">-</span>
                     <ResourceBundleIcons
                       bundle={eff.discount.fixed}
-                      size={compact ? 22 : 24}
+                      size={S(compact ? 22 : 24)}
                       compact
                     />
                   </span>
@@ -228,20 +343,20 @@ export const EffectRowVisual: React.FC<{
           case 'bonus_harvest':
             return (
               <span key={idx} title={`免費執行點數 ${eff.baseValue} 收成`}>
-                <HarvestIcon size={compact ? 34 : 36} value={eff.baseValue} />
+                <HarvestIcon size={S(compact ? 34 : 36)} value={eff.baseValue} />
               </span>
             );
 
           case 'bonus_production':
             return (
               <span key={idx} title={`免費執行點數 ${eff.baseValue} 生產`}>
-                <ProductionIcon size={compact ? 34 : 36} value={eff.baseValue} />
+                <ProductionIcon size={S(compact ? 34 : 36)} value={eff.baseValue} />
               </span>
             );
 
           case 'convert': {
             const multiRow = eff.options.length > 1;
-            const convSz = multiRow ? 24 : 30;
+            const convSz = S(multiRow ? 24 : 30);
             return (
               <div key={idx} className="flex flex-col gap-0.5 w-full">
                 {eff.options.map((opt, oIdx) => (
@@ -282,7 +397,8 @@ export const EffectRowVisual: React.FC<{
 export const CardCostVisual: React.FC<{
   card: CardDefinition;
   compact?: boolean;
-}> = ({ card, compact = true }) => {
+  scale?: number;
+}> = ({ card, compact = true, scale = 1 }) => {
   const hasRes = Boolean(
     card.cost && Object.values(card.cost).some((v) => v && v > 0)
   );
@@ -294,16 +410,19 @@ export const CardCostVisual: React.FC<{
     ? Object.values(card.cost).filter((v) => v && v > 0).length
     : 0;
   // 紫卡雙付款或多項費用時微調尺寸避免擠壓，單一費用盡量放大
-  const sz = compact
+  const baseSz = compact
     ? hasRes && hasMil
       ? 29
       : resCount >= 2
       ? 30
       : 33
     : 28;
+  const sz = scale >= 1 ? baseSz : Math.max(16, Math.round(baseSz * scale));
 
   return (
-    <div className="inline-flex items-center gap-1">
+    <div
+      className={`inline-flex items-center ${scale < 1 ? 'gap-0.5' : 'gap-1'}`}
+    >
       {hasRes && <ResourceBundleIcons bundle={card.cost} size={sz} compact />}
       {hasRes && hasMil && (
         <span className="text-xs font-black text-[#57227d]">/</span>
@@ -455,6 +574,12 @@ export const CardVisual: React.FC<{
   }
 
   // variant === 'tower'：v4 橫式無字大圖示桌遊卡（鎖定高度 104px，放大圖示填滿留白）
+  // 圖示過多的卡面依每排圖示數量分級縮放（≤4 原尺寸、5 → 90%、6 → 80%、≥7 → 70%）
+  const rowScale = getTowerRowScales(card);
+  const tS = (n: number) =>
+    rowScale.top >= 1 ? n : Math.max(16, Math.round(n * rowScale.top));
+  const bS = (n: number) =>
+    rowScale.bottom >= 1 ? n : Math.max(24, Math.round(n * rowScale.bottom));
   return (
     <div
       onMouseEnter={() => onHover?.(card)}
@@ -480,18 +605,19 @@ export const CardVisual: React.FC<{
           className="h-[42px] 2xl:h-[46px] px-1.5 2xl:px-2 border-b border-[#b08f59] flex items-center justify-between gap-1"
         >
           <div className="flex items-center shrink-0">
-            <CardCostVisual card={card} compact />
+            <CardCostVisual card={card} compact scale={rowScale.top} />
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
             {card.immediateEffects.length > 0 && (
               <>
                 <span title="立即效果（取得此卡當下立刻獲得）" className="inline-flex items-center">
-                  <ImmediateLightningIcon size={22} />
+                  <ImmediateLightningIcon size={tS(22)} />
                 </span>
                 <EffectRowVisual
                   effects={card.immediateEffects}
                   compact
                   zone="top"
+                  scale={rowScale.top}
                 />
               </>
             )}
@@ -502,9 +628,9 @@ export const CardVisual: React.FC<{
           {card.activationValue !== undefined && (
             <>
               {card.color === 'territory' ? (
-                <HarvestIcon size={44} value={card.activationValue} />
+                <HarvestIcon size={bS(44)} value={card.activationValue} />
               ) : (
-                <ProductionIcon size={44} value={card.activationValue} />
+                <ProductionIcon size={bS(44)} value={card.activationValue} />
               )}
               <div className="w-[2px] h-10 bg-[#b89762] shrink-0" />
             </>
@@ -516,6 +642,7 @@ export const CardVisual: React.FC<{
                 effects={card.permanentEffects}
                 compact
                 zone="bottom"
+                scale={rowScale.bottom}
               />
             </div>
           ) : card.endGameVp !== undefined ? (
