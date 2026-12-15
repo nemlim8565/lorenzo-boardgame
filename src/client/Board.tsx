@@ -907,30 +907,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           />
         )}
 
-        {/* 行動預約提示條（自動執行／暫停／取消） */}
-        <AnimatePresence>
-          {preMoveNotice && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className={`fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[min(580px,92vw)] rounded-xl border-2 px-4 py-2 flex items-center justify-between gap-3 shadow-2xl text-xs font-extrabold ${
-                preMoveNotice.tone === 'warning'
-                  ? 'bg-[#fef3c7] border-[#b45309] text-[#78350f]'
-                  : 'bg-[#ede9fe] border-[#6d28d9] text-[#3b0764]'
-              }`}
-            >
-              <span>{preMoveNotice.text}</span>
-              <button
-                type="button"
-                onClick={() => setPreMoveNotice(null)}
-                className="p-0.5 rounded hover:bg-black/10 shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* 行動預約提示已統一整合至下方橡木托盤（PersonalBoard notice） */}
 
         {/* 方案 A：已放置家族成員且尚有可操作領袖時，於畫面正中央顯示無暗底醒目提醒卡片，防止忘記按結束回合 */}
         <AnimatePresence>
@@ -1022,6 +999,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           readOnly={isSpectator}
           errorReasons={errorReasons}
           onClearError={() => setErrorReasons([])}
+          notice={preMoveNotice}
+          onClearNotice={() => setPreMoveNotice(null)}
           canPreMove={canPreMove}
           preMove={preMove}
           preMovePausedForLeader={preMovePausedForLeader}

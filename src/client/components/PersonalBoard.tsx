@@ -59,6 +59,8 @@ interface PersonalBoardProps {
   readOnly?: boolean;
   errorReasons?: string[];
   onClearError?: () => void;
+  notice?: { text: string; tone: 'info' | 'warning' } | null;
+  onClearNotice?: () => void;
   canPreMove?: boolean;
   preMove?: PreMoveIntent | null;
   preMovePausedForLeader?: boolean;
@@ -142,6 +144,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   readOnly = false,
   errorReasons = [],
   onClearError,
+  notice = null,
+  onClearNotice,
   canPreMove = false,
   preMove = null,
   preMovePausedForLeader = false,
@@ -846,11 +850,12 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
             </div>
           </div>
 
-          {/* 中央空白處：遊戲內錯誤回饋訊息（不遮擋主圖板、鎖高不撐開托盤、5 秒自動淡出） */}
+          {/* 中央空白處：遊戲內回饋訊息（錯誤與系統提示統一顯示於下方托盤，不遮擋主圖板、鎖高不撐開托盤） */}
           <div className="flex-1 min-w-[180px] flex items-center justify-center px-1">
-            <AnimatePresence>
-              {errorReasons.length > 0 && (
+            <AnimatePresence mode="wait">
+              {errorReasons.length > 0 ? (
                 <motion.div
+                  key="error-banner"
                   initial={{ opacity: 0, y: 4, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.98 }}
@@ -875,7 +880,42 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                     </button>
                   )}
                 </motion.div>
-              )}
+              ) : notice ? (
+                <motion.div
+                  key={`notice-${notice.tone}`}
+                  initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                  transition={{ duration: 0.16 }}
+                  title={notice.text}
+                  className={`w-full max-w-[560px] max-h-[54px] rounded-lg border-2 px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-lg ${
+                    notice.tone === 'warning'
+                      ? 'bg-[#fef3c7] border-[#b45309] text-[#78350f]'
+                      : 'bg-[#ede9fe] border-[#6d28d9] text-[#3b0764]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AlertCircle
+                      className={`w-4 h-4 shrink-0 ${
+                        notice.tone === 'warning' ? 'text-[#b45309]' : 'text-[#6d28d9]'
+                      }`}
+                    />
+                    <span className="text-[11px] font-extrabold leading-snug line-clamp-2">
+                      {notice.text}
+                    </span>
+                  </div>
+                  {onClearNotice && (
+                    <button
+                      type="button"
+                      onClick={onClearNotice}
+                      className="p-0.5 rounded hover:bg-black/10 shrink-0"
+                      title="關閉提示"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </motion.div>
+              ) : null}
             </AnimatePresence>
           </div>
 
