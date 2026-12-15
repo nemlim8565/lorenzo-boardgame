@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core';
 import type { BoardProps } from 'boardgame.io/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bot, CheckCircle2, Church, Crown, ScrollText, Users, X } from 'lucide-react';
+import { CheckCircle2, Church, Crown, ScrollText, X } from 'lucide-react';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
 import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
@@ -39,8 +39,6 @@ import { dragIdToPawn, dropIdToTarget } from './components/dndTypes';
 import { DraftPanel } from './components/DraftPanel';
 import {
   FamilyPawn,
-  ResourceIcon,
-  TowerMiniIcon,
 } from './components/icons/GameIcons';
 import { LeaderTray } from './components/LeaderTray';
 import { MainBoard } from './components/MainBoard';
@@ -56,7 +54,6 @@ import {
   CompactScoreBar,
   LeftHudColumn,
   MilitaryTrack,
-  WoodenTrackDisc,
 } from './components/ScoreTracks';
 import { SetupDraftOverlay } from './components/SetupDraftOverlay';
 import { TopBar } from './components/TopBar';
@@ -1174,8 +1171,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                 {/* 深胡桃木捲軸標頭 */}
                 <div className="bg-gradient-to-b from-[#4a2e19] to-[#321e0f] text-[#f7e7bf] px-3 py-2 border-b-2 border-[#241308] flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-1.5 font-black text-xs tracking-wide">
-                    <Users className="w-4 h-4 text-[#fde68a]" />
-                    <span>勢力與紀錄</span>
+                    <ScrollText className="w-4 h-4 text-[#fde68a]" />
+                    <span>行動紀錄</span>
                   </div>
                   <button
                     type="button"
@@ -1188,129 +1185,9 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                 </div>
 
                 <div className="p-2.5 flex-1 flex flex-col gap-3 overflow-y-auto min-h-0">
-                  {/* 各家族即時資產與卡牌總覽（全面採用一體化無框大圖示） */}
-                  <div className="space-y-2">
-                    {G.turnOrder.map((pid, idx) => {
-                      const p = G.players[pid];
-                      const isMe = pid === myPlayerID;
-                      const remainingPawns = p.availableWorkers.length;
-
-                      return (
-                        <div
-                          key={pid}
-                          className={`rounded-xl border-2 p-2 space-y-2 shadow-sm ${
-                            isMe
-                              ? 'bg-[#f8ead0] border-[#9e5c24]'
-                              : 'bg-[#f7ecd6] border-[#9e7c4c]'
-                          }`}
-                        >
-                          {/* 玩家名牌與餘棋圓點 */}
-                          <div className="flex items-center justify-between gap-2 border-b border-[#cfb383] pb-1.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="text-[10px] font-black text-[#7c5c39]">
-                                #{idx + 1}
-                              </span>
-                              <WoodenTrackDisc player={p} isMe={isMe} size="sm" />
-                              <span className="text-xs font-black text-[#2b170a] truncate">
-                                {p.name}
-                              </span>
-                              {p.isBot && (
-                                <span className="inline-flex items-center gap-0.5 text-[9px] font-black px-1 rounded bg-[#4a2e19] text-[#fde68a] shrink-0">
-                                  <Bot className="w-2.5 h-2.5" />
-                                  AI
-                                </span>
-                              )}
-                              {isMe && (
-                                <span className="text-[9px] font-black px-1 rounded bg-[#3b2414] text-[#fde68a] shrink-0">
-                                  你
-                                </span>
-                              )}
-                            </div>
-
-                            <div
-                              className="flex items-center gap-0.5 shrink-0"
-                              title={`本輪剩餘 ${remainingPawns}/4 枚家族成員`}
-                            >
-                              {[0, 1, 2, 3].map((dotIdx) => (
-                                <span
-                                  key={dotIdx}
-                                  className={`w-2 h-2 rounded-full border ${
-                                    dotIdx < remainingPawns
-                                      ? 'bg-[#8c5420] border-[#2b170a]'
-                                      : 'bg-[#dfd0b0] border-[#a88d62]'
-                                  }`}
-                                />
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* 7 項資源一體化大圖示（無膠囊外框） */}
-                          <div className="flex items-center justify-between px-0.5">
-                            {(
-                              [
-                                'wood',
-                                'stone',
-                                'servant',
-                                'coin',
-                                'vp',
-                                'military',
-                                'faith',
-                              ] as const
-                            ).map((res) => (
-                              <ResourceIcon
-                                key={res}
-                                type={res}
-                                value={p.resources[res]}
-                                size={res === 'vp' || res === 'military' ? 30 : 27}
-                              />
-                            ))}
-                          </div>
-
-                          {/* 4 色持卡數圖示 ＋ 絕罰紅蠟印 */}
-                          <div className="flex items-center justify-between pt-0.5">
-                            <div className="flex items-center gap-1.5">
-                              {(
-                                [
-                                  'territory',
-                                  'character',
-                                  'building',
-                                  'venture',
-                                ] as const
-                              ).map((c) => (
-                                <TowerMiniIcon
-                                  key={c}
-                                  color={c}
-                                  size={22}
-                                  label={`${p.cards[c].length}`}
-                                />
-                              ))}
-                            </div>
-
-                            {p.excommunicatedPeriods.length > 0 && (
-                              <div className="flex items-center gap-1">
-                                {p.excommunicatedPeriods.map((ep) => (
-                                  <span
-                                    key={ep}
-                                    className="px-1.5 py-0.5 rounded bg-[#8c1d18] border border-[#f5d380] text-[#fff3d6] text-[9.5px] font-black shadow-sm"
-                                  >
-                                    時期 {ep} 絕罰
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
                   {/* 行動紀錄卷軸 */}
                   <div className="space-y-1.5 flex-1 flex flex-col min-h-[140px]">
-                    <div className="flex items-center justify-between border-b border-[#bfa06e] pb-1">
-                      <div className="flex items-center gap-1.5 text-xs font-black text-[#3a2210]">
-                        <ScrollText className="w-3.5 h-3.5 text-[#8c4b0f]" />
-                        <span>行動紀錄</span>
-                      </div>
+                    <div className="flex items-center justify-end border-b border-[#bfa06e] pb-1">
                       <span className="text-[10px] font-extrabold text-[#7c5c39]">
                         共 {G.actionLog.length} 筆
                       </span>

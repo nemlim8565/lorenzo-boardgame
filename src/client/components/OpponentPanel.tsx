@@ -260,8 +260,8 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
                       </div>
                     </button>
 
-                    {/* 1. 當前 7 項基礎資源（收合後仍常駐可見） */}
-                    <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-[#f8eed6]">
+                    {/* 1. 當前 7 項基礎資源 ＋ 4 色卡片張數（收合後仍常駐可見） */}
+                    <div className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 bg-[#f8eed6]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {ALL_RESOURCES.map((res) => (
                           <ResourceIcon
@@ -273,33 +273,56 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
                         ))}
                       </div>
 
-                      {!isCollapsed && (
-                        <div className="flex items-center gap-2 rounded-lg bg-[#efe0bd] border border-[#bfa06e] px-2 py-1 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isCollapsed ? (
                           <div
                             className="flex items-center gap-1"
-                            title={`${bonusTile.name} — 收成獎勵`}
+                            title="領地 / 角色 / 建築 / 投資持卡張數"
                           >
-                            <HarvestIcon size={18} />
-                            <ResourceBundleIcons
-                              bundle={bonusTile.harvestGain}
-                              size={18}
-                              compact
-                            />
+                            {(
+                              [
+                                'territory',
+                                'character',
+                                'building',
+                                'venture',
+                              ] as const
+                            ).map((c) => (
+                              <TowerMiniIcon
+                                key={c}
+                                color={c}
+                                size={20}
+                                label={`${p.cards[c].length}`}
+                              />
+                            ))}
                           </div>
-                          <div className="w-[1px] h-4 bg-[#bfa06e]" />
-                          <div
-                            className="flex items-center gap-1"
-                            title={`${bonusTile.name} — 生產獎勵`}
-                          >
-                            <ProductionIcon size={18} />
-                            <ResourceBundleIcons
-                              bundle={bonusTile.productionGain}
-                              size={18}
-                              compact
-                            />
+                        ) : (
+                          <div className="flex items-center gap-2 rounded-lg bg-[#efe0bd] border border-[#bfa06e] px-2 py-1 shrink-0">
+                            <div
+                              className="flex items-center gap-1"
+                              title={`${bonusTile.name} — 收成獎勵`}
+                            >
+                              <HarvestIcon size={18} />
+                              <ResourceBundleIcons
+                                bundle={bonusTile.harvestGain}
+                                size={18}
+                                compact
+                              />
+                            </div>
+                            <div className="w-[1px] h-4 bg-[#bfa06e]" />
+                            <div
+                              className="flex items-center gap-1"
+                              title={`${bonusTile.name} — 生產獎勵`}
+                            >
+                              <ProductionIcon size={18} />
+                              <ResourceBundleIcons
+                                bundle={bonusTile.productionGain}
+                                size={18}
+                                compact
+                              />
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
 
                     {/* 展開內容 */}

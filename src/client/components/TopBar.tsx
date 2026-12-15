@@ -198,7 +198,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <Users className="w-3.5 h-3.5" />
               <ScrollText className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">勢力與紀錄</span>
+              <span className="hidden sm:inline">行動紀錄</span>
             </button>
 
             <button
