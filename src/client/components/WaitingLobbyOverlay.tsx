@@ -8,6 +8,7 @@ import {
   Crown,
   Eye,
   Gauge,
+  Link2,
   LogOut,
   Play,
   Plus,
@@ -91,6 +92,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
   onChangeBotSpeed,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   if (G.phase !== 'LOBBY') return null;
 
@@ -107,6 +109,19 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
       await navigator.clipboard.writeText(matchID);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleCopyInviteLink = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('join', matchID);
+      await navigator.clipboard.writeText(url.toString());
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
     } catch {
       // ignore clipboard errors
     }
@@ -169,27 +184,51 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCopy}
-                className={`px-4 py-2.5 rounded-xl border-2 text-xs font-black inline-flex items-center gap-1.5 transition shadow ${
-                  copied
-                    ? 'bg-[#15803d] border-[#14532d] text-white'
-                    : 'bg-[#3b2414] hover:bg-[#52321c] border-[#d6b272] text-[#fde68a]'
-                }`}
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    已複製房號
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    複製房號
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className={`px-3.5 py-2.5 rounded-xl border-2 text-xs font-black inline-flex items-center gap-1.5 transition shadow ${
+                    copied
+                      ? 'bg-[#15803d] border-[#14532d] text-white'
+                      : 'bg-[#3b2414] hover:bg-[#52321c] border-[#d6b272] text-[#fde68a]'
+                  }`}
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      已複製房號
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      複製房號
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyInviteLink}
+                  className={`px-3.5 py-2.5 rounded-xl border-2 text-xs font-black inline-flex items-center gap-1.5 transition shadow ${
+                    copiedLink
+                      ? 'bg-[#15803d] border-[#14532d] text-white'
+                      : 'bg-[#1d4d82] hover:bg-[#173e6a] border-[#93c5fd]/70 text-[#eff6ff]'
+                  }`}
+                  title="複製邀請連結，朋友點開自動帶入房號"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      已複製連結
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-4 h-4" />
+                      複製邀請連結
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {botError && (

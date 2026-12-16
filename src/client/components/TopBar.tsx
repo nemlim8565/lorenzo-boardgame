@@ -6,11 +6,15 @@ import {
   Copy,
   Crown,
   Eye,
+  Link2,
   LogOut,
   ScrollText,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { GameState } from '../../engine/types';
+import { isSoundMuted, playSoftWoodTap, setSoundMuted } from '../sound';
 
 interface TopBarProps {
   G: GameState;
@@ -49,6 +53,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLeave,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
 
   const specialPhase = SPECIAL_PHASE_LABEL[G.phase];
 
@@ -88,6 +94,28 @@ export const TopBar: React.FC<TopBarProps> = ({
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // ignore clipboard errors
+    }
+  };
+
+  const handleCopyInviteLink = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('join', matchID);
+      await navigator.clipboard.writeText(url.toString());
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setSoundMuted(next);
+    if (!next) {
+      playSoftWoodTap();
     }
   };
 
@@ -203,6 +231,23 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             <button
               type="button"
+              onClick={handleToggleMute}
+              className={`p-1 rounded border text-[#3a2210] transition ${
+                muted
+                  ? 'bg-[#d8c49e] border-[#7c5a34] opacity-75'
+                  : 'bg-[#e6d3ab] hover:bg-[#dbc18c] border-[#7c5a34]'
+              }`}
+              title={muted ? '目前靜音（點擊開啟輕量木棋提示音）' : '點擊靜音提示音'}
+            >
+              {muted ? (
+                <VolumeX className="w-3.5 h-3.5 text-[#7f1d1d]" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-[#3a2210]" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handleCopy}
               className="flex items-center gap-1 px-2 py-1 rounded bg-[#e6d3ab] hover:bg-[#dbc18c] border border-[#7c5a34] text-[11px] font-extrabold text-[#3a2210]"
               title="點擊複製房號"
@@ -212,6 +257,23 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Check className="w-3.5 h-3.5 text-emerald-700" />
               ) : (
                 <Copy className="w-3.5 h-3.5 text-[#6d4b26]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyInviteLink}
+              className={`p-1 rounded border transition ${
+                copiedLink
+                  ? 'bg-[#15803d] border-[#14532d] text-white'
+                  : 'bg-[#e6d3ab] hover:bg-[#dbc18c] border-[#7c5a34] text-[#3a2210]'
+              }`}
+              title={copiedLink ? '已複製邀請連結' : '複製邀請連結（朋友點開自動帶入房號）'}
+            >
+              {copiedLink ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <Link2 className="w-3.5 h-3.5" />
               )}
             </button>
 

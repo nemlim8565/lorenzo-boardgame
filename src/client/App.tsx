@@ -169,7 +169,10 @@ export const App: React.FC = () => {
   );
   const [numPlayers, setNumPlayers] = useState<number>(4);
   const [useAdvancedRules, setUseAdvancedRules] = useState<boolean>(true);
-  const [joinMatchId, setJoinMatchId] = useState<string>('');
+  const [joinMatchId, setJoinMatchId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('join')?.trim() ?? '';
+  });
   const [busy, setBusy] = useState<boolean>(false);
   const [lobbyError, setLobbyError] = useState<string>('');
   const [fullRoomMatchId, setFullRoomMatchId] = useState<string | null>(null);
@@ -516,6 +519,7 @@ export const App: React.FC = () => {
           isSpectator={Boolean(session.isSpectator)}
           serverUrl={serverUrl}
           hostCredentials={session.isSpectator ? undefined : session.credentials}
+          onSwitchSession={(next) => saveAndEnter(next)}
           onLeave={handleLeave}
         />
       </BoardErrorBoundary>

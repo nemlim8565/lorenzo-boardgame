@@ -437,6 +437,8 @@ export interface GameState {
   canUndoMainAction?: boolean;
   finalScores?: PlayerScoreBreakdown[];
   winnerId?: string;
+  /** 結算畫面「一鍵再戰」由房主建立的新房代碼，供同房玩家一鍵跟隨加入 */
+  rematchMatchId?: string;
 }
 
 export interface ValidationResult {

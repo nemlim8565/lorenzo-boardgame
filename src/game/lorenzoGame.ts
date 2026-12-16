@@ -467,6 +467,25 @@ export const LorenzoGame: Game<GameState> = {
         return result.state;
       },
     },
+
+    setRematchMatchId: {
+      client: false,
+      ignoreStaleStateID: true,
+      move: ({ G, playerID }, nextMatchId: string) => {
+        const trimmed = String(nextMatchId ?? '').trim();
+        if (G.phase !== 'GAME_OVER' || !trimmed) {
+          return INVALID_MOVE;
+        }
+        const hostId = G.hostPlayerId ?? '0';
+        if (playerID !== hostId) {
+          return INVALID_MOVE;
+        }
+        return {
+          ...G,
+          rematchMatchId: trimmed,
+        };
+      },
+    },
   },
 
   endIf: ({ G }) => {

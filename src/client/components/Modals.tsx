@@ -55,6 +55,10 @@ interface ModalsProps {
   onUndoMainAction: () => void;
   onVaticanDecision: (supportChurch: boolean) => void;
   onHoverCard?: (card: CardDefinition | null) => void;
+  isHost?: boolean;
+  rematchBusy?: boolean;
+  onCreateRematch?: () => void;
+  onJoinRematch?: (matchId: string) => void;
   onLeave: () => void;
 }
 
@@ -84,6 +88,10 @@ export const Modals: React.FC<ModalsProps> = ({
   onUndoMainAction,
   onVaticanDecision,
   onHoverCard,
+  isHost = false,
+  rematchBusy = false,
+  onCreateRematch,
+  onJoinRematch,
   onLeave,
 }) => {
   const [selectedPrivileges, setSelectedPrivileges] = useState<
@@ -120,6 +128,12 @@ export const Modals: React.FC<ModalsProps> = ({
         finalScores={G.finalScores}
         players={G.players}
         myPlayerID={myPlayerID}
+        isHost={isHost}
+        isSpectator={isSpectator}
+        rematchMatchId={G.rematchMatchId}
+        rematchBusy={rematchBusy}
+        onCreateRematch={onCreateRematch}
+        onJoinRematch={onJoinRematch}
         onLeave={onLeave}
       />
     );

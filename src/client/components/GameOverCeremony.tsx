@@ -24,6 +24,12 @@ export interface GameOverCeremonyProps {
   finalScores: PlayerScoreBreakdown[];
   players: Record<string, CeremonyPlayerMeta>;
   myPlayerID: string;
+  isHost?: boolean;
+  isSpectator?: boolean;
+  rematchMatchId?: string;
+  rematchBusy?: boolean;
+  onCreateRematch?: () => void;
+  onJoinRematch?: (matchId: string) => void;
   onLeave: () => void;
   /** 開發預覽模式專用頂部劇本切換列 */
   previewBanner?: React.ReactNode;
@@ -222,6 +228,12 @@ export const GameOverCeremony: React.FC<GameOverCeremonyProps> = ({
   finalScores,
   players,
   myPlayerID,
+  isHost = false,
+  isSpectator = false,
+  rematchMatchId,
+  rematchBusy = false,
+  onCreateRematch,
+  onJoinRematch,
   onLeave,
   previewBanner,
 }) => {
@@ -980,6 +992,33 @@ export const GameOverCeremony: React.FC<GameOverCeremonyProps> = ({
                     跳過動畫
                   </button>
                 )}
+                {!isSpectator &&
+                  rematchMatchId &&
+                  onJoinRematch && (
+                    <button
+                      type="button"
+                      disabled={rematchBusy}
+                      onClick={() => onJoinRematch(rematchMatchId)}
+                      className="px-5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-50 border-2 border-[#fde047] text-white font-black text-sm transition shadow-md inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-4 h-4 text-[#fde047]" />
+                      {rematchBusy ? '加入新局中…' : '跟隨進入新局'}
+                    </button>
+                  )}
+                {!isSpectator &&
+                  isHost &&
+                  !rematchMatchId &&
+                  onCreateRematch && (
+                    <button
+                      type="button"
+                      disabled={rematchBusy}
+                      onClick={onCreateRematch}
+                      className="px-5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-50 border-2 border-[#fde047] text-white font-black text-sm transition shadow-md inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-4 h-4 text-[#fde047]" />
+                      {rematchBusy ? '建立新局中…' : '原班人馬再戰一局'}
+                    </button>
+                  )}
                 <button
                   type="button"
                   onClick={onLeave}

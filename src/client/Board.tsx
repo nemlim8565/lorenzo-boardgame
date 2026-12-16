@@ -10,8 +10,11 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import type { BoardProps } from 'boardgame.io/react';
+import { LobbyClient } from 'boardgame.io/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Church, Crown, ScrollText, SkipForward, X } from 'lucide-react';
+import { LORENZO_GAME_NAME } from '../game/lorenzoGame';
+import { playSoftWoodTap } from './sound';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
 import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
@@ -71,6 +74,12 @@ export interface LorenzoBoardProps extends BoardProps<GameState> {
   isSpectator?: boolean;
   serverUrl?: string;
   hostCredentials?: string;
+  onSwitchSession?: (next: {
+    matchID: string;
+    playerID: string;
+    credentials: string;
+    playerName: string;
+  }) => void;
   onLeave: (phase?: GamePhase) => void;
 }
 
@@ -107,6 +116,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   isSpectator: isSpectatorProp,
   serverUrl,
   hostCredentials,
+  onSwitchSession,
   onLeave,
 }) => {
   const isSpectator = Boolean(isSpectatorProp) || playerID == null;
@@ -178,6 +188,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     () => G.turnOrder[0] ?? '0'
   );
   const [botBusy, setBotBusy] = useState<boolean>(false);
+  const [rematchBusy, setRematchBusy] = useState<boolean>(false);
   const [botError, setBotError] = useState<string>('');
 
   useEffect(() => {
@@ -404,6 +415,48 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     G.pendingActions.length === 0 &&
     !G.turnMainActionDone &&
     G.turnOrder[G.currentPlayerIndex] === myPlayerID;
+
+  // 輪到自己需要行動／抉擇時：播放極輕柔木棋提示音 ＋ 切換瀏覽器分頁標題提醒
+  const isMyTurnToActNow =
+    !isSpectator &&
+    ceremonyQueue.length === 0 &&
+    (isMyActionTurn ||
+      (G.phase === 'ACTION' &&
+        G.turnMainActionDone &&
+        G.turnOrder[G.currentPlayerIndex] === myPlayerID) ||
+      (G.pendingActions.length > 0 &&
+        G.pendingActions[0].playerId === myPlayerID) ||
+      (G.phase === 'VATICAN_REPORT' &&
+        G.pendingActions.some(
+          (pa) => pa.type === 'VATICAN_DECISION' && pa.playerId === myPlayerID
+        )) ||
+      (G.phase === 'SETUP_DRAFT' &&
+        Boolean(
+          G.setupDraft &&
+            ((G.setupDraft.stage === 'BONUS_TILE' &&
+              G.setupDraft.bonusTileOrder[G.setupDraft.bonusTileTurnIndex] ===
+                myPlayerID) ||
+              (G.setupDraft.stage === 'LEADERS' &&
+                G.setupDraft.leaderPendingPicks[myPlayerID] === null))
+        )));
+
+  const prevMyTurnToActRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (isMyTurnToActNow && !prevMyTurnToActRef.current) {
+      playSoftWoodTap();
+    }
+    prevMyTurnToActRef.current = isMyTurnToActNow;
+  }, [isMyTurnToActNow]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = isMyTurnToActNow
+      ? '【輪到你！】輝煌的羅倫佐'
+      : '輝煌的羅倫佐 · Lorenzo il Magnifico';
+    return () => {
+      document.title = '輝煌的羅倫佐 · Lorenzo il Magnifico';
+    };
+  }, [isMyTurnToActNow]);
 
   const canPreMove =
     !isSpectator &&
@@ -830,6 +883,85 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const handleStartMatch = () => {
     setErrorReasons([]);
     moves.startMatch();
+  };
+
+  const handleCreateRematch = async () => {
+    if (!onSwitchSession || rematchBusy) return;
+    setRematchBusy(true);
+    try {
+      const lobbyClient = new LobbyClient({ server: apiBaseUrl });
+      const { matchID: newMatchID } = await lobbyClient.createMatch(
+        LORENZO_GAME_NAME,
+        {
+          numPlayers: G.turnOrder.length,
+          setupData: {
+            useAdvancedRules: G.settings.useAdvancedRules,
+            startInLobby: true,
+          },
+        }
+      );
+      const trimmedName = playerDisplayName.trim() || '房主';
+      const { playerCredentials } = await lobbyClient.joinMatch(
+        LORENZO_GAME_NAME,
+        newMatchID,
+        {
+          playerID: '0',
+          playerName: trimmedName,
+        }
+      );
+      moves.setRematchMatchId(newMatchID);
+      onSwitchSession({
+        matchID: newMatchID,
+        playerID: '0',
+        credentials: playerCredentials,
+        playerName: trimmedName,
+      });
+    } catch (err) {
+      setErrorReasons([
+        `建立新局失敗：${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    } finally {
+      setRematchBusy(false);
+    }
+  };
+
+  const handleJoinRematch = async (targetMatchId: string) => {
+    if (!onSwitchSession || rematchBusy) return;
+    setRematchBusy(true);
+    try {
+      const lobbyClient = new LobbyClient({ server: apiBaseUrl });
+      const match = await lobbyClient.getMatch(
+        LORENZO_GAME_NAME,
+        targetMatchId
+      );
+      const openSeat = match.players.find((p) => !p.name);
+      if (!openSeat) {
+        setErrorReasons(['新房間已滿員，請返回大廳加入或觀戰']);
+        return;
+      }
+      const seatId = String(openSeat.id);
+      const trimmedName = playerDisplayName.trim() || '訪客玩家';
+      const { playerCredentials } = await lobbyClient.joinMatch(
+        LORENZO_GAME_NAME,
+        targetMatchId,
+        {
+          playerID: seatId,
+          playerName: trimmedName,
+        }
+      );
+      onSwitchSession({
+        matchID: targetMatchId,
+        playerID: seatId,
+        credentials: playerCredentials,
+        playerName: trimmedName,
+      });
+    } catch (err) {
+      setErrorReasons([
+        `加入新局失敗：${err instanceof Error ? err.message : String(err)}`,
+      ]);
+    } finally {
+      setRematchBusy(false);
+    }
   };
 
   const handleLeaveBoard = () => {
@@ -1366,6 +1498,10 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onUndoMainAction={handleUndoMainAction}
           onVaticanDecision={handleVaticanDecision}
           onHoverCard={setHoveredCard}
+          isHost={!isSpectator && getHostPlayerId(G) === myPlayerID}
+          rematchBusy={rematchBusy}
+          onCreateRematch={handleCreateRematch}
+          onJoinRematch={handleJoinRematch}
           onLeave={handleLeaveBoard}
         />
 
