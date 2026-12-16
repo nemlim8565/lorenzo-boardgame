@@ -604,6 +604,40 @@ export function validateBonusTowerAction(
   };
 }
 
+/**
+ * 檢查玩家目前可用家族成員（含投入全部僕人）是否至少有 1 枚能合法進入「議會宮殿」。
+ * 議會宮殿無容量與同家族限制亦無費用，僅需行動點數 >= 1；
+ * 若連議會宮殿都無法進入，規則允許玩家主動棄置 1 枚成員跳過本回合。
+ */
+export function canEnterCouncilPalace(
+  state: GameState,
+  playerId: string
+): boolean {
+  const player = state.players[playerId];
+  if (
+    !player ||
+    state.phase !== 'ACTION' ||
+    state.pendingActions.length > 0 ||
+    state.turnOrder[state.currentPlayerIndex] !== playerId
+  ) {
+    return false;
+  }
+
+  const maxServants = player.resources.servant;
+  for (const workerColor of player.availableWorkers) {
+    if (
+      validateAction(state, playerId, {
+        workerColor,
+        target: { type: 'council' },
+        servantsSpent: maxServants,
+      }).isValid
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function hasAnyLegalMove(state: GameState, playerId: string): boolean {
   const player = state.players[playerId];
   if (

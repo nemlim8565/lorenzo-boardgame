@@ -33,7 +33,7 @@ import type {
   ResourceType,
 } from '../../engine/types';
 import {
-  hasAnyLegalMove,
+  canEnterCouncilPalace,
   TERRITORY_MILITARY_REQUIREMENTS,
 } from '../../engine/validators';
 import { HarvestBackdrop, ProductionBackdrop } from './BoardZoneBackdrops';
@@ -72,6 +72,7 @@ interface PersonalBoardProps {
   onToggleAutoFollow?: () => void;
   onToggleLeaderTray?: () => void;
   onEndTurnAfterMain?: () => void;
+  endTurnReminder?: boolean;
   onSelectWorker: (color: DieColor) => void;
   onPassTurn: () => void;
   onHoverCard: (card: CardDefinition | null) => void;
@@ -157,6 +158,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   onToggleAutoFollow,
   onToggleLeaderTray,
   onEndTurnAfterMain,
+  endTurnReminder = false,
   onSelectWorker,
   onPassTurn,
   onHoverCard,
@@ -209,7 +211,9 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
     G.pendingActions.length === 0 &&
     G.turnOrder[G.currentPlayerIndex] === myPlayerID;
 
-  const canMakeMove = isMyActionTurn ? hasAnyLegalMove(G, myPlayerID) : true;
+  const canEnterCouncil = isMyActionTurn
+    ? canEnterCouncilPalace(G, myPlayerID)
+    : true;
 
   const ventureEndgameVpTotal = me.cards.venture.reduce(
     (sum, cid) => sum + (getCardById(cid)?.endGameVp ?? 0),
@@ -706,26 +710,36 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
             </button>
           )}
 
-          {/* 方案 A：已放置棋子但有可執行領袖時，提供醒目結束回合按鈕 */}
+          {/* 方案 A：已放置棋子但有可執行領袖時，提供醒目結束回合按鈕（10 秒未點加強提醒） */}
           {isMyActionTurn && G.turnMainActionDone && onEndTurnAfterMain && (
-            <button
-              type="button"
-              onClick={onEndTurnAfterMain}
-              className="flex items-center gap-1 px-3.5 py-1 rounded-t-xl bg-[#15803d] hover:bg-[#166534] border-2 border-b-0 border-[#fde047] text-white font-black text-xs shadow-lg"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#fde047]" />
-              結束回合
-            </button>
+            <div className="relative">
+              {endTurnReminder && (
+                <div className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-[#fef08a] border-2 border-[#b45309] text-[#78350f] text-[10.5px] font-black shadow-lg animate-bounce pointer-events-none">
+                  別忘了點結束回合！
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onEndTurnAfterMain}
+                className={`flex items-center gap-1 px-3.5 py-1 rounded-t-xl bg-[#15803d] hover:bg-[#166534] border-2 border-b-0 border-[#fde047] text-white font-black text-xs shadow-lg transition ${
+                  endTurnReminder ? 'ring-2 ring-[#fde047] animate-pulse' : ''
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#fde047]" />
+                結束回合
+              </button>
+            </div>
           )}
 
-          {isMyActionTurn && !G.turnMainActionDone && !canMakeMove && (
+          {isMyActionTurn && !G.turnMainActionDone && !canEnterCouncil && (
             <button
               type="button"
               onClick={onPassTurn}
-              className="flex items-center gap-1 px-3 py-1 rounded-t-xl bg-amber-400 hover:bg-amber-300 border-2 border-b-0 border-[#3b2414] text-[#2b170a] font-extrabold text-xs shadow"
+              title="所有可用家族成員皆無法進入議會宮殿，可棄置 1 枚成員跳過本回合"
+              className="flex items-center gap-1 px-3 py-1 rounded-t-xl bg-amber-400 hover:bg-amber-300 border-2 border-b-0 border-[#3b2414] text-[#2b170a] font-extrabold text-xs shadow-lg ring-2 ring-amber-300/80 animate-pulse"
             >
               <SkipForward className="w-3.5 h-3.5" />
-              無合法格・跳過回合
+              無法進議會・跳過回合
             </button>
           )}
 

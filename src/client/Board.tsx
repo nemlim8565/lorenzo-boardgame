@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core';
 import type { BoardProps } from 'boardgame.io/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Church, Crown, ScrollText, X } from 'lucide-react';
+import { CheckCircle2, Church, Crown, ScrollText, SkipForward, X } from 'lucide-react';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
 import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
@@ -31,6 +31,7 @@ import type {
 } from '../engine/types';
 import {
   type BonusTowerSelection,
+  canEnterCouncilPalace,
   validateAction,
 } from '../engine/validators';
 import { CardVisual } from './components/CardVisual';
@@ -203,6 +204,52 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const wasJoinedInLobbyRef = useRef<boolean>(false);
   const prevPhaseRef = useRef(G.phase);
   const prevRoundRef = useRef(G.round);
+  const [showSkipReminder, setShowSkipReminder] = useState<boolean>(false);
+  const [skipReminderDismissed, setSkipReminderDismissed] =
+    useState<boolean>(false);
+  const [showEndTurnReminder, setShowEndTurnReminder] =
+    useState<boolean>(false);
+
+  const canVoluntarySkip =
+    !isSpectator &&
+    G.phase === 'ACTION' &&
+    G.pendingActions.length === 0 &&
+    !G.turnMainActionDone &&
+    G.turnOrder[G.currentPlayerIndex] === myPlayerID &&
+    !canEnterCouncilPalace(G, myPlayerID);
+
+  const hasInHandLeaders = Boolean(
+    me?.leaders.some((l) => l.status === 'in_hand')
+  );
+
+  // 無法進入議會宮殿時，停留 8 秒未操作則浮出醒目提醒
+  useEffect(() => {
+    setShowSkipReminder(false);
+    setSkipReminderDismissed(false);
+    if (!canVoluntarySkip) return;
+    const timer = window.setTimeout(() => {
+      setShowSkipReminder(true);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [canVoluntarySkip, G.round, G.currentPlayerIndex]);
+
+  // 已放完棋子但 10 秒未按結束回合時，加強提醒下方結束回合鈕
+  const isWaitingEndTurn =
+    !isSpectator &&
+    G.phase === 'ACTION' &&
+    G.turnMainActionDone &&
+    G.pendingActions.length === 0 &&
+    G.turnOrder[G.currentPlayerIndex] === myPlayerID;
+
+  useEffect(() => {
+    setShowEndTurnReminder(false);
+    if (!isWaitingEndTurn) return;
+    const timer = window.setTimeout(() => {
+      setShowEndTurnReminder(true);
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [isWaitingEndTurn, G.round, G.currentPlayerIndex]);
+
   const [ceremonyQueue, setCeremonyQueue] = useState<CeremonyStep[]>([]);
 
   const apiBaseUrl = useMemo(
@@ -907,6 +954,70 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
         {/* 行動預約提示已統一整合至下方橡木托盤（PersonalBoard notice） */}
 
+        {/* 無法進入議會宮殿且停留 8 秒未操作時，浮出無暗底醒目提醒卡片 */}
+        <AnimatePresence>
+          {canVoluntarySkip &&
+            showSkipReminder &&
+            !skipReminderDismissed &&
+            !showLeaderTray &&
+            ceremonyQueue.length === 0 && (
+              <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                  transition={{ duration: 0.18 }}
+                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-amber-300/90 max-w-md w-full"
+                >
+                  <div className="parchment-scroll rounded-xl px-4 py-3.5 space-y-3 text-center relative">
+                    <button
+                      type="button"
+                      onClick={() => setSkipReminderDismissed(true)}
+                      className="absolute top-2.5 right-2.5 p-1 rounded hover:bg-black/10 text-[#5c3c1e]"
+                      title="暫時收起提醒"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                    <div className="flex items-center justify-center gap-2 text-[#78350f]">
+                      <SkipForward className="w-5 h-5 text-[#b45309] shrink-0" />
+                      <span className="text-sm font-black tracking-wide">
+                        目前無法進入議會宮殿
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#4a2e19] leading-relaxed">
+                      {hasInHandLeaders
+                        ? '所有可用家族成員皆無法進入議會宮殿。你可以先棄置領袖卡換取議會特權，或直接棄置 1 枚成員跳過本回合。'
+                        : '所有可用家族成員皆無法進入議會宮殿。你可以選擇棄置 1 枚成員跳過本回合，避免被迫消耗資源。'}
+                    </p>
+                    <div className="flex items-center justify-center gap-2.5 pt-0.5">
+                      {hasInHandLeaders && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkipReminderDismissed(true);
+                            setShowLeaderTray(true);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#d4a02c] to-[#9a6b14] hover:from-[#e0ae38] hover:to-[#b07b18] border-2 border-[#3b2414] text-[#fff8e1] font-black text-xs inline-flex items-center gap-1.5 shadow-md transition"
+                        >
+                          <Crown className="w-4 h-4" />
+                          開啟領袖卡
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handlePassTurn}
+                        className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-[#3b2414] text-[#2b170a] font-black text-xs inline-flex items-center gap-1.5 shadow-md transition"
+                      >
+                        <SkipForward className="w-4 h-4" />
+                        跳過回合（棄 1 棋）
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+        </AnimatePresence>
+
         {/* 方案 A：已放置家族成員且尚有可操作領袖時，於畫面正中央顯示無暗底醒目提醒卡片，防止忘記按結束回合 */}
         <AnimatePresence>
           {isMyActionTurn &&
@@ -1013,6 +1124,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onToggleAutoFollow={() => setAutoFollowActive((v) => !v)}
           onToggleLeaderTray={() => setShowLeaderTray((v) => !v)}
           onEndTurnAfterMain={handleEndTurnAfterMain}
+          endTurnReminder={showEndTurnReminder}
           onSelectWorker={(c) => {
             if (isSpectator) return;
             setSelectedWorker(c);

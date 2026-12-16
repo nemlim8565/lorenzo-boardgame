@@ -49,7 +49,7 @@ import type {
 } from './types';
 import {
   type BonusTowerSelection,
-  hasAnyLegalMove,
+  canEnterCouncilPalace,
   validateAction,
   validateBonusTowerAction,
 } from './validators';
@@ -1886,20 +1886,41 @@ export function passUnplayableTurn(
   if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
     return { ok: false, state: inputState, error: '目前尚未輪到你的回合' };
   }
-  if (hasAnyLegalMove(inputState, playerId)) {
+  if (inputState.turnMainActionDone) {
     return {
       ok: false,
       state: inputState,
-      error: '你仍有可執行的合法行動，無法跳過',
+      error: '本回合已執行主行動，請改用結束回合',
+    };
+  }
+  if (canEnterCouncilPalace(inputState, playerId)) {
+    return {
+      ok: false,
+      state: inputState,
+      error: '你仍可進入議會宮殿，無法跳過回合',
     };
   }
 
   const state = cloneState(inputState);
   const player = state.players[playerId];
-  const discarded = player.availableWorkers.shift();
+  // 優先棄置無色中立成員，其次棄置基礎骰點最低的成員
+  let discardIdx = player.availableWorkers.indexOf('neutral');
+  if (discardIdx < 0 && player.availableWorkers.length > 0) {
+    discardIdx = 0;
+    let lowestVal = Infinity;
+    player.availableWorkers.forEach((w, idx) => {
+      const v = w === 'neutral' ? 0 : state.dice[w];
+      if (v < lowestVal) {
+        lowestVal = v;
+        discardIdx = idx;
+      }
+    });
+  }
+  const discarded =
+    discardIdx >= 0 ? player.availableWorkers.splice(discardIdx, 1)[0] : undefined;
   pushLog(
     state,
-    `${player.name} 無任何合法行動格（棄置 ${discarded ?? '剩餘'} 成員）並跳過本回合`,
+    `${player.name} 無法進入議會宮殿（棄置 ${discarded ?? '剩餘'} 成員）並跳過本回合`,
     playerId
   );
   return {
