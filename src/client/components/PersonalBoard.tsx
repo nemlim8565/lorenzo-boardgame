@@ -164,7 +164,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   const me = G.players[myPlayerID];
   const [expanded, setExpanded] = useState(false);
   // 預設開啟整板均勻半透明，清楚看見後方主圖板，點擊左側眼睛圖示可切換不透明
-  const [translucent, setTranslucent] = useState(true);
+  const [translucent, setTranslucent] = useState(false);
 
   const prevPlayerIdRef = useRef<string>(myPlayerID);
   const prevResRef = useRef<Record<ResourceType, number> | null>(null);
