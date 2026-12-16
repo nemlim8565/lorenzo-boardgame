@@ -206,4 +206,8 @@ export interface LeaderInstance {
   - 後端新增 `src/server/roomGc.ts`（`RoomGarbageCollector`），每 `ROOM_GC_INTERVAL_MS`（預設 60 秒）定時掃描 `boardgame.io` 記憶體房間實例。
   - **全員離線／已結束回收**：當房間內無任何真人連線（排除伺服器託管電腦 Socket）或對局已進入 `GAME_OVER`，超過 `ROOM_EMPTY_TTL_MS`（預設 **10 分鐘**）即自動停止該房電腦並呼叫 `db.wipe(matchID)` 銷毀房間釋放記憶體；緩衝期內若有真人重新連線會自動重置計時。
   - **掛機無操作上限**：即使分頁仍掛著，完全無任何狀態更新超過 `ROOM_IDLE_TTL_MS`（預設 **60 分鐘**）仍強制回收，防止長期佔用 `e2-micro` 記憶體。
-- [x] **編譯與測試全綠**：`tsc --noEmit && vite build` 零錯誤、Vitest **50 / 50 全部通過**（`engine.test.ts` 20 ＋ `m3.test.ts` 14 ＋ `lorenzoGame.test.ts` 2 ＋ `ai.test.ts` 8 含 100 場壓力測試 ＋ `botManager.test.ts` 2 ＋ `roomGc.test.ts` 4）。
+- [x] **連鎖結算時序、Undo 狀態回溯與領袖提醒定案**：
+  - **立即效果與議會特權優先結算**：`resolveImmediateEffects` 先完整入帳所有立即資源／點數，再將待處理連鎖強制排序使 `COUNCIL_PRIVILEGE` 優先於 `BONUS_TOWER_ACTION` / `BONUS_HARVEST` / `BONUS_PRODUCTION`，確保玩家先領完立即獎勵與議會特權再執行免費行動。
+  - **整步快照回溯（Undo）取代放棄鈕**：`placeWorker` 觸發連鎖時於伺服器端保存 `turnUndoSnapshot`（`playerView` 隱藏快照僅回傳 `canUndoMainAction`）；免費高塔／收成／生產彈窗左下角直接以 `Undo` 取代放棄鈕（點擊立即完整回溯卡牌、資源、塔稅、僕人與家族成員，無須二次確認）。
+  - **領袖發動可取消與防忘記結束回合**：斯福爾扎、達文西、貢扎加啟動後於彈窗提供「取消發動」還原 `usedThisRound`；放完棋尚有可用領袖時於畫面正中央顯示無暗底提醒卡片（含「開啟領袖卡」與「結束回合」），領袖抽屜標題列亦內建「結束回合」按鈕；教廷開示僅對尚待抉擇的本人顯示，不再對他人跳等待遮蔽視窗。
+- [x] **編譯與測試全綠**：`tsc --noEmit && vite build` 零錯誤、Vitest **57 / 57 全部通過**（`engine.test.ts` 22 ＋ `m3.test.ts` 15 ＋ `lorenzoGame.test.ts` 2 ＋ `ai.test.ts` 8 含 100 場壓力測試 ＋ `botManager.test.ts` 3 ＋ `roomGc.test.ts` 4 ＋ `preMove.test.ts` 3）。
