@@ -159,7 +159,10 @@ export const Modals: React.FC<ModalsProps> = ({
   // 觀戰模式下不以全屏彈窗遮擋主桌面，改以頂部輕量浮動狀態條提示目前等待對象
   if (isSpectator) {
     return (
-      <div className="fixed top-[56px] inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
+      <div
+        style={{ top: 'calc(var(--topbar-h, 44px) + 8px)' }}
+        className="fixed inset-x-0 z-30 flex justify-center px-3 pointer-events-none"
+      >
         <div className="wood-tray rounded-full p-1 shadow-[0_10px_28px_rgba(12,6,2,0.65)]">
           <div className="parchment-scroll rounded-full px-4 py-1.5 flex items-center gap-2 text-xs font-black text-[#2b170a]">
             {G.phase === 'VATICAN_REPORT' ? (
@@ -185,7 +188,10 @@ export const Modals: React.FC<ModalsProps> = ({
 
   // 統一固定於選擇視窗下方的獨立放大眼睛切換鈕（無文字說明，頻繁切換時滑鼠無須移動）
   const floatingToggleBar = (
-    <div className="fixed bottom-[128px] inset-x-0 z-[65] flex justify-center pointer-events-none">
+    <div
+      style={{ bottom: 'calc(var(--tray-h, 96px) + 14px)' }}
+      className="fixed inset-x-0 z-[65] flex justify-center pointer-events-none"
+    >
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}
@@ -240,9 +246,9 @@ export const Modals: React.FC<ModalsProps> = ({
     return (
       <>
         {floatingToggleBar}
-        <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
-          <div className="parchment-scroll rounded-xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+        <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl my-auto">
+          <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[92dvh]">
             <div className="bg-gradient-to-r from-[#2e2461] via-[#3f3185] to-[#2e2461] text-[#fff6df] px-4 py-3 border-b-2 border-[#241308] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {count >= 2 && mustBeDifferent ? (
@@ -404,7 +410,7 @@ export const Modals: React.FC<ModalsProps> = ({
         {floatingToggleBar}
         <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
         <div className="wood-tray rounded-2xl p-2 max-w-[1520px] w-[98vw] shadow-2xl">
-          <div className="parchment-scroll rounded-xl overflow-hidden max-h-[92vh] flex flex-col">
+          <div className="parchment-scroll rounded-xl overflow-hidden max-h-[92dvh] flex flex-col">
             <div className="bg-gradient-to-r from-[#1c4f87] via-[#2563a6] to-[#1c4f87] text-[#fff6df] px-4 py-2.5 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-[#fde68a]" />
@@ -777,9 +783,9 @@ export const Modals: React.FC<ModalsProps> = ({
 
         {/* 反悔復原（Undo）二次確認視窗 */}
         {confirmDeclineTower && (
-          <div className="fixed inset-0 z-[70] bg-[#1a0e06]/78 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl overflow-hidden">
+          <div className="fixed inset-0 z-[70] bg-[#1a0e06]/78 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl my-auto">
+              <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[90dvh]">
                 <div className="bg-gradient-to-r from-[#6b1414] via-[#8c1d18] to-[#6b1414] text-[#fff4d4] px-4 py-3 border-b-2 border-[#3b0b08] flex items-center gap-2">
                   <Undo2 className="w-5 h-5 text-[#fde047] shrink-0" />
                   <h4 className="text-sm font-black tracking-wide">
@@ -849,8 +855,8 @@ export const Modals: React.FC<ModalsProps> = ({
     return (
       <>
         {floatingToggleBar}
-        <div className="fixed inset-0 z-50 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-[680px] w-full">
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/82 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+          <div className="max-w-[680px] w-full my-auto">
             <HarvestProductionPanel
               G={G}
               myPlayerID={myPlayerID}
@@ -911,9 +917,9 @@ export const Modals: React.FC<ModalsProps> = ({
     return (
       <>
         {floatingToggleBar}
-        <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
-          <div className="parchment-scroll rounded-xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-[#1a0e06]/84 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+        <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl my-auto">
+          <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[92dvh]">
             <div className="bg-gradient-to-r from-[#5e1212] via-[#8c1d18] to-[#5e1212] text-[#fff6df] px-4 py-3 border-b-2 border-[#d4a442] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Church className="w-5 h-5 text-[#fde68a]" />

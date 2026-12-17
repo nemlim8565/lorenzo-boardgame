@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Church, Crown, Dices, FastForward, Sparkles } from 'lucide-react';
 import { getExcommunicationById } from '../../engine/excommunications';
@@ -35,6 +35,8 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
   }>({ black: 1, white: 2, orange: 3 });
   const [diceSettled, setDiceSettled] = useState<boolean>(false);
   const [countdownSec, setCountdownSec] = useState<number | null>(null);
+  const onAdvanceStepRef = useRef(onAdvanceStep);
+  onAdvanceStepRef.current = onAdvanceStep;
 
   useEffect(() => {
     if (!step) return;
@@ -52,7 +54,7 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
         if (remaining <= 0) {
           if (countdownInterval) clearInterval(countdownInterval);
           setCountdownSec(0);
-          onAdvanceStep();
+          onAdvanceStepRef.current();
         } else {
           setCountdownSec(remaining);
         }
@@ -120,7 +122,6 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
     G.dice.black,
     G.dice.white,
     G.dice.orange,
-    onAdvanceStep,
   ]);
 
   return (
@@ -131,16 +132,16 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-40 bg-[#20140c] flex items-center justify-center p-4"
+          className="fixed inset-0 z-40 bg-[#20140c] flex items-center justify-center p-3 overflow-y-auto"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -8 }}
             transition={{ duration: 0.2 }}
-            className="wood-tray rounded-2xl p-2 max-w-2xl w-full shadow-2xl"
+            className="wood-tray rounded-2xl p-2 max-w-2xl w-full shadow-2xl my-auto"
           >
-            <div className="parchment-scroll rounded-xl overflow-hidden">
+            <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[92dvh]">
               {/* 步驟 1：抽初始行動順位 */}
               {step === 'TURN_ORDER' && (
                 <>

@@ -504,7 +504,7 @@ export const LeftHudColumn: React.FC<{
   showOpponentPanel?: boolean;
   onToggleOpponentPanel?: () => void;
 }> = ({ G, myPlayerID, showOpponentPanel, onToggleOpponentPanel }) => (
-  <aside className="hidden xl:flex flex-col gap-2 w-[138px] 2xl:w-[156px] shrink-0">
+  <aside className="flex flex-col gap-2 w-[216px] shrink-0">
     <DicePanel G={G} />
     <TurnOrderPanel
       G={G}
@@ -537,7 +537,7 @@ export const MilitaryTrack: React.FC<{
   const cells = Array.from({ length: 26 }, (_, i) => 25 - i);
 
   return (
-    <aside className="hidden xl:flex flex-col w-[92px] 2xl:w-[104px] shrink-0 rounded-xl overflow-visible shadow-xl border-2 border-[#183823] bg-[#1e5c35]">
+    <aside className="flex flex-col self-stretch w-[96px] shrink-0 rounded-xl overflow-visible shadow-xl border-2 border-[#183823] bg-[#1e5c35]">
       {/* 軌頂：深綠銀框軍事徽章 ＋ 放大版 #1 / #2 勝利點數盾獎勵 Icon */}
       <div className="bg-gradient-to-b from-[#237a45] via-[#1c6237] to-[#154a29] text-[#f4f7f5] px-1.5 py-2 rounded-t-[10px] border-b-2 border-[#cbd5e1]/80 flex flex-col items-center gap-1.5">
         <div className="flex items-center gap-1">
@@ -593,7 +593,7 @@ export const MilitaryTrack: React.FC<{
               key={step}
               onMouseEnter={() => occupants.length > 0 && setHoveredCell(step)}
               onMouseLeave={() => setHoveredCell(null)}
-              className={`relative flex-1 min-h-[22px] px-1.5 border-b last:border-b-0 border-[#b2c7b8] flex items-center justify-between transition-colors ${
+              className={`relative flex-1 min-h-0 px-1.5 border-b last:border-b-0 border-[#b2c7b8] flex items-center justify-between transition-colors ${
                 milestone
                   ? 'bg-[#c4e0cb] border-l-[3px] border-l-[#1e6f3d]'
                   : 'bg-[#ebf2ec]'

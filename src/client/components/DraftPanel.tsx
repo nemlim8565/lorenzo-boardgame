@@ -114,7 +114,10 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
     );
 
     return (
-      <div className="fixed bottom-[116px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
+      <div
+        style={{ bottom: 'calc(var(--tray-h, 96px) + 8px)' }}
+        className="fixed inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
+      >
         <motion.section
           initial={{ opacity: 0, y: 14, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -199,7 +202,10 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
   };
 
   return (
-    <div className="fixed bottom-[116px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
+    <div
+      style={{ bottom: 'calc(var(--tray-h, 96px) + 8px)' }}
+      className="fixed inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
+    >
       <motion.section
         initial={{ opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -207,9 +213,15 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
         className="pointer-events-auto wood-tray w-[min(980px,100%)] rounded-2xl p-1.5 shadow-2xl"
       >
-        <div className="parchment-scroll rounded-xl p-3.5 space-y-3">
+        <div
+          style={{
+            maxHeight:
+              'calc(100dvh - var(--topbar-h, 44px) - var(--tray-h, 80px) - 24px)',
+          }}
+          className="parchment-scroll rounded-xl p-2.5 space-y-2 overflow-y-auto"
+        >
       {/* 標題列 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#b59460] pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#b59460] pb-1.5">
         <div className="flex items-center gap-2.5">
           <FamilyPawn
             playerColor={me.color}
@@ -237,7 +249,7 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         {/* 左欄：行動點數拆解 ＋ 僕人微調 */}
         <div className="rounded-lg bg-[#f8eed6] border-2 border-[#9e7c4c] p-2.5 space-y-2">
           <div className="text-xs font-extrabold text-[#5c3917]">

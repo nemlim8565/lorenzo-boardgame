@@ -15,6 +15,7 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
+import type { TrayDensity } from '../hooks/useStageScale';
 import type { PreMoveIntent } from '../preMove';
 import { getCardById } from '../../engine/cards';
 import {
@@ -53,6 +54,8 @@ import { WoodenTrackDisc } from './ScoreTracks';
 interface PersonalBoardProps {
   G: GameState;
   myPlayerID: string;
+  density?: TrayDensity;
+  stageWidthPx?: number;
   selectedWorker: DieColor | null;
   isDraggingPawn?: boolean;
   leaderOpen?: boolean;
@@ -89,6 +92,7 @@ const DraggablePawnSlot: React.FC<{
   selected: boolean;
   canDrag: boolean;
   readOnly?: boolean;
+  density: TrayDensity;
   onClick: () => void;
 }> = ({
   playerColor,
@@ -97,6 +101,7 @@ const DraggablePawnSlot: React.FC<{
   selected,
   canDrag,
   readOnly = false,
+  density,
   onClick,
 }) => {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -110,7 +115,7 @@ const DraggablePawnSlot: React.FC<{
       {...(readOnly ? {} : listeners)}
       {...(readOnly ? {} : attributes)}
       onClick={readOnly ? undefined : onClick}
-      className={`flex flex-col items-center justify-center px-1 py-0.5 rounded-lg transition select-none ${
+      className={`flex flex-col items-center justify-center px-0.5 py-0 rounded-lg transition select-none ${
         readOnly
           ? 'cursor-default'
           : canDrag
@@ -125,13 +130,15 @@ const DraggablePawnSlot: React.FC<{
           : `${DIE_LABELS[workerColor]}成員（目前等待他家行動）`
       }
     >
-      <FamilyPawn
-        playerColor={playerColor}
-        workerColor={workerColor}
-        value={value}
-        size="md"
-        selected={selected}
-      />
+      <div className={density === 'ultra' ? 'scale-90 -my-1' : ''}>
+        <FamilyPawn
+          playerColor={playerColor}
+          workerColor={workerColor}
+          value={value}
+          size={density === 'comfortable' ? 'md' : 'sm'}
+          selected={selected}
+        />
+      </div>
     </div>
   );
 };
@@ -139,6 +146,8 @@ const DraggablePawnSlot: React.FC<{
 export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   G,
   myPlayerID,
+  density = 'compact',
+  stageWidthPx,
   selectedWorker,
   isDraggingPawn = false,
   leaderOpen = false,
@@ -245,12 +254,24 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   const targetOpacity = isDraggingPawn ? 0.14 : translucent ? 0.56 : 1;
 
   return (
-    <section className="sticky bottom-0 z-20 px-2 pb-1.5 pt-0.5 pointer-events-none">
-      <div className="pointer-events-auto max-w-[1460px] mx-auto relative flex flex-col items-center">
+    <section
+      className={`relative z-20 px-2 pointer-events-none ${
+        density === 'comfortable' ? 'pb-1.5 pt-0.5' : 'pb-0.5 pt-0'
+      }`}
+    >
+      <div
+        style={{
+          maxWidth: stageWidthPx ? `${Math.max(stageWidthPx, 860)}px` : '1240px',
+        }}
+        className="pointer-events-auto w-full mx-auto relative flex flex-col items-center"
+      >
         {/* ================= 展開態：完整置中於拉耳上方（不遮擋底部展開/收合鈕）＋ 整板均勻透明 ================= */}
         <AnimatePresence>
           {expanded && (
-            <div className="fixed bottom-[116px] inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
+            <div
+              style={{ bottom: 'calc(var(--tray-h, 96px) + 8px)' }}
+              className="fixed inset-x-0 z-30 flex justify-center px-3 pointer-events-none"
+            >
               <motion.div
                 initial={{ opacity: 0, y: 12, scale: 0.98 }}
                 animate={{
@@ -265,7 +286,13 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 }`}
               >
                 <div className="wood-tray rounded-2xl p-1.5 shadow-[0_14px_34px_rgba(12,6,2,0.7)]">
-                  <div className="parchment-scroll rounded-xl p-1.5 flex items-stretch gap-1.5 max-h-[52vh] overflow-y-auto">
+                  <div
+                    style={{
+                      maxHeight:
+                        'calc(100dvh - var(--topbar-h, 44px) - var(--tray-h, 96px) - 28px)',
+                    }}
+                    className="parchment-scroll rounded-xl p-1.5 flex items-stretch gap-1.5 overflow-y-auto"
+                  >
                     {/* 最左側集中控制條：2 顆純圖示按鈕（半透明切換 ＋ 收合） */}
                     <div className="w-[34px] shrink-0 flex flex-col items-center justify-start gap-1.5 py-0.5">
                       <button
@@ -594,7 +621,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
         </AnimatePresence>
 
         {/* ================= 頂部中央羊皮紙拉耳（純圖示：四色持卡數 ＋ 展開/收合箭頭；觀戰模式附帶玩家視角切換） ================= */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 -mb-0.5 z-10">
+        <div className="flex flex-wrap items-end justify-center gap-1.5 -mb-0.5 z-10">
           {readOnly && onSelectViewedPlayer && (
             <div className="inline-flex flex-wrap items-center gap-1 rounded-t-xl bg-[#2a170c]/95 border-2 border-b-0 border-[#c4b5fd]/55 px-2 py-1 shadow">
               <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#ddd6fe] pr-1">
@@ -661,7 +688,14 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 ? `收合${readOnly ? ` ${me.name} 的` : ''}個人板`
                 : `展開${readOnly ? ` ${me.name} 的` : ''}個人板`
             }
-            className="parchment-scroll rounded-t-xl border-b-0 px-3.5 py-1 text-[#2b170a] flex items-center gap-2 hover:brightness-105 transition shadow"
+            style={{ height: density === 'comfortable' ? '30px' : density === 'ultra' ? '24px' : '26px' }}
+            className={`parchment-scroll rounded-t-xl border-b-0 text-[#2b170a] flex items-center hover:brightness-105 transition shadow ${
+              density === 'comfortable'
+                ? 'px-3.5 gap-2'
+                : density === 'ultra'
+                ? 'px-2.5 gap-1'
+                : 'px-3 gap-1.5'
+            }`}
           >
             <span className="inline-flex items-center gap-1.5">
               {(
@@ -670,7 +704,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 <TowerMiniIcon
                   key={c}
                   color={c}
-                  size={20}
+                  size={density === 'comfortable' ? 20 : density === 'ultra' ? 15 : 17}
                   label={`${me.cards[c].length}`}
                 />
               ))}
@@ -690,7 +724,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 if (expanded) setExpanded(false);
                 onToggleLeaderTray();
               }}
-              className={`rounded-t-xl border-2 border-b-0 px-3 py-1 text-xs font-black flex items-center gap-1.5 transition shadow ${
+              style={{ height: density === 'comfortable' ? '30px' : density === 'ultra' ? '24px' : '26px' }}
+              className={`rounded-t-xl border-2 border-b-0 px-3 text-xs font-black flex items-center gap-1.5 transition shadow ${
                 leaderOpen
                   ? 'bg-[#3b2414] border-[#d6b272] text-[#fde68a]'
                   : hasLeaderPrompt
@@ -721,7 +756,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               <button
                 type="button"
                 onClick={onEndTurnAfterMain}
-                className={`flex items-center gap-1 px-3.5 py-1 rounded-t-xl bg-[#15803d] hover:bg-[#166534] border-2 border-b-0 border-[#fde047] text-white font-black text-xs shadow-lg transition ${
+                style={{ height: density === 'comfortable' ? '30px' : density === 'ultra' ? '24px' : '26px' }}
+                className={`flex items-center gap-1 px-3.5 rounded-t-xl bg-[#15803d] hover:bg-[#166534] border-2 border-b-0 border-[#fde047] text-white font-black text-xs shadow-lg transition ${
                   endTurnReminder ? 'ring-2 ring-[#fde047] animate-pulse' : ''
                 }`}
               >
@@ -736,7 +772,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               type="button"
               onClick={onPassTurn}
               title="所有可用家族成員皆無法進入議會宮殿，可棄置 1 枚成員跳過本回合"
-              className="flex items-center gap-1 px-3 py-1 rounded-t-xl bg-amber-400 hover:bg-amber-300 border-2 border-b-0 border-[#3b2414] text-[#2b170a] font-extrabold text-xs shadow-lg ring-2 ring-amber-300/80 animate-pulse"
+              style={{ height: density === 'comfortable' ? '30px' : density === 'ultra' ? '24px' : '26px' }}
+              className="flex items-center gap-1 px-3 rounded-t-xl bg-amber-400 hover:bg-amber-300 border-2 border-b-0 border-[#3b2414] text-[#2b170a] font-extrabold text-xs shadow-lg ring-2 ring-amber-300/80 animate-pulse"
             >
               <SkipForward className="w-3.5 h-3.5" />
               無法進議會・跳過回合
@@ -745,7 +782,10 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
 
           {/* 行動預約（Pre-move）狀態提示與一鍵取消／立即執行 */}
           {!readOnly && preMove && (
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-t-xl bg-[#4c1d95] border-2 border-b-0 border-[#ddd6fe] text-[#f5f3ff] text-xs font-extrabold shadow-lg">
+            <div
+              style={{ height: density === 'comfortable' ? '30px' : density === 'ultra' ? '24px' : '26px' }}
+              className="flex items-center gap-1.5 px-3 rounded-t-xl bg-[#4c1d95] border-2 border-b-0 border-[#ddd6fe] text-[#f5f3ff] text-xs font-extrabold shadow-lg"
+            >
               <Clock className="w-3.5 h-3.5 text-[#c4b5fd] shrink-0" />
               <span className="truncate max-w-[220px]">
                 已預約：{preMove.targetLabel}
@@ -777,28 +817,56 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
 
         {/* ================= 底部雕刻橡木實體托盤（資源堆 ＋ 一體化大圖示指標 ＋ 4 枚立體大棋子） ================= */}
         <div
-          className={`wood-tray w-full rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 transition-shadow ${
+          className={`wood-tray w-full rounded-xl flex flex-wrap md:flex-nowrap items-center justify-between transition-shadow ${
+            density === 'comfortable'
+              ? 'px-3 py-1.5 gap-2'
+              : density === 'ultra'
+              ? 'px-2 py-0.5 gap-1'
+              : 'px-2.5 py-0.5 gap-1.5'
+          } ${
             isMyActionTurn
               ? 'ring-2 ring-[#fde047]/80 shadow-[0_0_24px_rgba(250,204,21,0.3)]'
               : ''
           }`}
         >
           {/* 左段：4 格實體資源凹槽 */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 shrink-0">
             {PRIMARY_PILES.map((res) => {
               const delta = deltas[res];
               return (
                 <div
                   key={res}
                   title={`${RESOURCE_LABELS[res]}：${me.resources[res]}`}
-                  className="wood-well relative rounded-lg px-2.5 py-1 flex items-center gap-2 min-w-[88px] justify-between"
+                  className={`wood-well relative rounded-lg flex items-center justify-between ${
+                    density === 'comfortable'
+                      ? 'px-2.5 py-1 gap-2 min-w-[88px]'
+                      : density === 'ultra'
+                      ? 'px-1.5 py-0 gap-1 min-w-[64px] xl:min-w-[74px]'
+                      : 'px-2 py-0.5 gap-1.5 min-w-[72px] xl:min-w-[82px]'
+                  }`}
                 >
-                  <ResourcePileGraphic type={res} />
+                  <div
+                    className={
+                      density === 'comfortable'
+                        ? ''
+                        : density === 'ultra'
+                        ? 'scale-[0.8] origin-left -my-1 -mr-1.5'
+                        : 'scale-90 origin-left -my-0.5'
+                    }
+                  >
+                    <ResourcePileGraphic type={res} />
+                  </div>
                   <motion.span
                     key={`${res}-${me.resources[res]}`}
                     initial={delta ? { scale: 1.4 } : false}
                     animate={{ scale: 1 }}
-                    className="text-lg font-black text-[#fff3d6] tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]"
+                    className={`${
+                      density === 'comfortable'
+                        ? 'text-lg'
+                        : density === 'ultra'
+                        ? 'text-sm'
+                        : 'text-base'
+                    } font-black text-[#fff3d6] tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]`}
                   >
                     {me.resources[res]}
                   </motion.span>
@@ -823,7 +891,15 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
             })}
 
             {/* 中左：三大軌跡數值（一體化大號無框實體圖示） */}
-            <div className="wood-well rounded-lg px-2.5 py-1 flex items-center gap-2.5">
+            <div
+              className={`wood-well rounded-lg flex items-center ${
+                density === 'comfortable'
+                  ? 'px-2.5 py-1 gap-2.5'
+                  : density === 'ultra'
+                  ? 'px-1.5 py-0 gap-1.5'
+                  : 'px-2 py-0.5 gap-2'
+              }`}
+            >
               {TRACK_RESOURCES.map((res) => {
                 const delta = deltas[res];
                 return (
@@ -840,7 +916,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                       <ResourceIcon
                         type={res}
                         value={me.resources[res]}
-                        size={36}
+                        size={density === 'comfortable' ? 36 : density === 'ultra' ? 26 : 30}
                       />
                     </motion.div>
                     <AnimatePresence>
@@ -865,7 +941,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
           </div>
 
           {/* 中央空白處：遊戲內回饋訊息（錯誤與系統提示統一顯示於下方托盤，不遮擋主圖板、鎖高不撐開托盤） */}
-          <div className="flex-1 min-w-[180px] flex items-center justify-center px-1">
+          <div className="flex-1 min-w-0 flex items-center justify-center px-1">
             <AnimatePresence mode="wait">
               {errorReasons.length > 0 ? (
                 <motion.div
@@ -935,7 +1011,13 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
 
           {/* 右段：4 枚放大版立體圓柱木質家族成員棋子凹槽 */}
           <div
-            className={`wood-well rounded-lg px-2.5 py-0.5 flex items-center gap-1.5 min-h-[58px] ${
+            className={`wood-well rounded-lg flex items-center shrink-0 ${
+              density === 'comfortable'
+                ? 'px-2.5 py-0.5 gap-1.5 min-h-[58px]'
+                : density === 'ultra'
+                ? 'px-1.5 py-0 gap-0.5 min-h-[38px]'
+                : 'px-2 py-0 gap-1 min-h-[44px]'
+            } ${
               isMyActionTurn ? 'ring-1 ring-[#fde047]/65' : ''
             }`}
           >
@@ -956,6 +1038,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                     ((isMyActionTurn && !G.turnMainActionDone) || canPreMove)
                   }
                   readOnly={readOnly}
+                  density={density}
                   onClick={() => onSelectWorker(color)}
                 />
               ))

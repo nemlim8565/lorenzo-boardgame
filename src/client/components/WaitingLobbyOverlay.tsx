@@ -134,7 +134,7 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         className="wood-tray rounded-2xl p-2 max-w-2xl w-full shadow-2xl my-auto"
       >
-        <div className="parchment-scroll rounded-xl overflow-hidden">
+        <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[92dvh]">
           {/* 頂部深木橫幅：標題＋說明書＋離開 */}
           <div className="bg-gradient-to-r from-[#3b2414] via-[#5a351c] to-[#3b2414] text-[#fff4d4] px-5 py-3.5 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">

@@ -53,7 +53,9 @@ function formatRulebookLines(text: string): string[] {
 // 只縮小真的會溢出的卡面；寬度預估以各圖示在 scale=1 時的實際尺寸加總。
 const TOWER_TOP_BUDGET_PX = 142; // 上排：費用 ＋ 立即效果可用寬度（125% 縮放基準）
 const TOWER_BOTTOM_BUDGET_PX = 134; // 下排：啟動點數 ＋ 分隔線 ＋ 永久效果可用寬度
+const MINI_CARD_BUDGET_PX = 114; // 個人板／對手面板 mini 卡面圖示可用寬度（含 125% 縮放安全餘量）
 const MIN_DENSITY_SCALE = 0.6;
+const MIN_MINI_SCALE = 0.52;
 
 function bundleWidth(count: number, size: number): number {
   return count <= 0 ? 0 : count * size + (count - 1) * 4;
@@ -157,6 +159,40 @@ export function getTowerRowScales(card: CardDefinition): {
   };
 }
 
+/**
+ * 個人板與對手面板 mini 卡面（h-[60px]）專用圖示密度縮放：
+ * 同時考量水平寬度與雙排轉換效果的垂直高度，避免資源或效果圖示被裁切。
+ */
+export function getMiniCardScale(card: CardDefinition): number {
+  const actW = card.activationValue !== undefined ? 32 + 6 : 0;
+  let effW = 0;
+  let hasMultiRowConvert = false;
+
+  if (card.permanentEffects.length > 0) {
+    effW = effectsWidth(card.permanentEffects, 32);
+    hasMultiRowConvert = card.permanentEffects.some(
+      (e) => e.kind === 'convert' && e.options.length > 1
+    );
+  } else if (card.endGameVp !== undefined) {
+    effW = 38;
+  } else if (card.immediateEffects.length > 0) {
+    effW = 20 + 4 + effectsWidth(card.immediateEffects, 32);
+  }
+
+  const totalW = actW + effW;
+  let scale = 1;
+  if (totalW > MINI_CARD_BUDGET_PX) {
+    scale = Math.max(
+      MIN_MINI_SCALE,
+      Math.floor((MINI_CARD_BUDGET_PX / totalW) * 20) / 20
+    );
+  }
+  if (hasMultiRowConvert) {
+    scale = Math.min(scale, 0.78);
+  }
+  return scale;
+}
+
 export const EffectRowVisual: React.FC<{
   effects: CardEffect[];
   compact?: boolean;
@@ -164,7 +200,7 @@ export const EffectRowVisual: React.FC<{
   scale?: number;
 }> = ({ effects, compact = true, zone = 'bottom', scale = 1 }) => {
   if (effects.length === 0) return null;
-  const S = (n: number) => (scale >= 1 ? n : Math.max(16, Math.round(n * scale)));
+  const S = (n: number) => (scale >= 1 ? n : Math.max(14, Math.round(n * scale)));
   const iconSz = zone === 'inspector' ? 30 : zone === 'top' ? 32 : compact ? 34 : 30;
 
   return (
@@ -444,37 +480,68 @@ export const CardVisual: React.FC<{
   card: CardDefinition;
   variant?: 'tower' | 'mini' | 'inspector';
   onHover?: (card: CardDefinition | null) => void;
-}> = ({ card, variant = 'tower', onHover }) => {
+  constrainHeight?: boolean;
+  compactInspector?: boolean;
+}> = ({
+  card,
+  variant = 'tower',
+  onHover,
+  constrainHeight = true,
+  compactInspector = false,
+}) => {
   const st = CARD_STYLE[card.color];
   const artPath = getCardArtPath(card);
 
   if (variant === 'mini') {
+    const miniScale = getMiniCardScale(card);
+    const mS = (n: number) =>
+      miniScale >= 1 ? n : Math.max(14, Math.round(n * miniScale));
+
     return (
       <div
         onMouseEnter={() => onHover?.(card)}
         onMouseLeave={() => onHover?.(null)}
         className="parchment-card rounded-md overflow-hidden flex flex-col w-full h-[60px] cursor-pointer hover:ring-2 hover:ring-[#fde047] transition"
       >
-        {/* 個人板精簡純數值卡面（無插畫與卡名，放大效果圖示；懸停看完整預覽） */}
+        {/* 個人板／對手面板精簡純數值卡面（依圖示密度自動縮放，避免資源或效果圖示被裁切） */}
         <div
           style={{ backgroundColor: st.stripe }}
           className="h-1.5 w-full shrink-0 border-b border-[#3a2313]"
         />
-        <div className="px-1 py-0.5 flex-1 flex items-center justify-center gap-1.5 min-h-0">
+        <div
+          className={`px-1 py-0.5 flex-1 flex items-center justify-center min-h-0 ${
+            miniScale < 0.85 ? 'gap-0.5' : 'gap-1.5'
+          }`}
+        >
           {card.activationValue !== undefined &&
             (card.color === 'territory' ? (
-              <HarvestIcon size={32} value={card.activationValue} />
+              <HarvestIcon size={mS(32)} value={card.activationValue} />
             ) : (
-              <ProductionIcon size={32} value={card.activationValue} />
+              <ProductionIcon size={mS(32)} value={card.activationValue} />
             ))}
           {card.permanentEffects.length > 0 ? (
-            <EffectRowVisual effects={card.permanentEffects} compact zone="top" />
+            <EffectRowVisual
+              effects={card.permanentEffects}
+              compact
+              zone="top"
+              scale={miniScale}
+            />
           ) : card.endGameVp !== undefined ? (
-            <ResourceIcon type="vp" size={38} value={card.endGameVp} isEndgame />
+            <ResourceIcon
+              type="vp"
+              size={mS(38)}
+              value={card.endGameVp}
+              isEndgame
+            />
           ) : card.immediateEffects.length > 0 ? (
-            <span className="inline-flex items-center gap-1">
-              <ImmediateLightningIcon size={20} />
-              <EffectRowVisual effects={card.immediateEffects} compact zone="top" />
+            <span className="inline-flex items-center gap-0.5">
+              <ImmediateLightningIcon size={mS(20)} />
+              <EffectRowVisual
+                effects={card.immediateEffects}
+                compact
+                zone="top"
+                scale={miniScale}
+              />
             </span>
           ) : null}
         </div>
@@ -483,38 +550,73 @@ export const CardVisual: React.FC<{
   }
 
   if (variant === 'inspector') {
+    const c = compactInspector;
+    const hasMultiRowPerm = card.permanentEffects.some(
+      (e) => e.kind === 'convert' && e.options.length > 1
+    );
     return (
-      <div className="parchment-card rounded-xl overflow-hidden w-[250px]">
+      <div
+        className="parchment-card rounded-xl overflow-hidden flex flex-col shrink-0"
+        style={{
+          width: c ? '212px' : '250px',
+          maxWidth: '84vw',
+          ...(constrainHeight
+            ? {
+                maxHeight:
+                  'calc(100dvh - var(--topbar-h, 44px) - var(--tray-h, 80px) - 28px)',
+              }
+            : {}),
+        }}
+      >
         <div
-          style={{ backgroundColor: st.stripe, color: st.ribbonText }}
-          className="px-3 py-2 border-b-2 border-[#3a2313] flex items-center justify-between gap-2"
+          style={{
+            backgroundColor: st.stripe,
+            color: st.ribbonText,
+            ...(c ? { height: '48px' } : {}),
+          }}
+          className={`${
+            c ? 'px-2 py-1.5 gap-1.5' : 'px-3 py-2 gap-2'
+          } border-b-2 border-[#3a2313] flex items-center justify-between shrink-0`}
         >
           <div className="min-w-0">
-            <div className="text-[10px] opacity-90 font-bold">
+            <div
+              style={{ fontSize: '10px' }}
+              className="opacity-90 font-bold leading-tight"
+            >
               {st.label} · 時期 {card.period}
               {card.officialNumber ? ` · #${card.officialNumber}` : ''}
             </div>
-            <div className="font-extrabold text-base leading-tight truncate">
+            <div
+              style={{ fontSize: c ? '14px' : '16px' }}
+              className="font-extrabold leading-tight truncate"
+            >
               {card.name}
             </div>
           </div>
           <div className="shrink-0">
-            <CardCostVisual card={card} compact={false} />
+            <CardCostVisual card={card} compact={c} scale={c ? 0.8 : 1} />
           </div>
         </div>
 
-        <div className="p-2.5 space-y-2">
-          <div className="relative h-32 w-full rounded border-2 border-[#3a2313] overflow-hidden">
+        <div
+          className={`${c ? 'p-2 space-y-1.5' : 'p-2.5 space-y-2'} ${
+            constrainHeight ? 'overflow-y-auto min-h-0' : ''
+          }`}
+        >
+          <div
+            style={{ height: c ? '108px' : '128px' }}
+            className="relative w-full rounded border-2 border-[#3a2313] overflow-hidden shrink-0"
+          >
             <img
               src={artPath}
               alt={card.name}
               className="w-full h-full object-cover pixel-art"
             />
-            {card.endGameVp !== undefined && (
-              <div className="absolute bottom-1.5 right-1.5">
+            {card.endGameVp !== undefined && card.permanentEffects.length > 0 && (
+              <div className="absolute bottom-1 right-1">
                 <ResourceIcon
                   type="vp"
-                  size={44}
+                  size={c ? 36 : 44}
                   value={card.endGameVp}
                   isEndgame
                 />
@@ -522,37 +624,94 @@ export const CardVisual: React.FC<{
             )}
           </div>
 
-          {card.immediateEffects.length > 0 && (
-            <div className="flex items-center justify-between bg-[#f7ebd0] px-2.5 py-1.5 rounded border border-[#bfa06e]">
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#5c3917]">
-                <ImmediateLightningIcon size={18} />
+          {card.immediateEffects.length > 0 ? (
+            <div
+              style={c ? { height: '44px' } : undefined}
+              className={`flex items-center justify-between bg-[#f7ebd0] rounded border border-[#bfa06e] overflow-hidden shrink-0 ${
+                c ? 'px-2 py-1' : 'px-2.5 py-1.5'
+              }`}
+            >
+              <span
+                style={{ fontSize: '12px' }}
+                className="inline-flex items-center gap-1 font-extrabold text-[#5c3917] shrink-0"
+              >
+                <ImmediateLightningIcon size={c ? 14 : 18} />
                 <span>立即效果</span>
               </span>
               <EffectRowVisual
                 effects={card.immediateEffects}
-                compact={false}
+                compact={c}
                 zone="inspector"
+                scale={c ? 0.78 : 1}
               />
             </div>
-          )}
+          ) : c ? (
+            <div
+              style={{ height: '44px' }}
+              className="rounded shrink-0"
+              aria-hidden="true"
+            />
+          ) : null}
 
-          {card.permanentEffects.length > 0 && (
-            <div className="bg-[#f7ebd0] px-2.5 py-2 rounded border border-[#bfa06e] flex items-center justify-center gap-2.5">
+          {card.permanentEffects.length > 0 ? (
+            <div
+              style={c ? { height: '58px' } : undefined}
+              className={`bg-[#f7ebd0] rounded border border-[#bfa06e] flex items-center justify-center overflow-hidden shrink-0 ${
+                c ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-2 gap-2.5'
+              }`}
+            >
               {card.activationValue !== undefined &&
                 (card.color === 'territory' ? (
-                  <HarvestIcon size={42} value={card.activationValue} />
+                  <HarvestIcon size={c ? 32 : 42} value={card.activationValue} />
                 ) : (
-                  <ProductionIcon size={42} value={card.activationValue} />
+                  <ProductionIcon size={c ? 32 : 42} value={card.activationValue} />
                 ))}
               <EffectRowVisual
                 effects={card.permanentEffects}
-                compact={false}
+                compact={c}
                 zone="inspector"
+                scale={c ? (hasMultiRowPerm ? 0.68 : 0.8) : 1}
               />
             </div>
-          )}
+          ) : card.endGameVp !== undefined ? (
+            <div
+              style={c ? { height: '58px' } : undefined}
+              className={`bg-[#f7ebd0] rounded border border-[#bfa06e] flex items-center justify-between overflow-hidden shrink-0 ${
+                c ? 'px-2.5 py-1' : 'px-3 py-1.5'
+              }`}
+            >
+              <span
+                style={{ fontSize: '12px' }}
+                className="font-extrabold text-[#5c3917] shrink-0"
+              >
+                遊戲結束得分
+              </span>
+              <ResourceIcon
+                type="vp"
+                size={c ? 38 : 44}
+                value={card.endGameVp}
+                isEndgame
+              />
+            </div>
+          ) : c ? (
+            <div
+              style={{ height: '58px' }}
+              className="rounded shrink-0"
+              aria-hidden="true"
+            />
+          ) : null}
 
-          <div className="text-[11.5px] text-[#3a2313] bg-[#e9d7b1] border border-[#a98552] rounded p-2 leading-relaxed font-semibold space-y-1">
+          <div
+            style={{
+              fontSize: c ? '12px' : '11.5px',
+              ...(c ? { height: '102px' } : {}),
+            }}
+            className={`text-[#3a2313] bg-[#e9d7b1] border border-[#a98552] rounded font-semibold shrink-0 ${
+              c
+                ? 'p-1.5 leading-snug space-y-0.5 overflow-y-auto'
+                : 'p-2 leading-relaxed space-y-1'
+            }`}
+          >
             {formatRulebookLines(card.description).map((line, idx) => {
               const colonIdx = line.indexOf('：');
               if (colonIdx > 0 && colonIdx <= 8) {
@@ -584,11 +743,11 @@ export const CardVisual: React.FC<{
     <div
       onMouseEnter={() => onHover?.(card)}
       onMouseLeave={() => onHover?.(null)}
-      className="parchment-card rounded-md overflow-hidden flex items-stretch flex-1 min-w-0 h-[98px] 2xl:h-[104px]"
+      className="parchment-card rounded-md overflow-hidden flex items-stretch flex-1 min-w-0 h-[98px]"
     >
       {/* 左側：4 色識別條 ＋ 乾淨像素插畫方窗（125% 縮放下自動收斂為 78px，預留右側寬裕空間） */}
       <div style={{ backgroundColor: st.stripe }} className="w-1.5 shrink-0" />
-      <div className="w-[78px] 2xl:w-[96px] shrink-0 p-1 bg-[#e5d2a7] border-r-2 border-[#3b2414]">
+      <div className="w-[78px] shrink-0 p-1 bg-[#e5d2a7] border-r-2 border-[#3b2414]">
         <div className="w-full h-full rounded-sm border-2 border-[#2e1a0d] overflow-hidden bg-[#2b1d12]">
           <img
             src={artPath}
@@ -602,7 +761,7 @@ export const CardVisual: React.FC<{
       <div className="flex-1 min-w-0 flex flex-col">
         <div
           style={{ backgroundColor: st.topTint }}
-          className="h-[42px] 2xl:h-[46px] px-1.5 2xl:px-2 border-b border-[#b08f59] flex items-center justify-between gap-1"
+          className="h-[42px] px-1.5 border-b border-[#b08f59] flex items-center justify-between gap-1"
         >
           <div className="flex items-center shrink-0">
             <CardCostVisual card={card} compact scale={rowScale.top} />

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -55,10 +55,14 @@ import { OpponentPanel } from './components/OpponentPanel';
 import { PersonalBoard } from './components/PersonalBoard';
 import { RulebookDrawer } from './components/RulebookDrawer';
 import {
-  CompactScoreBar,
   LeftHudColumn,
   MilitaryTrack,
 } from './components/ScoreTracks';
+import {
+  useLayoutChromeHeights,
+  useStageScale,
+  useTrayDensity,
+} from './hooks/useStageScale';
 import { SetupDraftOverlay } from './components/SetupDraftOverlay';
 import { TopBar } from './components/TopBar';
 import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
@@ -262,6 +266,11 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   }, [isWaitingEndTurn, G.round, G.currentPlayerIndex]);
 
   const [ceremonyQueue, setCeremonyQueue] = useState<CeremonyStep[]>([]);
+  const handleAdvanceCeremony = useCallback(
+    () => setCeremonyQueue((q) => q.slice(1)),
+    []
+  );
+  const handleSkipCeremony = useCallback(() => setCeremonyQueue([]), []);
 
   const apiBaseUrl = useMemo(
     () =>
@@ -1046,6 +1055,24 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     G.phase === 'SETUP_DRAFT' ||
     (G.round === 1 && ceremonyQueue.length > 0);
 
+  // 主桌面等比例縮放（1620 寬度基準含加寬左側玩家欄 ＋ 自動偵測實際內容高度）＋ 動態量測頂底 HUD 高度
+  const STAGE_W = 1636;
+  const stageViewportRef = useRef<HTMLDivElement | null>(null);
+  const stageContentRef = useRef<HTMLDivElement | null>(null);
+  const topBarWrapRef = useRef<HTMLDivElement | null>(null);
+  const trayWrapRef = useRef<HTMLDivElement | null>(null);
+  const trayDensity = useTrayDensity();
+  const { scale: stageScale, contentHeight: stageContentHeight } = useStageScale(
+    stageViewportRef,
+    stageContentRef,
+    STAGE_W
+  );
+  const { topBarHeight, trayHeight } = useLayoutChromeHeights(
+    topBarWrapRef,
+    trayWrapRef,
+    !isPreGameOverlay
+  );
+
   return (
     <DndContext
       sensors={sensors}
@@ -1057,14 +1084,25 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
         setHoveredDropTarget(null);
       }}
     >
-      <div className="min-h-screen tabletop-wood flex flex-col relative overflow-x-hidden">
+      <div
+        className="h-[100dvh] w-screen tabletop-wood flex flex-col relative overflow-hidden"
+        style={
+          {
+            '--topbar-h': `${topBarHeight}px`,
+            '--tray-h': `${trayHeight}px`,
+          } as React.CSSProperties
+        }
+      >
         {/* 四角文藝復興金色邊框裝飾（還原範例圖 A 桌面雕花角飾） */}
         <div className="pointer-events-none fixed inset-2 border border-[#d6b272]/25 rounded-sm z-0" />
 
         {!isPreGameOverlay && (
+          <div ref={topBarWrapRef} className="shrink-0 relative z-30">
           <TopBar
             G={G}
             matchID={matchID}
+            density={trayDensity}
+            stageWidthPx={Math.round(STAGE_W * stageScale)}
             isConnected={isConnected}
             isSpectator={isSpectator}
             spectatorCount={spectatorCount}
@@ -1082,6 +1120,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             }}
             onLeave={handleLeaveBoard}
           />
+          </div>
         )}
 
         {/* 行動預約提示已統一整合至下方橡木托盤（PersonalBoard notice） */}
@@ -1099,7 +1138,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: 8 }}
                   transition={{ duration: 0.18 }}
-                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-amber-300/90 max-w-md w-full"
+                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-amber-300/90 max-w-md w-full max-h-[90dvh] overflow-y-auto"
                 >
                   <div className="parchment-scroll rounded-xl px-4 py-3.5 space-y-3 text-center relative">
                     <button
@@ -1163,7 +1202,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: 8 }}
                   transition={{ duration: 0.18 }}
-                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-[#fde047]/85 max-w-md w-full"
+                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-[#fde047]/85 max-w-md w-full max-h-[90dvh] overflow-y-auto"
                 >
                   <div className="parchment-scroll rounded-xl px-4 py-3.5 space-y-3 text-center">
                     <div className="flex items-center justify-center gap-2 text-[#78350f]">
@@ -1199,12 +1238,27 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             )}
         </AnimatePresence>
 
-        {/* 全幅 2D 實體桌遊主桌面：左上玩家狀態與勝利點數 ＋ 中央四座高塔與行動區 ＋ 右側軍事軌 */}
-        <main className="relative z-10 max-w-[1820px] w-full mx-auto px-2 py-1.5 flex-1">
-          <CompactScoreBar G={G} myPlayerID={myPlayerID} />
-
-          <div className="w-full overflow-x-auto pb-1">
-            <div className="flex items-stretch gap-2">
+        {/* 全幅 2D 實體桌遊主桌面：於 1560×840 基準畫布等比例縮放，確保筆電 600~720px 可視高度零捲軸完整顯示 */}
+        <main
+          ref={stageViewportRef}
+          className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden px-1 py-0.5"
+        >
+          <div
+            style={{
+              width: STAGE_W * stageScale,
+              height: stageContentHeight * stageScale,
+            }}
+            className="relative shrink-0"
+          >
+            <div
+              ref={stageContentRef}
+              style={{
+                width: STAGE_W,
+                transform: `scale(${stageScale})`,
+                transformOrigin: 'top left',
+              }}
+              className="flex items-stretch gap-2"
+            >
               <LeftHudColumn
                 G={G}
                 myPlayerID={myPlayerID}
@@ -1231,9 +1285,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
         </main>
 
         {/* 底部停靠：雕刻橡木實體個人托盤（資源堆 ＋ 4 枚立體圓柱棋子 ＋ 可展開雙層板 ＋ 領袖卡抽屜；觀戰模式可切換任一家族視角） */}
+        <div ref={trayWrapRef} className="shrink-0 relative z-20">
         <PersonalBoard
           G={G}
           myPlayerID={effectiveViewedPlayerID}
+          density={trayDensity}
+          stageWidthPx={Math.round(STAGE_W * stageScale)}
           selectedWorker={selectedWorker}
           isDraggingPawn={draggingPawn !== null}
           leaderOpen={showLeaderTray}
@@ -1268,6 +1325,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onPassTurn={handlePassTurn}
           onHoverCard={setHoveredCard}
         />
+        </div>
 
         {/* 領袖卡浮動抽屜（進階模式手牌／已打出領袖互動；觀戰模式為唯讀檢視） */}
         <LeaderTray
@@ -1310,8 +1368,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           G={G}
           myPlayerID={myPlayerID}
           queue={ceremonyQueue}
-          onAdvanceStep={() => setCeremonyQueue((q) => q.slice(1))}
-          onSkipAll={() => setCeremonyQueue([])}
+          onAdvanceStep={handleAdvanceCeremony}
+          onSkipAll={handleSkipCeremony}
         />
 
         {/* 進階模式開局準備（反向順位板塊挑選 ＋ 4 輪領袖卡私密輪抽；待抽順位與抽絕罰動畫結束後顯示） */}
@@ -1338,13 +1396,14 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
         {/* 右下浮動羊皮紙放大鏡（僅在滑鼠懸停卡牌或懲罰板塊時輕巧浮現，平時零遮擋） */}
         <AnimatePresence>
-          {(hoveredCard || hoveredExcomm) && !draggingPawn && (
+          {(hoveredCard || hoveredExcomm) && !draggingPawn && !showRulebook && (
             <motion.div
               initial={{ opacity: 0, y: 10, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.96 }}
               transition={{ duration: 0.14 }}
-              className="fixed bottom-28 right-5 xl:right-32 z-[60] pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
+              style={{ bottom: 'calc(var(--tray-h, 80px) + 10px)' }}
+              className="fixed right-4 xl:right-28 z-[60] pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
             >
               {hoveredCard ? (
                 <CardVisual card={hoveredCard} variant="inspector" />
@@ -1373,14 +1432,18 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 14, scale: 0.96 }}
               transition={{ duration: 0.15 }}
-              className="fixed bottom-28 right-4 sm:right-[372px] z-[65] drop-shadow-[0_16px_30px_rgba(0,0,0,0.72)]"
+              style={{
+                bottom: 'calc(var(--tray-h, 80px) + 10px)',
+                right: 'min(372px, max(16px, calc(100vw - 268px)))',
+              }}
+              className="fixed z-[65] drop-shadow-[0_16px_30px_rgba(0,0,0,0.72)]"
             >
-              <div className="relative">
+              <div className="relative pt-2.5 pr-2.5">
                 <button
                   type="button"
                   onClick={() => setPinnedLogCard(null)}
                   title="關閉卡片預覽（Esc）"
-                  className="absolute -top-2.5 -right-2.5 z-10 w-6 h-6 rounded-full bg-[#3b2414] hover:bg-[#5c371d] border-2 border-[#f5d380] text-[#fff6df] flex items-center justify-center shadow-lg transition"
+                  className="absolute top-0 right-0 z-20 w-6 h-6 rounded-full bg-[#3b2414] hover:bg-[#5c371d] border-2 border-[#f5d380] text-[#fff6df] flex items-center justify-center shadow-lg transition"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1409,7 +1472,11 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 380, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-              className="wood-tray fixed top-14 right-3 bottom-24 z-40 w-[352px] max-w-[92vw] rounded-2xl p-1.5 shadow-2xl flex flex-col"
+              style={{
+                top: 'calc(var(--topbar-h, 44px) + 8px)',
+                bottom: 'calc(var(--tray-h, 96px) + 8px)',
+              }}
+              className="wood-tray fixed right-3 z-40 w-[352px] max-w-[92vw] rounded-2xl p-1.5 shadow-2xl flex flex-col overflow-hidden"
             >
               <div className="parchment-scroll rounded-xl overflow-hidden flex-1 flex flex-col min-h-0">
                 {/* 深胡桃木捲軸標頭 */}

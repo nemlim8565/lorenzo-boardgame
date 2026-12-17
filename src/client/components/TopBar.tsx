@@ -14,11 +14,14 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { GameState } from '../../engine/types';
+import type { TrayDensity } from '../hooks/useStageScale';
 import { isSoundMuted, playSoftWoodTap, setSoundMuted } from '../sound';
 
 interface TopBarProps {
   G: GameState;
   matchID: string;
+  density?: TrayDensity;
+  stageWidthPx?: number;
   isConnected: boolean;
   isSpectator?: boolean;
   spectatorCount?: number;
@@ -41,6 +44,8 @@ const SPECIAL_PHASE_LABEL: Partial<Record<GameState['phase'], string>> = {
 export const TopBar: React.FC<TopBarProps> = ({
   G,
   matchID,
+  density = 'compact',
+  stageWidthPx,
   isConnected,
   isSpectator = false,
   spectatorCount = 0,
@@ -120,13 +125,30 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 px-2 pt-1.5 pb-0.5 pointer-events-none">
+    <header className="relative z-30 px-2 pt-0.5 pb-0 pointer-events-none">
       {/* 精簡文藝復興羊皮紙頂部卷軸（骰子已移至左上欄、移除行動階段／縮放／P1） */}
-      <div className="pointer-events-auto max-w-[1820px] mx-auto flex items-center justify-center">
+      <div
+        style={{
+          maxWidth: stageWidthPx ? `${Math.max(stageWidthPx, 860)}px` : '1240px',
+        }}
+        className="pointer-events-auto w-full mx-auto flex items-center justify-center"
+      >
         {/* 左卷軸捲耳 */}
-        <div className="hidden sm:block w-3 h-9 rounded-l-md bg-gradient-to-r from-[#b9955e] via-[#ebd7ab] to-[#c7a36a] border-2 border-r-0 border-[#3b2414] shadow-md shrink-0" />
+        <div
+          className={`hidden sm:block w-3 rounded-l-md bg-gradient-to-r from-[#b9955e] via-[#ebd7ab] to-[#c7a36a] border-2 border-r-0 border-[#3b2414] shadow-md shrink-0 ${
+            density === 'ultra' ? 'h-7' : density === 'compact' ? 'h-8' : 'h-9'
+          }`}
+        />
 
-        <div className="parchment-scroll flex-1 rounded-lg sm:rounded-none px-3 py-1 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`parchment-scroll flex-1 rounded-lg sm:rounded-none flex flex-wrap items-center justify-between ${
+            density === 'ultra'
+              ? 'px-2 py-0.5 gap-1'
+              : density === 'compact'
+              ? 'px-2.5 py-0.5 gap-1.5'
+              : 'px-3 py-1 gap-2'
+          }`}
+        >
           {/* 左段：時期 / 輪次 / 特殊階段提醒 */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#3b2414] text-[#f7e7bf] border border-[#8f6738] shadow-sm">
@@ -169,7 +191,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             {activeBot && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#4a2e19] border border-[#facc15] text-[#fef08a] text-[11px] font-extrabold shadow-sm">
                 <Bot className="w-3.5 h-3.5 text-[#facc15] animate-pulse" />
-                <span>{activeBot.name} 思考中…</span>
+                <span className="max-w-[140px] truncate">{activeBot.name} 思考中…</span>
               </span>
             )}
 
@@ -194,7 +216,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 title="展開／收合左側對手發展卡、資源與領袖面板"
               >
                 <Users className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
+                <span className="hidden lg:inline">
                   {isSpectator ? '全場資訊' : '對手資訊'}
                 </span>
               </button>
@@ -211,7 +233,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               title="圖示字典與遊戲說明書"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">說明書</span>
+              <span className="hidden lg:inline">說明書</span>
             </button>
 
             <button
@@ -226,7 +248,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <Users className="w-3.5 h-3.5" />
               <ScrollText className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">行動紀錄</span>
+              <span className="hidden lg:inline">行動紀錄</span>
             </button>
 
             <button
@@ -289,7 +311,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* 右卷軸捲耳 */}
-        <div className="hidden sm:block w-3 h-9 rounded-r-md bg-gradient-to-l from-[#b9955e] via-[#ebd7ab] to-[#c7a36a] border-2 border-l-0 border-[#3b2414] shadow-md shrink-0" />
+        <div
+          className={`hidden sm:block w-3 rounded-r-md bg-gradient-to-l from-[#b9955e] via-[#ebd7ab] to-[#c7a36a] border-2 border-l-0 border-[#3b2414] shadow-md shrink-0 ${
+            density === 'ultra' ? 'h-7' : density === 'compact' ? 'h-8' : 'h-9'
+          }`}
+        />
       </div>
     </header>
   );

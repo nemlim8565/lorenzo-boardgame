@@ -17,7 +17,7 @@ export const LorenzoLogo: React.FC<LorenzoLogoProps> = ({ className = '' }) => {
     >
       <svg
         viewBox="0 0 560 206"
-        className="w-full max-w-[460px] sm:max-w-[520px] h-auto drop-shadow-[0_14px_26px_rgba(8,3,1,0.82)] overflow-visible"
+        className="w-[clamp(240px,36dvh*2.7,500px)] max-w-full h-auto drop-shadow-[0_14px_26px_rgba(8,3,1,0.82)] overflow-visible"
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>

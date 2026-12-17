@@ -197,7 +197,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
         animate={{ opacity: 1, scale: 1 }}
         className="wood-tray rounded-2xl p-2 max-w-[1260px] w-full shadow-2xl my-auto"
       >
-        <div className="parchment-scroll rounded-xl overflow-hidden">
+        <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[94dvh]">
           {/* 頂部深木標題帶（內嵌房號一鍵複製，且不遮擋上方 TopBar） */}
           <div className="bg-gradient-to-r from-[#3b2414] via-[#54321a] to-[#3b2414] text-[#fff4d4] px-4 py-3 border-b-2 border-[#241308] flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5">

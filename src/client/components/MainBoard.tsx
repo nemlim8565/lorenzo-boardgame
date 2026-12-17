@@ -354,9 +354,9 @@ export const MainBoard: React.FC<MainBoardProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="h-full flex flex-col justify-between gap-2.5">
       {/* ================= 1. 四座獨立石砌文藝復興高塔（直接立於暖木桌面上！） ================= */}
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2 2xl:gap-3 items-start">
+      <section className="grid grid-cols-4 gap-2 items-start">
         {CARD_COLORS.map((color) => {
           const pal = TOWER_PALETTE[color];
           const floors = [...G.towers[color]].reverse(); // 4F 在上，1F 在下
@@ -369,12 +369,12 @@ export const MainBoard: React.FC<MainBoardProps> = ({
               {/* 塔身：左右石磚柱 ＋ 中央絲質色底 */}
               <div className="flex items-stretch">
                 {/* 左側雕刻石磚柱 */}
-                <div className="w-2 2xl:w-2.5 shrink-0 stone-pillar-left border-l-2 border-r-2" />
+                <div className="w-2 shrink-0 stone-pillar-left border-l-2 border-r-2" />
 
                 {/* 中央高塔絨布內腔與 4 層羊皮紙卡位 */}
                 <div
                   style={{ backgroundColor: pal.velvet }}
-                  className="flex-1 min-w-0 p-1 2xl:p-1.5 space-y-1 2xl:space-y-1.5 relative"
+                  className="flex-1 min-w-0 p-1 space-y-1 relative"
                 >
                   {/* 兩側細長絲質旗幟邊條 */}
                   <div
@@ -415,7 +415,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                         recentBotHighlight={isSameTarget(lastMoveTarget, target)}
                         isDraggingPawn={isDraggingPawn}
                         onClick={() => onSelectTarget(target, suggested)}
-                        className="rounded-lg flex items-stretch gap-1 2xl:gap-1.5 h-[98px] 2xl:h-[104px] relative"
+                        className="rounded-lg flex items-stretch gap-1 h-[98px] relative"
                       >
                         {() => (
                           <>
@@ -427,13 +427,13 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                                 onHover={onHoverCard}
                               />
                             ) : (
-                              <div className="flex-1 h-[98px] 2xl:h-[104px] rounded-md border-2 border-dashed border-[#ead7b0]/40 bg-black/20 flex items-center justify-center text-[11px] text-[#f5e7c7]/55 italic">
+                              <div className="flex-1 h-[98px] rounded-md border-2 border-dashed border-[#ead7b0]/40 bg-black/20 flex items-center justify-center text-[11px] text-[#f5e7c7]/55 italic">
                                 已被拿取
                               </div>
                             )}
 
                             {/* 右：石砌樓層落子台（四塔嚴格等高對齊，上方放大 3F/4F 樓層獎勵大圖示 ＋ 下方圓形點數槽） */}
-                            <div className="w-[50px] 2xl:w-[56px] shrink-0 h-[98px] 2xl:h-[104px] rounded-md bg-gradient-to-b from-[#e5d8bc] to-[#c4b18e] border-2 border-[#3a2313] flex flex-col items-center justify-between py-1 px-0.5 shadow-inner relative">
+                            <div className="w-[50px] shrink-0 h-[98px] rounded-md bg-gradient-to-b from-[#e5d8bc] to-[#c4b18e] border-2 border-[#3a2313] flex flex-col items-center justify-between py-1 px-0.5 shadow-inner relative">
                               <div className="h-[34px] flex items-center justify-center">
                                 {floorObj.floorBonus ? (
                                   <span
@@ -484,7 +484,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                 </div>
 
                 {/* 右側雕刻石磚柱 */}
-                <div className="w-2 2xl:w-2.5 shrink-0 stone-pillar-right border-l-2 border-r-2" />
+                <div className="w-2 shrink-0 stone-pillar-right border-l-2 border-r-2" />
               </div>
 
               {/* 石砌底座基石 */}
@@ -495,7 +495,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
       </section>
 
       {/* ================= 2. 羊皮紙實體下半圖板（教廷信仰軌 ＋ 四大行動拱廊） ================= */}
-      <section className="parchment-scroll rounded-xl p-3 space-y-3">
+      <section className="parchment-scroll rounded-xl p-2.5 space-y-2 flex-1 flex flex-col justify-between">
         {/* 2A. 信仰軌與教廷開示（紅金哥德拱門簷飾 ＋ 彩繪玻璃大教堂底景 ＋ 階梯式大理石信仰軌） */}
         <div className="relative overflow-hidden rounded-lg border-2 border-[#7f1d1d] bg-[#f3e4d5] shadow-md">
           <ChurchBackdrop />
@@ -509,7 +509,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
             </div>
 
             {/* 3 時期逐出教會懲罰板塊（教堂尖拱門微透底，讓後方聖光彩窗自然透出） */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {([1, 2, 3] as Period[]).map((period) => {
                 const tileId = G.excommunicationTiles[period - 1];
                 const tile = getExcommunicationById(tileId);
@@ -582,7 +582,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                   return (
                     <div
                       key={faithIdx}
-                      className={`border-r last:border-r-0 border-[#a67c56] p-1 flex flex-col items-center justify-between min-h-[54px] ${
+                      className={`border-r last:border-r-0 border-[#a67c56] p-1 flex flex-col items-center justify-between min-h-[48px] ${
                         isThreshold
                           ? 'bg-gradient-to-b from-[#f3c6b6] to-[#e9a996] border-t-2 border-t-[#991b1b]'
                           : isHighGlory
@@ -642,9 +642,9 @@ export const MainBoard: React.FC<MainBoardProps> = ({
         </div>
 
         {/* 2B. 四大實體行動拱廊（收成 / 生產 / 議會宮殿 / 市場） */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-1">
+        <div className="grid grid-cols-12 gap-2.5 pt-0.5">
           {/* 收成拱廊：左小單人格 ＋ 右寬大拱門（托斯卡尼丘陵淡彩背景） */}
-          <div className="relative overflow-hidden lg:col-span-3 rounded-lg border-2 border-[#23633a] bg-[#e5efe0] p-2 flex flex-col gap-1.5 shadow-sm">
+          <div className="relative overflow-hidden col-span-3 rounded-lg border-2 border-[#23633a] bg-[#e5efe0] p-2 flex flex-col gap-1.5 shadow-sm">
             <HarvestBackdrop />
             <div className="relative z-10 flex items-center gap-1.5 text-xs font-extrabold text-[#174a29]">
               <HarvestIcon size={24} />
@@ -679,7 +679,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     recentBotHighlight={isSameTarget(lastMoveTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
-                    className={`border-2 border-[#3a2313] p-1.5 min-h-[96px] flex flex-col items-center justify-between ${
+                    className={`border-2 border-[#3a2313] p-1.5 min-h-[86px] flex flex-col items-center justify-between ${
                       item.isMulti ? 'rounded-t-2xl rounded-b-md' : 'rounded-md'
                     } ${
                       blocked2p ? 'wood-blocker' : 'bg-[#f6efe0]/88'
@@ -751,7 +751,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
           </div>
 
           {/* 生產拱廊：左小單人格 ＋ 右寬大拱門（暖琥珀工坊與齒輪暗紋背景） */}
-          <div className="relative overflow-hidden lg:col-span-3 rounded-lg border-2 border-[#945e14] bg-[#f4e5c8] p-2 flex flex-col gap-1.5 shadow-sm">
+          <div className="relative overflow-hidden col-span-3 rounded-lg border-2 border-[#945e14] bg-[#f4e5c8] p-2 flex flex-col gap-1.5 shadow-sm">
             <ProductionBackdrop />
             <div className="relative z-10 flex items-center gap-1.5 text-xs font-extrabold text-[#6b3f08]">
               <ProductionIcon size={24} />
@@ -786,7 +786,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     recentBotHighlight={isSameTarget(lastMoveTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
-                    className={`border-2 border-[#3a2313] p-1.5 min-h-[96px] flex flex-col items-center justify-between ${
+                    className={`border-2 border-[#3a2313] p-1.5 min-h-[86px] flex flex-col items-center justify-between ${
                       item.isMulti ? 'rounded-t-2xl rounded-b-md' : 'rounded-md'
                     } ${
                       blocked2p ? 'wood-blocker' : 'bg-[#fcf3de]/88'
@@ -858,7 +858,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
           </div>
 
           {/* 議會宮殿：皇家紫金菱格掛毯與三連拱頂背景 ＋ 卷軸 5 選 1 圖例 */}
-          <div className="relative overflow-hidden lg:col-span-3 rounded-lg border-2 border-[#3b337a] bg-[#e9e6f5] p-2 flex flex-col gap-1.5 shadow-sm">
+          <div className="relative overflow-hidden col-span-3 rounded-lg border-2 border-[#3b337a] bg-[#e9e6f5] p-2 flex flex-col gap-1.5 shadow-sm">
             <CouncilBackdrop />
             <div className="relative z-10 flex items-center justify-between gap-1">
               <div className="flex items-center gap-1 text-xs font-extrabold text-[#2a2161]">
@@ -962,7 +962,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
           </div>
 
           {/* 佛羅倫斯市集：頂部紅白布篷簷 ＋ 鵝卵石廣場底紋 ＋ 4 格大圖示 */}
-          <div className="relative overflow-hidden lg:col-span-3 rounded-lg border-2 border-[#9a4416] bg-[#f4e2d3] flex flex-col shadow-sm">
+          <div className="relative overflow-hidden col-span-3 rounded-lg border-2 border-[#9a4416] bg-[#f4e2d3] flex flex-col shadow-sm">
             <MarketBackdrop />
             <MarketAwningStrip />
             <div className="relative z-10 p-2 pt-1.5 flex flex-col gap-1.5 flex-1">
@@ -993,7 +993,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     recentBotHighlight={isSameTarget(lastMoveTarget, target)}
                     isDraggingPawn={isDraggingPawn}
                     onClick={() => onSelectTarget(target, suggested)}
-                    className={`rounded-md border-2 border-[#3a2313] p-1 min-h-[96px] flex flex-col items-center justify-between ${
+                    className={`rounded-md border-2 border-[#3a2313] p-1 min-h-[86px] flex flex-col items-center justify-between ${
                       blocked ? 'wood-blocker' : 'bg-[#fcf4e7]/90'
                     }`}
                   >

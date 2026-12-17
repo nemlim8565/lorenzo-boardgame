@@ -87,7 +87,8 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
       {open && (
         <div
           key="leader-tray-panel"
-          className="fixed bottom-[116px] inset-x-0 z-30 flex justify-center px-3 pointer-events-none"
+          style={{ bottom: 'calc(var(--tray-h, 96px) + 8px)' }}
+          className="fixed inset-x-0 z-30 flex justify-center px-3 pointer-events-none"
         >
           <motion.div
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -97,7 +98,13 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
             className="pointer-events-auto w-[min(980px,100%)]"
           >
             <div className="wood-tray rounded-2xl p-1.5 shadow-[0_16px_38px_rgba(12,6,2,0.8)]">
-              <div className="parchment-scroll rounded-xl overflow-hidden max-h-[54vh] flex flex-col">
+              <div
+                style={{
+                  maxHeight:
+                    'calc(100dvh - var(--topbar-h, 44px) - var(--tray-h, 96px) - 28px)',
+                }}
+                className="parchment-scroll rounded-xl overflow-hidden flex flex-col"
+              >
                 {/* 頂部深木標題列 */}
                 <div className="bg-gradient-to-r from-[#3b2414] via-[#54321a] to-[#3b2414] text-[#fff4d4] px-3 py-2 border-b-2 border-[#241308] flex items-center justify-between">
                   <div className="flex items-center gap-2">

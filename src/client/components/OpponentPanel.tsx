@@ -134,7 +134,11 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: -580, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-          className="wood-tray fixed top-14 left-3 bottom-24 z-40 w-[560px] max-w-[94vw] rounded-2xl p-1.5 shadow-2xl flex flex-col"
+          style={{
+            top: 'calc(var(--topbar-h, 44px) + 8px)',
+            bottom: 'calc(var(--tray-h, 96px) + 8px)',
+          }}
+          className="wood-tray fixed left-3 z-40 w-[560px] max-w-[94vw] rounded-2xl p-1.5 shadow-2xl flex flex-col overflow-hidden"
         >
           <div className="parchment-scroll rounded-xl overflow-hidden flex-1 flex flex-col min-h-0">
             {/* 深胡桃木捲軸標頭 */}

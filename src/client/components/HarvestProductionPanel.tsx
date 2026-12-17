@@ -470,7 +470,13 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
 
   return (
     <div className="wood-tray rounded-2xl p-1.5 shadow-[0_18px_48px_rgba(12,6,2,0.82)] w-full">
-      <div className="parchment-scroll rounded-xl overflow-hidden flex flex-col">
+      <div
+        style={{
+          maxHeight:
+            'calc(100dvh - var(--topbar-h, 44px) - var(--tray-h, 96px) - 28px)',
+        }}
+        className="parchment-scroll rounded-xl overflow-y-auto flex flex-col"
+      >
         {/* 1. 頂部主題標題列（僅顯示主標題與完整點數公式，無副標） */}
         <div
           className={`px-4 py-2.5 border-b-2 border-[#241308] text-[#fff6df] flex items-center justify-between gap-2 ${

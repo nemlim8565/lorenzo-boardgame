@@ -128,7 +128,7 @@ class BoardErrorBoundary extends Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-screen bg-stone-950 text-stone-100 flex items-center justify-center p-4">
+        <div className="min-h-[100dvh] bg-stone-950 text-stone-100 flex items-center justify-center p-4">
           <div className="max-w-md w-full rounded-2xl bg-stone-900 border border-rose-500/70 p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-2 text-rose-300 font-bold text-lg">
               <AlertTriangle className="w-5 h-5" />
@@ -270,7 +270,7 @@ export const App: React.FC = () => {
 
   const GameClient = useMemo(() => {
     const ConnectingView: React.FC = () => (
-      <div className="min-h-screen bg-stone-950 text-stone-100 flex items-center justify-center p-4">
+      <div className="min-h-[100dvh] bg-stone-950 text-stone-100 flex items-center justify-center p-4">
         <div className="rounded-2xl bg-stone-900 border border-stone-700 px-8 py-6 text-center space-y-4 shadow-xl">
           <RefreshCw className="w-7 h-7 text-amber-400 animate-spin mx-auto" />
           <div className="text-sm font-semibold text-stone-200">
@@ -476,7 +476,7 @@ export const App: React.FC = () => {
   // [DEV_PREVIEW_ONLY] 開發模式專用結算預覽畫面
   if (import.meta.env.DEV && previewGameOver) {
     return (
-      <div className="min-h-screen relative bg-[#1a0e06]">
+      <div className="min-h-[100dvh] relative bg-[#1a0e06]">
         <div
           className="fixed inset-0 bg-cover bg-center bg-no-repeat pixel-art opacity-45"
           style={{ backgroundImage: "url('/assets/home_hero_florence.jpg')" }}
@@ -499,7 +499,7 @@ export const App: React.FC = () => {
 
   if (validatingSession) {
     return (
-      <div className="min-h-screen bg-stone-950 text-stone-100 flex items-center justify-center p-4">
+      <div className="min-h-[100dvh] bg-stone-950 text-stone-100 flex items-center justify-center p-4">
         <div className="flex items-center gap-2.5 text-sm text-stone-300">
           <RefreshCw className="w-5 h-5 text-amber-400 animate-spin" />
           檢查房間連線狀態…
@@ -527,7 +527,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen relative text-amber-50 flex items-center justify-center p-4 overflow-hidden bg-[#1a0e06]">
+    <div className="min-h-[100dvh] relative text-amber-50 flex items-center justify-center py-2.5 px-4 overflow-x-hidden overflow-y-auto bg-[#1a0e06]">
       {/* 32-bit 文藝復興像素風佛羅倫斯黃金夕陽全景底圖 */}
       <div
         className="fixed inset-0 bg-cover bg-center bg-no-repeat pixel-art scale-[1.01] brightness-[1.08]"
@@ -537,7 +537,7 @@ export const App: React.FC = () => {
       <div className="fixed inset-0 bg-gradient-to-b from-[#241207]/15 via-transparent to-[#1c0d05]/30 pointer-events-none" />
       <div className="fixed inset-3 border border-[#f5d084]/25 rounded-lg pointer-events-none" />
 
-      <div className="relative z-10 max-w-xl w-full space-y-4">
+      <div className="relative z-10 max-w-xl w-full space-y-3 my-auto">
         {/* 文藝復興紋章 Logo 與規則入口 */}
         <div className="text-center space-y-2.5">
           <h1 className="sr-only">輝煌的羅倫佐 Lorenzo il Magnifico</h1>
@@ -570,7 +570,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="wood-tray rounded-2xl p-2 shadow-[0_20px_50px_rgba(8,3,1,0.82)]">
-          <div className="parchment-scroll bg-[#f7ebd0]/95 backdrop-blur-sm rounded-xl p-5 sm:p-6 space-y-5">
+          <div className="parchment-scroll bg-[#f7ebd0]/95 backdrop-blur-sm rounded-xl p-4 sm:p-5 space-y-3.5">
           {/* 玩家名稱 */}
           <div className="space-y-1.5">
             <label className="block text-sm font-extrabold text-[#3a2210]">

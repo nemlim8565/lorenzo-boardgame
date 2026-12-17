@@ -218,11 +218,24 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
     },
   ];
 
-  const drawerWidthClass = 'w-[min(1020px,95vw)]';
-  const positionClass =
+  const drawerStyle: React.CSSProperties =
     placement === 'lobby'
-      ? 'top-4 bottom-4 right-4'
-      : 'top-14 bottom-20 right-4';
+      ? {
+          top: '12px',
+          bottom: '12px',
+          right: '12px',
+          width: '50vw',
+          maxWidth: '740px',
+          minWidth: 'min(480px, 92vw)',
+        }
+      : {
+          top: 'calc(var(--topbar-h, 44px) + 8px)',
+          bottom: '12px',
+          right: '12px',
+          width: '50vw',
+          maxWidth: '740px',
+          minWidth: 'min(480px, 92vw)',
+        };
 
   return (
     <AnimatePresence>
@@ -243,29 +256,30 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 420, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className={`wood-tray fixed ${positionClass} z-50 rounded-2xl p-1.5 shadow-2xl flex flex-col transition-[width] duration-200 ${drawerWidthClass}`}
+            style={drawerStyle}
+            className="wood-tray fixed z-50 rounded-2xl p-1.5 shadow-2xl flex flex-col overflow-hidden"
           >
-            <div className="parchment-scroll rounded-xl overflow-hidden flex-1 flex flex-col min-h-0">
+            <div className="parchment-scroll rounded-xl overflow-hidden flex-1 w-full min-w-0 flex flex-col min-h-0">
               {/* 深木標題列 */}
-              <div className="bg-gradient-to-r from-[#3a2211] via-[#4f311b] to-[#321e0f] text-[#f7e7bf] px-5 py-3.5 border-b-2 border-[#241308] shadow-md flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-3 font-black text-base tracking-wide">
-                  <span className="w-8 h-8 rounded-lg bg-[#241308]/80 border border-[#c9881b]/60 flex items-center justify-center shadow-inner shrink-0">
+              <div className="bg-gradient-to-r from-[#3a2211] via-[#4f311b] to-[#321e0f] text-[#f7e7bf] px-4 py-2.5 border-b-2 border-[#241308] shadow-md flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 font-black text-sm tracking-wide min-w-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#241308]/80 border border-[#c9881b]/60 flex items-center justify-center shadow-inner shrink-0">
                     <BookOpen className="w-4 h-4 text-[#fde68a]" />
                   </span>
-                  <span className="drop-shadow-sm">輝煌的羅倫佐 · 完整說明書與圖鑑</span>
+                  <span className="drop-shadow-sm truncate">輝煌的羅倫佐 · 完整說明書與圖鑑</span>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-1.5 rounded-lg bg-[#241308]/40 hover:bg-[#613c21] border border-transparent hover:border-[#c9881b]/50 text-[#f7e7bf] transition"
+                  className="p-1 rounded-lg bg-[#241308]/40 hover:bg-[#613c21] border border-transparent hover:border-[#c9881b]/50 text-[#f7e7bf] transition shrink-0"
                   title="關閉說明書"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* 四分頁切換 */}
-              <div className="grid grid-cols-4 bg-gradient-to-b from-[#ead9b5] to-[#dfc99c] border-b-2 border-[#a88652] p-1.5 gap-1.5 shrink-0 text-sm font-black shadow-inner">
+              <div className="grid grid-cols-4 bg-gradient-to-b from-[#ead9b5] to-[#dfc99c] border-b-2 border-[#a88652] p-1 gap-1 shrink-0 text-xs font-black shadow-inner">
                 {(
                   [
                     { id: 'icons', label: '圖示字典', icon: Sparkles },
@@ -281,7 +295,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                       key={item.id}
                       type="button"
                       onClick={() => setTab(item.id)}
-                      className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all duration-150 ${active
+                      className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all duration-150 ${active
                         ? 'bg-gradient-to-b from-[#4a2e19] to-[#321e0f] text-[#fde68a] shadow-md ring-1 ring-[#c9881b]/40'
                         : 'text-[#4a2e19] hover:bg-[#d5b882]/75'
                         }`}
@@ -294,22 +308,27 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
               </div>
 
               {/* 分頁內容 */}
-              <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-sm text-[#2b170a]">
+              <div className="p-3 overflow-y-auto overflow-x-hidden flex-1 min-h-0 space-y-3 text-xs text-[#2b170a]">
                 {tab === 'icons' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {ICON_ITEMS.map((item) => (
                       <div
                         key={item.name}
-                        className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] hover:border-[#a46b14] hover:shadow-md transition-all p-3.5 flex items-center gap-3.5 shadow-sm"
+                        className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] hover:border-[#a46b14] hover:shadow-md transition-all px-2.5 py-2 flex items-center gap-2.5 shadow-sm"
                       >
-                        <div className="w-16 h-14 rounded-xl bg-[#efe0bd]/80 border border-[#d6be91] shadow-inner flex items-center justify-center shrink-0">
-                          {item.icon}
+                        <div
+                          style={{ width: '58px', height: '44px' }}
+                          className="rounded-lg bg-[#efe0bd]/80 border border-[#d6be91] shadow-inner flex items-center justify-center shrink-0 overflow-hidden px-1"
+                        >
+                          <div style={{ transform: 'scale(0.74)' }} className="flex items-center justify-center shrink-0">
+                            {item.icon}
+                          </div>
                         </div>
-                        <div className="min-w-0 space-y-1">
-                          <div className="font-black text-base text-[#3a2210] tracking-tight">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-black text-sm text-[#3a2210] tracking-tight leading-tight">
                             {item.name}
                           </div>
-                          <p className="text-sm font-medium text-[#5c3f21] leading-relaxed">
+                          <p className="text-xs font-medium text-[#5c3f21] leading-relaxed">
                             {item.desc}
                           </p>
                         </div>
@@ -321,7 +340,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                 {tab === 'rules' && (
                   <div className="space-y-4">
                     {/* 快速章節導覽 */}
-                    <div className="sticky top-0 z-10 -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-2.5 bg-[#efe0bc]/95 backdrop-blur-md border-b border-[#bfa06e] shadow-sm flex items-center flex-wrap gap-1.5 text-xs sm:text-sm font-black">
+                    <div className="sticky top-0 z-10 -mx-3 -mt-3 px-3 py-2 bg-[#efe0bc]/95 backdrop-blur-md border-b border-[#bfa06e] shadow-sm flex items-center flex-wrap gap-1.5 text-xs  font-black">
                       {[
                         { id: 'rule-setup', label: '1. 開局與人數' },
                         { id: 'rule-flow', label: '2. 輪次與棋子' },
@@ -348,27 +367,27 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {/* 1. 遊戲目標、開局設置與人數差異 */}
                     <section
                       id="rule-setup"
-                      className="rounded-2xl bg-gradient-to-b from-[#f6e8c7] to-[#f1dfba] border-2 border-[#a46b14] shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-16"
+                      className="rounded-2xl bg-gradient-to-b from-[#f6e8c7] to-[#f1dfba] border-2 border-[#a46b14] shadow-sm p-3.5 space-y-3 scroll-mt-14"
                     >
-                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#c9a86a] font-black text-lg text-[#5c2c0c]">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#c9a86a] font-black text-sm text-[#5c2c0c]">
                         <span className="w-8 h-8 rounded-lg bg-[#b45309]/15 border border-[#b45309]/35 flex items-center justify-center shrink-0">
                           <Crown className="w-4 h-4 text-[#b45309]" />
                         </span>
                         <span>一、遊戲目標、開局設置與人數差異</span>
                       </div>
 
-                      <p className="text-sm font-medium leading-relaxed text-[#3a2210]">
+                      <p className="text-xs font-medium leading-relaxed text-[#3a2210]">
                         玩家扮演文藝復興時期佛羅倫斯名門望族的家主，透過派遣家族成員奪取領地、招募角色、興建建築、完成投資並獲得教廷青睞，歷經{' '}
                         <strong>3 個時期（每時期 2 輪，共 6 輪）</strong>後，<strong>勝利點數（VP）最高者獲勝</strong>
                       </p>
 
                       {/* 起始資源 */}
                       <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 space-y-3">
-                        <div className="font-black text-base text-[#5c2c0c] flex items-center gap-2">
+                        <div className="font-black text-sm text-[#5c2c0c] flex items-center gap-2">
                           <Coins className="w-4 h-4 text-[#b45309]" />
                           每位玩家開局資源與配件
                         </div>
-                        <div className="flex flex-wrap items-center gap-2.5 text-sm font-bold text-[#3a2210]">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold text-[#3a2210]">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f3e6c8]/90 border border-[#d6be91] shadow-sm">
                             <ResourceIcon type="wood" value={2} size={26} /> 2 木頭
                           </span>
@@ -382,19 +401,19 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             <ResourceIcon type="coin" size={26} /> 依順位 5 / 6 / 7 / 8 金錢
                           </span>
                         </div>
-                        <p className="text-sm font-medium leading-relaxed text-[#5c3f21]">
+                        <p className="text-xs font-medium leading-relaxed text-[#5c3f21]">
                           每位玩家擁有 <strong>4 枚家族成員</strong>（黑、白、橘 3 枚有色成員 ＋ 1 枚無色中立成員），並於開局隨機抽出 3 個時期各 1 片教會絕罰板塊公開展示；所有資源視為無限供應
                         </p>
                       </div>
 
                       {/* 2/3/4 人圖板差異 */}
                       <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 space-y-2.5">
-                        <div className="font-black text-base text-[#5c2c0c] flex items-center gap-2">
+                        <div className="font-black text-sm text-[#5c2c0c] flex items-center gap-2">
                           <Users className="w-4 h-4 text-[#1d4ed8]" />
                           2 / 3 / 4 人局圖板開放差異
                         </div>
                         <div className="overflow-x-auto rounded-lg border border-[#d6be91]">
-                          <table className="w-full text-sm border-collapse">
+                          <table className="w-full text-xs border-collapse">
                             <thead>
                               <tr className="bg-[#efe0bd]/80 border-b border-[#c7ab7a] text-[#5c3f21]">
                                 <th className="py-2 px-3 text-left font-black">人數</th>
@@ -426,26 +445,26 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                       {/* 基礎版 vs 進階版 */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] border-l-4 border-l-[#c9881b] shadow-sm p-4 space-y-2">
-                          <div className="inline-flex items-center gap-2 font-black text-sm text-[#8c4b0f]">
+                          <div className="inline-flex items-center gap-2 font-black text-xs text-[#8c4b0f]">
                             <span className="px-2 py-0.5 rounded bg-[#c9881b] text-white text-xs">
                               基礎版
                             </span>
                             <span>新手推薦</span>
                           </div>
-                          <ul className="list-disc list-inside text-sm font-medium leading-relaxed text-[#3a2210] space-y-1.5">
+                          <ul className="list-disc list-inside text-xs font-medium leading-relaxed text-[#3a2210] space-y-1.5">
                             <li>所有玩家使用相同的基礎個人獎勵板塊（收成 1 木 1 石 1 僕／生產 2 金 1 軍）</li>
                             <li>不啟用領袖卡，隨機排定順位後直接進入第 1 輪</li>
                           </ul>
                         </div>
 
                         <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] border-l-4 border-l-[#7c2d12] shadow-sm p-4 space-y-2">
-                          <div className="inline-flex items-center gap-2 font-black text-sm text-[#7c2d12]">
+                          <div className="inline-flex items-center gap-2 font-black text-xs text-[#7c2d12]">
                             <span className="px-2 py-0.5 rounded bg-[#7c2d12] text-[#fde68a] text-xs">
                               進階版
                             </span>
                             <span>板塊挑選 ＋ 領袖輪抽</span>
                           </div>
-                          <ul className="list-disc list-inside text-sm font-medium leading-relaxed text-[#3a2210] space-y-1.5">
+                          <ul className="list-disc list-inside text-xs font-medium leading-relaxed text-[#3a2210] space-y-1.5">
                             <li>依<strong>反向順位</strong>輪流挑選 4 組非對稱進階個人獎勵板塊</li>
                             <li>20 張歷史領袖卡每人發 4 張，秘密留 1 傳右手邊完成輪抽（詳見第六節）</li>
                           </ul>
@@ -456,17 +475,17 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {/* 2. 輪次流程與家族成員規則（原版第 4 頁） */}
                     <section
                       id="rule-flow"
-                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-16"
+                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-3.5 space-y-3 scroll-mt-14"
                     >
-                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-lg text-[#7c2d12]">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-sm text-[#7c2d12]">
                         <span className="w-8 h-8 rounded-lg bg-[#7c2d12]/10 border border-[#7c2d12]/30 flex items-center justify-center shrink-0">
                           <Dices className="w-4 h-4 text-[#b45309]" />
                         </span>
                         <span>二、遊戲流程與家族成員規則</span>
                       </div>
 
-                      <div className="rounded-xl bg-[#f3e6c8]/85 border border-[#d6be91] p-4 space-y-3 text-sm font-medium text-[#3a2210]">
-                        <div className="font-black text-base text-[#5c2c0c]">
+                      <div className="rounded-xl bg-[#f3e6c8]/85 border border-[#d6be91] p-4 space-y-3 text-xs font-medium text-[#3a2210]">
+                        <div className="font-black text-sm text-[#5c2c0c]">
                           每輪依序進行 4 個階段（3 個時期 × 2 輪 = 共 6 輪）：
                         </div>
                         <ol className="grid grid-cols-1 md:grid-cols-2 gap-2.5 leading-relaxed">
@@ -497,8 +516,8 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </ol>
                       </div>
 
-                      <div className="rounded-xl bg-[#f3e6c8]/60 border border-[#d6be91] p-4 space-y-2.5 text-sm font-medium leading-relaxed text-[#3a2210]">
-                        <div className="font-black text-base text-[#5c2c0c] flex items-center justify-between flex-wrap gap-2">
+                      <div className="rounded-xl bg-[#f3e6c8]/60 border border-[#d6be91] p-4 space-y-2.5 text-xs font-medium leading-relaxed text-[#3a2210]">
+                        <div className="font-black text-sm text-[#5c2c0c] flex items-center justify-between flex-wrap gap-2">
                           <span>家族成員點數、僕人加值與衝突限制</span>
                           <div className="flex items-center gap-2">
                             <FamilyPawn playerColor="red" workerColor="white" value={4} size="sm" />
@@ -529,9 +548,9 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {/* 3. 五大行動區完整規則（原版第 5–9 頁） */}
                     <section
                       id="rule-actions"
-                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-16"
+                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-3.5 space-y-3 scroll-mt-14"
                     >
-                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-lg text-[#14532d]">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-sm text-[#14532d]">
                         <span className="w-8 h-8 rounded-lg bg-[#166534]/15 border border-[#166534]/35 flex items-center justify-center shrink-0">
                           <LayoutGrid className="w-4 h-4 text-[#166534]" />
                         </span>
@@ -540,12 +559,12 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 
                       {/* 3.1 四座高塔 */}
                       <div className="rounded-xl bg-[#f3e6c8]/70 border border-[#d6be91] p-4 space-y-3">
-                        <div className="font-black text-base text-[#5c2c0c]">
+                        <div className="font-black text-sm text-[#5c2c0c]">
                           1. 發展卡高塔（4 座高塔 × 4 樓層 · 最低點數：1 / 3 / 5 / 7 點）
                         </div>
 
                         {/* 卡牌結構與共通規則 */}
-                        <div className="rounded-lg bg-[#faf1dc] border border-[#c7ab7a] p-3 space-y-1.5 text-sm leading-relaxed">
+                        <div className="rounded-lg bg-[#faf1dc] border border-[#c7ab7a] p-3 space-y-1.5 text-xs leading-relaxed">
                           <div className="font-black text-[#5c2c0c] flex items-center gap-1.5">
                             <ImmediateLightningIcon size={18} />
                             <span>發展卡結構與共通規則</span>
@@ -564,10 +583,10 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
 
                         {/* 四色發展卡詳解 */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                           <div className="rounded-xl bg-[#e8f5e9] border border-[#86efac] border-l-4 border-l-[#1d663b] shadow-sm p-3.5 space-y-1.5">
                             <div className="font-black text-[#166534]">領地卡（綠 · 放個人板下排由左至右）</div>
-                            <p className="text-xs sm:text-sm text-[#14532d] leading-relaxed">
+                            <p className="text-xs  text-[#14532d] leading-relaxed">
                               免費拿取，前 2 格無條件開放，第 3～6 格須達{' '}
                               <strong>{TERRITORY_MILITARY_REQUIREMENTS.slice(2).join(' / ')} 軍事點數</strong>（不消耗，覆蓋後即可忽略該格門檻）<strong>收成</strong>時啟動永久效果，終局依總張數計分
                             </p>
@@ -575,28 +594,28 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 
                           <div className="rounded-xl bg-[#fef6e4] border border-[#fcd34d] border-l-4 border-l-[#a66812] shadow-sm p-3.5 space-y-1.5">
                             <div className="font-black text-[#92400e]">建築卡（黃 · 放個人板上排由左至右）</div>
-                            <p className="text-xs sm:text-sm text-[#78350f] leading-relaxed">
+                            <p className="text-xs  text-[#78350f] leading-relaxed">
                               消耗木、石、僕、金等資源興建<strong>生產</strong>時啟動永久效果，提供資源或轉換（如 1 木換 3 分／3 木換 7 分、每張角色卡得 1 分、4 金換 3 木 3 石、1 木或 1 石換 2 信仰）
                             </p>
                           </div>
 
                           <div className="rounded-xl bg-[#e8f1fb] border border-[#93c5fd] border-l-4 border-l-[#1c4f87] shadow-sm p-3.5 space-y-1.5">
                             <div className="font-black text-[#1d4ed8]">角色卡（藍 · 排列於個人板右下方）</div>
-                            <p className="text-xs sm:text-sm text-[#1e3a8a] leading-relaxed">
+                            <p className="text-xs  text-[#1e3a8a] leading-relaxed">
                               僅消耗金錢立即效果可觸發免派成員的額外行動（照常適用塔稅、樓層獎勵與僕人加點）或 3 個不同議會特權；永久效果常給予特定行動加點、費用折扣（部分具負面效果：無法領取 3、4 樓高塔獎勵），終局依總張數計分
                             </p>
                           </div>
 
                           <div className="rounded-xl bg-[#f3e8ff] border border-[#d8b4fe] border-l-4 border-l-[#57227d] shadow-sm p-3.5 space-y-1.5">
                             <div className="font-black text-[#6b21a8]">投資卡（紫 · 排列於個人板右上方）</div>
-                            <p className="text-xs sm:text-sm text-[#581c87] leading-relaxed">
+                            <p className="text-xs  text-[#581c87] leading-relaxed">
                               消耗資源或軍事點數，部分具<strong>雙重費用</strong>可二選一（例：「需求 4 軍事／支付 2 軍事」代表須至少有 4 軍事並實際扣回 2 格，或改付另一側資源）永久效果一律於<strong>終局計分</strong>時加上桂冠 VP
                             </p>
                           </div>
                         </div>
 
                         {/* 高塔放置規則與步驟回顧 */}
-                        <ul className="list-disc list-inside text-sm font-medium text-[#3a2210] space-y-1.5 leading-relaxed">
+                        <ul className="list-disc list-inside text-xs font-medium text-[#3a2210] space-y-1.5 leading-relaxed">
                           <li>
                             <strong>樓層點數與順序</strong>：1F = <strong>1+</strong>、2F = <strong>3+</strong>、3F = <strong>5+</strong>、4F = <strong>7+</strong>（因骰子最大 6，上 4 樓須至少花費 1 名僕人或透過卡片加值）<strong>無樓層拿取順序限制</strong>
                           </li>
@@ -605,7 +624,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                           </li>
                           <li>
                             <strong>3 樓／4 樓立即獎勵</strong>：
-                            <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs sm:text-sm">
+                            <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs ">
                               <span className="px-3 py-1.5 rounded-lg bg-[#dcfce7] border border-[#86efac] text-[#14532d] font-bold shadow-sm">
                                 綠塔（領地）：3F +1木 / 4F +2木
                               </span>
@@ -628,7 +647,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                           </li>
                         </ul>
 
-                        <div className="rounded-xl bg-[#efe0bd]/90 border border-[#bfa06e] p-3 text-xs sm:text-sm font-bold text-[#5c2c0c] flex flex-wrap items-center gap-1.5 shadow-inner">
+                        <div className="rounded-xl bg-[#efe0bd]/90 border border-[#bfa06e] p-3 text-xs  font-bold text-[#5c2c0c] flex flex-wrap items-center gap-1.5 shadow-inner">
                           <span className="font-black mr-0.5">高塔結算順序：</span>
                           <span className="px-2 py-0.5 rounded-md bg-[#faf1dc] border border-[#c7ab7a] shadow-sm">① 放棋達樓層點數</span>
                           <ArrowRight className="w-3.5 h-3.5 text-[#8c5a2b] shrink-0" />
@@ -646,12 +665,12 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 
                       {/* 3.2 收成與生產 + 官方範例 */}
                       <div className="rounded-xl bg-[#f3e6c8]/70 border border-[#d6be91] p-4 space-y-2.5">
-                        <div className="font-black text-base text-[#14532d] flex items-center gap-2">
+                        <div className="font-black text-sm text-[#14532d] flex items-center gap-2">
                           <HarvestIcon size={24} />
                           <span>2. 收成區（Harvest）與 3. 生產區（Production）</span>
                           <ProductionIcon size={24} />
                         </div>
-                        <ul className="list-disc list-inside text-sm font-medium text-[#3a2210] space-y-1.5 leading-relaxed">
+                        <ul className="list-disc list-inside text-xs font-medium text-[#3a2210] space-y-1.5 leading-relaxed">
                           <li>
                             <strong>左側小格（點數 1+）</strong>：限放 1 枚成員、無懲罰<strong>右側大格（3～4 人局開放）</strong>：不限人數，但本次行動點數 <strong>-3</strong>（扣減後最終點數仍須 ≥ 1）
                           </li>
@@ -669,7 +688,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                           </li>
                         </ul>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-xs sm:text-sm">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-xs ">
                           <div className="rounded-xl bg-[#e8f5e9] border border-[#86efac] border-l-4 border-l-[#166534] shadow-sm p-3.5 space-y-1 text-[#14532d]">
                             <div className="font-black">收成範例</div>
                             <p className="leading-relaxed">
@@ -688,13 +707,13 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                       {/* 3.3 市集與議會宮殿 */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                         <div className="rounded-xl bg-[#f3e6c8]/75 border border-[#d6be91] border-t-4 border-t-[#991b1b] shadow-sm p-4 space-y-2.5">
-                          <div className="font-black text-base text-[#991b1b]">
+                          <div className="font-black text-sm text-[#991b1b]">
                             4. 市集（點數 1+ · 每格限 1 人）
                           </div>
                           <p className="text-xs font-bold text-[#6d4c2a]">
                             不限制同色（同一玩家可在不同市集格放置多枚有色成員）：
                           </p>
-                          <ul className="list-disc list-inside text-sm font-medium text-[#3a2210] space-y-1 leading-relaxed">
+                          <ul className="list-disc list-inside text-xs font-medium text-[#3a2210] space-y-1 leading-relaxed">
                             <li>格 1：<strong>+5 金錢</strong></li>
                             <li>格 2：<strong>+5 僕人</strong></li>
                             <li>格 3（僅 4 人局）：<strong>+3 軍事點數、+2 金錢</strong></li>
@@ -703,10 +722,10 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
 
                         <div className="rounded-xl bg-[#f3e6c8]/75 border border-[#d6be91] border-t-4 border-t-[#6b21a8] shadow-sm p-4 space-y-2.5">
-                          <div className="font-black text-base text-[#6b21a8]">
+                          <div className="font-black text-sm text-[#6b21a8]">
                             5. 議會宮殿（點數 1+ · 不限人數與同色）
                           </div>
-                          <ul className="list-disc list-inside text-sm font-medium text-[#3a2210] space-y-1.5 leading-relaxed">
+                          <ul className="list-disc list-inside text-xs font-medium text-[#3a2210] space-y-1.5 leading-relaxed">
                             <li>成員須<strong>由左至右</strong>擺放，同一玩家可重複放入多枚成員</li>
                             <li>立即獲得 <strong>1 個議會特權</strong>與 <strong>+1 金錢</strong></li>
                             <li>輪末依議會宮殿由左至右的順序重排下一輪順位（含無色中立成員）</li>
@@ -731,16 +750,16 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {/* 4. 教廷開示與完整信仰軌對照表（原版第 10 頁） */}
                     <section
                       id="rule-vatican"
-                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-16"
+                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-3.5 space-y-3 scroll-mt-14"
                     >
-                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-lg text-[#8c1d18]">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-sm text-[#8c1d18]">
                         <span className="w-8 h-8 rounded-lg bg-[#991b1b]/15 border border-[#991b1b]/35 flex items-center justify-center shrink-0">
                           <Church className="w-4 h-4 text-[#991b1b]" />
                         </span>
                         <span>四、教廷開示（第 2、4、6 輪末）與信仰軌對照表</span>
                       </div>
 
-                      <ul className="list-disc list-inside text-sm font-medium leading-relaxed text-[#3a2210] space-y-1.5">
+                      <ul className="list-disc list-inside text-xs font-medium leading-relaxed text-[#3a2210] space-y-1.5">
                         <li>
                           第 1 / 2 / 3 時期末（第 2 / 4 / 6 輪）信仰門檻依序為 <strong>3 / 4 / 5 信仰點數</strong>
                         </li>
@@ -755,13 +774,13 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </li>
                       </ul>
 
-                      <div className="rounded-xl bg-[#f3e6c8]/85 border border-[#d6be91] border-l-4 border-l-[#b45309] p-3.5 text-xs sm:text-sm text-[#3a2210] leading-relaxed shadow-sm">
+                      <div className="rounded-xl bg-[#f3e6c8]/85 border border-[#d6be91] border-l-4 border-l-[#b45309] p-3.5 text-xs  text-[#3a2210] leading-relaxed shadow-sm">
                         <strong>範例</strong>：第 2 輪末，紅方有 2 信仰（未達 3 點門檻），承受第 1 時期絕罰並將標記留在 2 格；綠方有 3 信仰（達標），若拒絕支持則受絕罰並保留 3 信仰，若支持教會則得 3 勝利點數並將信仰歸零
                       </div>
 
                       {/* 完整 0~15 信仰軌對照表 */}
                       <div className="rounded-xl bg-[#f3e6c8] border border-[#bfa06e] p-3 space-y-2">
-                        <div className="text-xs sm:text-sm font-black text-[#6d4c2a] flex items-center justify-between flex-wrap gap-2">
+                        <div className="text-xs  font-black text-[#6d4c2a] flex items-center justify-between flex-wrap gap-2">
                           <span>信仰軌對照表（信仰點數 → 勝利點數）</span>
                           <span className="text-[#991b1b]">紅框為時期 1 / 2 / 3 門檻</span>
                         </div>
@@ -786,7 +805,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                   {fp === 15 ? '15+' : fp} 信
                                 </div>
                                 <div
-                                  className={`font-black text-sm ${isTop ? 'text-[#b45309]' : 'text-[#2b170a]'
+                                  className={`font-black text-xs ${isTop ? 'text-[#b45309]' : 'text-[#2b170a]'
                                     }`}
                                 >
                                   {vp} 分
@@ -801,16 +820,16 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {/* 5. 輪末整理、終局計分與平手判定（原版第 11 頁） */}
                     <section
                       id="rule-scoring"
-                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-16"
+                      className="rounded-2xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-3.5 space-y-3 scroll-mt-14"
                     >
-                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-lg text-[#57227d]">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#dcc496] font-black text-sm text-[#57227d]">
                         <span className="w-8 h-8 rounded-lg bg-[#ca8a04]/15 border border-[#ca8a04]/40 flex items-center justify-center shrink-0">
                           <Trophy className="w-4 h-4 text-[#ca8a04]" />
                         </span>
                         <span>五、輪末整理、終局計分與平手判定</span>
                       </div>
 
-                      <div className="rounded-xl bg-[#f3e6c8]/85 border border-[#d6be91] p-4 space-y-2.5 text-sm">
+                      <div className="rounded-xl bg-[#f3e6c8]/85 border border-[#d6be91] p-4 space-y-2.5 text-xs">
                         <div className="font-black text-[#5c2c0c]">輪末整理 3 步驟：</div>
                         <ol className="space-y-2 font-medium text-[#3a2210] leading-relaxed">
                           <li className="flex items-start gap-2.5">
@@ -830,10 +849,10 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </ol>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                         <div className="rounded-xl bg-[#e6f3e8] border border-[#86efac] border-l-4 border-l-[#1d663b] shadow-sm p-3.5 space-y-2">
                           <div className="font-black text-[#166534]">征服領地（綠卡 · 0–2 張得 0 分）</div>
-                          <div className="flex flex-wrap gap-1.5 font-bold text-[#14532d] tabular-nums text-xs sm:text-sm">
+                          <div className="flex flex-wrap gap-1.5 font-bold text-[#14532d] tabular-nums text-xs ">
                             {[3, 4, 5, 6].map((n) => (
                               <span key={n} className="px-2 py-0.5 rounded-md bg-white/70 border border-[#86efac]">
                                 {n}張：+{TERRITORY_ENDGAME_VP[n]}
@@ -844,7 +863,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 
                         <div className="rounded-xl bg-[#e6effa] border border-[#93c5fd] border-l-4 border-l-[#1c4f87] shadow-sm p-3.5 space-y-2">
                           <div className="font-black text-[#1d4ed8]">招募角色（藍卡）</div>
-                          <div className="flex flex-wrap gap-1.5 font-bold text-[#1e3a8a] tabular-nums text-xs sm:text-sm">
+                          <div className="flex flex-wrap gap-1.5 font-bold text-[#1e3a8a] tabular-nums text-xs ">
                             {[1, 2, 3, 4, 5, 6].map((n) => (
                               <span key={n} className="px-2 py-0.5 rounded-md bg-white/70 border border-[#93c5fd]">
                                 {n}張：+{CHARACTER_ENDGAME_VP[n]}
@@ -854,7 +873,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
                       </div>
 
-                      <ul className="list-disc list-inside text-sm font-medium leading-relaxed text-[#3a2210] space-y-1.5">
+                      <ul className="list-disc list-inside text-xs font-medium leading-relaxed text-[#3a2210] space-y-1.5">
                         <li>
                           <strong>投資成就（紫卡）</strong>：加總所有持有投資卡右下角的桂冠終局勝利點數
                         </li>
@@ -869,7 +888,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </li>
                       </ul>
 
-                      <div className="rounded-xl bg-gradient-to-r from-[#fef3c7] to-[#fde68a]/60 border border-[#d97706] shadow-sm p-3.5 flex items-start gap-2.5 text-sm font-bold text-[#78350f] leading-relaxed">
+                      <div className="rounded-xl bg-gradient-to-r from-[#fef3c7] to-[#fde68a]/60 border border-[#d97706] shadow-sm p-3.5 flex items-start gap-2.5 text-xs font-bold text-[#78350f] leading-relaxed">
                         <Shield className="w-5 h-5 shrink-0 mt-0.5 text-[#b45309]" />
                         <span>
                           <strong>平手判定（不並列）</strong>：若最終總分相同，由<strong>第 6 輪結束後行動順位較靠前的玩家獲勝</strong>（議會宮殿順位決定勝負）
@@ -880,16 +899,16 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {/* 6. 進階規則與領袖行動（原版第 12 頁） */}
                     <section
                       id="rule-advanced"
-                      className="rounded-2xl bg-gradient-to-b from-[#f6e8c7] to-[#f1dfba] border-2 border-[#7c2d12] shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-16"
+                      className="rounded-2xl bg-gradient-to-b from-[#f6e8c7] to-[#f1dfba] border-2 border-[#7c2d12] shadow-sm p-3.5 space-y-3 scroll-mt-14"
                     >
-                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#c9a86a] font-black text-lg text-[#7c2d12]">
+                      <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#c9a86a] font-black text-sm text-[#7c2d12]">
                         <span className="w-8 h-8 rounded-lg bg-[#7c2d12]/15 border border-[#7c2d12]/35 flex items-center justify-center shrink-0">
                           <Award className="w-4 h-4 text-[#7c2d12]" />
                         </span>
                         <span>六、進階規則：個人獎勵板塊挑選與領袖卡</span>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
                         <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 space-y-2">
                           <div className="font-black text-[#5c2c0c]">進階開局設置</div>
                           <ol className="list-decimal list-inside space-y-1.5 font-medium text-[#3a2210] leading-relaxed">
@@ -918,8 +937,8 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
                       </div>
 
-                      <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 space-y-3 text-sm">
-                        <div className="font-black text-base text-[#7c2d12]">
+                      <div className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] shadow-sm p-4 space-y-3 text-xs">
+                        <div className="font-black text-sm text-[#7c2d12]">
                           三種領袖行動（輪到自己回合時，放棋前後隨時可執行任意次數，不消耗家族成員）：
                         </div>
                         <ol className="grid grid-cols-1 md:grid-cols-3 gap-2.5 font-medium text-[#3a2210] leading-relaxed">
@@ -989,7 +1008,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 setCategory(cat.id);
                                 setQuery('');
                               }}
-                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black inline-flex items-center gap-1 transition ${active
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-black inline-flex items-center gap-1 transition ${active
                                 ? 'bg-[#3b2414] border-[#241308] text-[#fde68a] shadow'
                                 : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#f2e2be]'
                                 }`}
@@ -1025,7 +1044,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 key={cf.id}
                                 type="button"
                                 onClick={() => setDevColor(cf.id)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition ${devColor === cf.id
+                                className={`px-2.5 py-1 rounded-lg text-xs font-black border transition ${devColor === cf.id
                                   ? `${cf.badgeClass} border-[#241308] shadow`
                                   : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#efe0bd]'
                                   }`}
@@ -1041,7 +1060,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 key={String(p)}
                                 type="button"
                                 onClick={() => setPeriodFilter(p)}
-                                className={`px-2 py-1 rounded-lg text-[11px] font-black border transition ${periodFilter === p
+                                className={`px-2 py-1 rounded-lg text-xs font-black border transition ${periodFilter === p
                                   ? 'bg-[#7c2d12] border-[#3b1506] text-[#fde68a]'
                                   : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#efe0bd]'
                                   }`}
@@ -1049,7 +1068,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 {p === 'all' ? '全時期' : `時期 ${p}`}
                               </button>
                             ))}
-                            <span className="ml-1 text-[11px] font-black text-[#6d4c2a]">
+                            <span className="ml-1 text-xs font-black text-[#6d4c2a]">
                               共 {filteredDevCards.length} 張
                             </span>
                           </div>
@@ -1060,12 +1079,14 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             找不到符合條件的發展卡
                           </div>
                         ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 justify-items-center">
+                          <div className="flex flex-wrap justify-center items-start gap-2.5">
                             {filteredDevCards.map((card) => (
                               <CardVisual
                                 key={card.id}
                                 card={card}
                                 variant="inspector"
+                                constrainHeight={false}
+                                compactInspector
                               />
                             ))}
                           </div>
@@ -1089,7 +1110,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 key={t.id}
                                 type="button"
                                 onClick={() => setLeaderTiming(t.id)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition ${leaderTiming === t.id
+                                className={`px-2.5 py-1 rounded-lg text-xs font-black border transition ${leaderTiming === t.id
                                   ? 'bg-[#7c2d12] border-[#3b1506] text-[#fde68a]'
                                   : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#efe0bd]'
                                   }`}
@@ -1098,7 +1119,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                               </button>
                             ))}
                           </div>
-                          <span className="text-[11px] font-black text-[#6d4c2a]">
+                          <span className="text-xs font-black text-[#6d4c2a]">
                             共 {filteredLeaders.length} 張
                           </span>
                         </div>
@@ -1114,12 +1135,12 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 className="parchment-card rounded-xl overflow-hidden flex flex-col"
                               >
                                 <div className="bg-gradient-to-r from-[#4a2e19] via-[#6b4122] to-[#4a2e19] text-[#fff6df] px-3 py-1.5 border-b border-[#2b170a] flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-1.5 font-black text-xs truncate">
+                                  <span className="inline-flex items-center gap-1.5 font-black text-sm truncate">
                                     <Crown className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
                                     {leader.name}
                                   </span>
                                   <span
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${leader.timing === 'permanent'
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${leader.timing === 'permanent'
                                       ? 'bg-[#7c2d12] text-[#fde68a]'
                                       : 'bg-[#1e6038] text-[#d9f99d]'
                                       }`}
@@ -1138,7 +1159,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                       req={leader.requirement}
                                     />
                                   </div>
-                                  <p className="text-[11.5px] font-bold text-[#2b170a] leading-relaxed">
+                                  <p className="text-xs font-bold text-[#2b170a] leading-relaxed">
                                     {effectText}
                                   </p>
                                 </div>
@@ -1159,7 +1180,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 key={String(p)}
                                 type="button"
                                 onClick={() => setPeriodFilter(p)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition ${periodFilter === p
+                                className={`px-2.5 py-1 rounded-lg text-xs font-black border transition ${periodFilter === p
                                   ? 'bg-[#8c1d18] border-[#450a0a] text-[#fde68a]'
                                   : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#efe0bd]'
                                   }`}
@@ -1168,7 +1189,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                               </button>
                             ))}
                           </div>
-                          <span className="text-[11px] font-black text-[#6d4c2a]">
+                          <span className="text-xs font-black text-[#6d4c2a]">
                             共 {filteredExcomms.length} 片
                           </span>
                         </div>
@@ -1180,14 +1201,14 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                               className="rounded-xl overflow-hidden border-2 border-[#7f1d1d] bg-[#fdf3ee] shadow-sm"
                             >
                               <div className="bg-gradient-to-r from-[#5e1212] via-[#8c1d18] to-[#5e1212] text-[#fff4d4] px-3 py-1.5 flex items-center justify-between gap-2">
-                                <span className="font-black text-xs">
+                                <span className="font-black text-sm">
                                   {tile.name}
                                 </span>
                                 <span className="px-1.5 py-0.5 rounded bg-[#3b0b08] border border-[#facc15]/60 text-[#fde68a] text-[10px] font-black shrink-0">
                                   時期 {tile.period} · 門檻 {tile.period + 2} 信仰
                                 </span>
                               </div>
-                              <p className="p-2.5 text-[11.5px] font-bold text-[#3a2210] leading-relaxed">
+                              <p className="p-2.5 text-xs font-bold text-[#3a2210] leading-relaxed">
                                 {tile.description}
                               </p>
                             </div>
@@ -1198,7 +1219,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 
                     {/* 4. 5 組個人獎勵板塊圖鑑（1 基礎 + 4 進階） */}
                     {category === 'tiles' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-2 gap-2.5">
                         {ALL_PERSONAL_BONUS_TILES.map((tile) => {
                           const harvestItems = Object.entries(
                             tile.harvestGain
@@ -1330,13 +1351,13 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         key={idx}
                         className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] border-l-4 border-l-[#a46b14] shadow-sm hover:shadow-md transition-shadow p-4 space-y-2"
                       >
-                        <div className="flex items-start gap-2.5 font-black text-[15px] text-[#5c2c0c] leading-snug">
+                        <div className="flex items-start gap-2.5 font-black text-sm text-[#5c2c0c] leading-snug">
                           <span className="px-2.5 py-0.5 rounded-full bg-[#e6d3ab] border border-[#bfa06e] text-xs text-[#5c2c0c] shrink-0 mt-0.5">
                             {item.tag}
                           </span>
                           <span>Q：{item.q}</span>
                         </div>
-                        <p className="text-sm font-medium text-[#3a2210] leading-relaxed pl-2 border-l-2 border-[#e5d4b0]">
+                        <p className="text-xs font-medium text-[#3a2210] leading-relaxed pl-2 border-l-2 border-[#e5d4b0]">
                           A：{item.a}
                         </p>
                       </div>

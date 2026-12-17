@@ -434,7 +434,7 @@ export const GameOverCeremony: React.FC<GameOverCeremonyProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#1a0e06]/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="wood-tray rounded-2xl p-2 max-w-4xl w-full shadow-2xl my-auto">
-        <div className="parchment-scroll rounded-xl overflow-hidden">
+        <div className="parchment-scroll rounded-xl overflow-y-auto max-h-[92dvh]">
           {previewBanner}
 
           {/* 頂部階段舞台 Header */}
