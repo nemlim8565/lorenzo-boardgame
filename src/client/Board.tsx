@@ -1423,9 +1423,13 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             >
               <LeftHudColumn
                 G={G}
-                myPlayerID={myPlayerID}
+                myPlayerID={effectiveViewedPlayerID}
                 showOpponentPanel={showOpponentPanel}
                 onToggleOpponentPanel={() => setOpponentPanelOpen((v) => !v)}
+                isMyTurn={!isSpectator && isMyActionTurn}
+                onUseEsteExchange={
+                  !isSpectator ? () => moves.useEsteExchange?.() : undefined
+                }
               />
               <div className="flex-1 min-w-0">
                 <MainBoard

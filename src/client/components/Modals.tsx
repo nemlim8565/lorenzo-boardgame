@@ -132,6 +132,7 @@ export const Modals: React.FC<ModalsProps> = ({
   const [confirmDeclineTower, setConfirmDeclineTower] =
     useState<boolean>(false);
   const [beatriceTokenIdx, setBeatriceTokenIdx] = useState<number>(0);
+  const [discardColorFilter, setDiscardColorFilter] = useState<CardColor | 'all'>('all');
 
   const activePendingId = G.pendingActions[0]?.id ?? null;
 
@@ -1131,23 +1132,24 @@ export const Modals: React.FC<ModalsProps> = ({
         <>
           {floatingToggleBar}
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-xl w-full shadow-2xl">
+            <div className="wood-tray rounded-2xl p-2 max-w-5xl w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-[#2b170a]">
                     貢扎加輪末能力：花費 7 僕人免費拿取 1 張基礎高塔剩餘卡
                   </h3>
                   <button
                     type="button"
                     onClick={() => onResolveGonzagaTake(null)}
-                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] shrink-0"
                   >
                     取消（本輪不發動）
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex flex-wrap justify-center gap-3">
                   {options.map((opt) => {
                     const card = getCardById(opt.cardId);
+                    if (!card) return null;
                     return (
                       <button
                         key={`${opt.color}_${opt.floor}`}
@@ -1155,14 +1157,9 @@ export const Modals: React.FC<ModalsProps> = ({
                         onClick={() =>
                           onResolveGonzagaTake({ color: opt.color, floor: opt.floor })
                         }
-                        className="p-2 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left transition"
+                        className="text-left rounded-xl transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
                       >
-                        <div className="text-xs font-black text-[#2b170a]">
-                          {card?.name ?? opt.cardId}
-                        </div>
-                        <div className="text-[11px] text-[#5c3c1b]">
-                          {card?.description}
-                        </div>
+                        <CardVisual card={card} variant="inspector" compactInspector />
                       </button>
                     );
                   })}
@@ -1365,54 +1362,89 @@ export const Modals: React.FC<ModalsProps> = ({
           const card = getCardById(cid);
           return card && (!onlyColor || card.color === onlyColor);
         });
+        const showColorTabs = !onlyColor && filteredDiscards.length > 6;
+        const activeColorFilter = showColorTabs ? discardColorFilter : 'all';
+        const visibleDiscards =
+          activeColorFilter === 'all'
+            ? filteredDiscards
+            : filteredDiscards.filter((cid) => getCardById(cid)?.color === activeColorFilter);
         const colorName = onlyColor ? TOWER_TITLE[onlyColor].replace('高塔', '卡') : '發展卡';
+        const filterTabs: { id: CardColor | 'all'; label: string }[] = [
+          { id: 'all', label: `全部 (${filteredDiscards.length})` },
+          ...CARD_COLORS.map((c) => ({
+            id: c,
+            label: `${TOWER_TITLE[c].replace('高塔', '')} (${
+              filteredDiscards.filter((cid) => getCardById(cid)?.color === c).length
+            })`,
+          })),
+        ];
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-black text-[#2b170a]">
-                    從基礎棄牌堆免費拿取 1 張{colorName}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      G.canUndoMainAction
-                        ? onUndoMainAction()
-                        : onResolveHorPending({ cardId: null })
-                    }
-                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] shrink-0"
-                  >
-                    {G.canUndoMainAction ? '取消（復原）' : '取消'}
-                  </button>
+            <div className="wood-tray rounded-2xl p-2 max-w-5xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl max-h-[85dvh] flex flex-col overflow-hidden">
+                <div className="p-4 pb-3 border-b border-[#c9a86e]/70 space-y-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-black text-[#2b170a]">
+                      從基礎棄牌堆免費拿取 1 張{colorName}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        G.canUndoMainAction
+                          ? onUndoMainAction()
+                          : onResolveHorPending({ cardId: null })
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] shrink-0"
+                    >
+                      {G.canUndoMainAction ? '取消（復原）' : '取消'}
+                    </button>
+                  </div>
+                  {showColorTabs && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {filterTabs.map((tab) => {
+                        const active = activeColorFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setDiscardColorFilter(tab.id)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-black border transition ${
+                              active
+                                ? 'bg-[#3b2414] text-[#fde68a] border-[#241308] shadow-sm'
+                                : 'bg-[#f4e6c8] hover:bg-[#ead6ae] text-[#4b2e16] border-[#b58d52]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                {filteredDiscards.length === 0 ? (
-                  <div className="text-xs text-[#6b451c] text-center py-6">
-                    基礎棄牌堆目前沒有符合條件的{colorName}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                    {filteredDiscards.map((cid) => {
-                      const card = getCardById(cid);
-                      if (!card) return null;
-                      return (
-                        <button
-                          key={cid}
-                          type="button"
-                          onMouseEnter={() => onHoverCard?.(card)}
-                          onMouseLeave={() => onHoverCard?.(null)}
-                          onClick={() => {
-                            onHoverCard?.(null);
-                            onResolveHorPending({ cardId: cid });
-                          }}
-                          className="text-left rounded-lg transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
-                        >
-                          <CardVisual card={card} variant="tower" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="p-4 overflow-y-auto flex-1">
+                  {visibleDiscards.length === 0 ? (
+                    <div className="text-xs text-[#6b451c] text-center py-6">
+                      基礎棄牌堆目前沒有符合條件的{colorName}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap justify-center gap-3">
+                      {visibleDiscards.map((cid) => {
+                        const card = getCardById(cid);
+                        if (!card) return null;
+                        return (
+                          <button
+                            key={cid}
+                            type="button"
+                            onClick={() => onResolveHorPending({ cardId: cid })}
+                            className="text-left rounded-xl transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
+                          >
+                            <CardVisual card={card} variant="inspector" compactInspector />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1445,9 +1477,9 @@ export const Modals: React.FC<ModalsProps> = ({
               : '領地卡';
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
-                <div className="flex items-center justify-between gap-2">
+            <div className="wood-tray rounded-2xl p-2 max-w-5xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl max-h-[85dvh] flex flex-col overflow-hidden">
+                <div className="p-4 pb-3 border-b border-[#c9a86e]/70 flex items-center justify-between gap-2 shrink-0">
                   <h3 className="text-sm font-black text-[#2b170a]">
                     選擇另 1 張{targetLabel}免費啟動（單選）
                   </h3>
@@ -1463,26 +1495,23 @@ export const Modals: React.FC<ModalsProps> = ({
                     {G.canUndoMainAction ? '取消（復原）' : '取消'}
                   </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                  {candidates.map((cid) => {
-                    const card = getCardById(cid);
-                    if (!card) return null;
-                    return (
-                      <button
-                        key={cid}
-                        type="button"
-                        onMouseEnter={() => onHoverCard?.(card)}
-                        onMouseLeave={() => onHoverCard?.(null)}
-                        onClick={() => {
-                          onHoverCard?.(null);
-                          onResolveHorPending({ cardId: cid });
-                        }}
-                        className="text-left rounded-lg transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
-                      >
-                        <CardVisual card={card} variant="tower" />
-                      </button>
-                    );
-                  })}
+                <div className="p-4 overflow-y-auto flex-1">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {candidates.map((cid) => {
+                      const card = getCardById(cid);
+                      if (!card) return null;
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => onResolveHorPending({ cardId: cid })}
+                          className="text-left rounded-xl transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
+                        >
+                          <CardVisual card={card} variant="inspector" compactInspector />
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1532,9 +1561,9 @@ export const Modals: React.FC<ModalsProps> = ({
       if (pending.type === 'TORQUEMADA_DISCARD_CHAR') {
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
-                <div className="flex items-center justify-between gap-2">
+            <div className="wood-tray rounded-2xl p-2 max-w-5xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl max-h-[85dvh] flex flex-col overflow-hidden">
+                <div className="p-4 pb-3 border-b border-[#c9a86e]/70 flex items-center justify-between gap-2 shrink-0">
                   <h3 className="text-sm font-black text-[#2b170a]">
                     托爾克馬達：選擇棄置 1 張角色卡以獲得 3 信仰點數
                   </h3>
@@ -1553,26 +1582,23 @@ export const Modals: React.FC<ModalsProps> = ({
                     取消發動
                   </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                  {me.cards.character.map((cid) => {
-                    const card = getCardById(cid);
-                    if (!card) return null;
-                    return (
-                      <button
-                        key={cid}
-                        type="button"
-                        onMouseEnter={() => onHoverCard?.(card)}
-                        onMouseLeave={() => onHoverCard?.(null)}
-                        onClick={() => {
-                          onHoverCard?.(null);
-                          onResolveHorPending({ cardId: cid });
-                        }}
-                        className="text-left rounded-lg transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
-                      >
-                        <CardVisual card={card} variant="tower" />
-                      </button>
-                    );
-                  })}
+                <div className="p-4 overflow-y-auto flex-1">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {me.cards.character.map((cid) => {
+                      const card = getCardById(cid);
+                      if (!card) return null;
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => onResolveHorPending({ cardId: cid })}
+                          className="text-left rounded-xl transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
+                        >
+                          <CardVisual card={card} variant="inspector" compactInspector />
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>

@@ -54,7 +54,6 @@ import {
   SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
-import { FamilyTileBadge } from './FamilyTileBadge';
 import { DIE_LABELS, RESOURCE_LABELS } from './uiHelpers';
 import { WoodenTrackDisc } from './ScoreTracks';
 
@@ -182,7 +181,6 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   onToggleAutoFollow,
   onToggleLeaderTray,
   onOpenSpecialTokens,
-  onUseEsteExchange,
   onEndTurnAfterMain,
   endTurnReminder = false,
   canUndoMainAction = false,
@@ -993,16 +991,6 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
             )}
           </button>
 
-          {/* 家族板塊紋章拉耳（《文藝復興家族》擴充） */}
-          {me.familyTileId && (
-            <FamilyTileBadge
-              player={me}
-              density={density}
-              isMyTurn={isMyActionTurn}
-              onUseEsteExchange={!readOnly ? onUseEsteExchange : undefined}
-            />
-          )}
-
           {/* 領袖卡抽屜按鈕（進階模式持有或打出領袖時顯示） */}
           {me.leaders.length > 0 && onToggleLeaderTray && (
             <button
@@ -1207,46 +1195,15 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 </div>
               );
             })}
-            {G.settings.useHousesOfRenaissance && (
-              <button
-                type="button"
-                onClick={() => !readOnly && onOpenSpecialTokens?.()}
-                title="檢視與兌換我的特殊代幣"
-                className={`wood-well relative rounded-lg flex items-center justify-between transition ${
-                  !readOnly ? 'hover:ring-1 hover:ring-amber-300 cursor-pointer' : 'cursor-default'
-                } ${
-                  density === 'comfortable'
-                    ? 'px-2.5 py-1 gap-2 min-w-[88px] h-[42px]'
-                    : density === 'ultra'
-                    ? 'px-1.5 py-0 gap-1 min-w-[64px] xl:min-w-[74px] h-[28px]'
-                    : 'px-2 py-0.5 gap-1.5 min-w-[72px] xl:min-w-[82px] h-[34px]'
-                }`}
-              >
-                <div className="flex items-center justify-center w-[36px] shrink-0">
-                  <SpecialTokenIcon size={density === 'comfortable' ? 28 : density === 'ultra' ? 20 : 24} />
-                </div>
-                <span
-                  className={`${
-                    density === 'comfortable'
-                      ? 'text-lg'
-                      : density === 'ultra'
-                      ? 'text-sm'
-                      : 'text-base'
-                  } font-black text-[#fff3d6] tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]`}
-                >
-                  {me.specialTokens?.length ?? 0}
-                </span>
-              </button>
-            )}
 
             {/* 中左：三大軌跡數值（一體化大號無框實體圖示） */}
             <div
               className={`wood-well rounded-lg flex items-center ${
                 density === 'comfortable'
-                  ? 'px-2.5 py-1 gap-2.5'
+                  ? 'px-2.5 py-1 gap-2.5 h-[42px]'
                   : density === 'ultra'
-                  ? 'px-1.5 py-0 gap-1.5'
-                  : 'px-2 py-0.5 gap-2'
+                  ? 'px-1.5 py-0 gap-1.5 h-[28px]'
+                  : 'px-2 py-0.5 gap-2 h-[34px]'
               }`}
             >
               {TRACK_RESOURCES.map((res) => {
@@ -1287,6 +1244,38 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 );
               })}
             </div>
+
+            {G.settings.useHousesOfRenaissance && (
+              <button
+                type="button"
+                onClick={() => !readOnly && onOpenSpecialTokens?.()}
+                title="檢視與兌換我的特殊代幣"
+                className={`wood-well relative rounded-lg flex items-center justify-between transition ${
+                  !readOnly ? 'hover:ring-1 hover:ring-amber-300 cursor-pointer' : 'cursor-default'
+                } ${
+                  density === 'comfortable'
+                    ? 'px-2.5 py-1 gap-2 min-w-[88px] h-[42px]'
+                    : density === 'ultra'
+                    ? 'px-1.5 py-0 gap-1 min-w-[64px] xl:min-w-[74px] h-[28px]'
+                    : 'px-2 py-0.5 gap-1.5 min-w-[72px] xl:min-w-[82px] h-[34px]'
+                }`}
+              >
+                <div className="flex items-center justify-center w-[36px] shrink-0">
+                  <SpecialTokenIcon size={density === 'comfortable' ? 28 : density === 'ultra' ? 20 : 24} />
+                </div>
+                <span
+                  className={`${
+                    density === 'comfortable'
+                      ? 'text-lg'
+                      : density === 'ultra'
+                      ? 'text-sm'
+                      : 'text-base'
+                  } font-black text-[#fff3d6] tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]`}
+                >
+                  {me.specialTokens?.length ?? 0}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* 中央空白處：遊戲內回饋訊息（錯誤與系統提示統一顯示於下方托盤，不遮擋主圖板、鎖高不撐開托盤） */}

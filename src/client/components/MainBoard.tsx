@@ -373,7 +373,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
     <div className="h-full flex flex-col justify-between gap-2.5">
       {/* ================= 1. 獨立石砌文藝復興高塔（4 塔，或《文藝復興家族》5 塔並排） ================= */}
       <section
-        className={`grid gap-2 items-start ${
+        className={`grid gap-2 items-stretch ${
           G.specialTower ? 'grid-cols-5' : 'grid-cols-4'
         }`}
       >
@@ -551,7 +551,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
           const specialFloors = [...G.specialTower].reverse();
           const hasAnyWorker = G.specialTower.some((f) => f.worker !== null);
           return (
-            <div className="flex flex-col drop-shadow-[0_10px_14px_rgba(22,11,4,0.65)]">
+            <div className="flex flex-col h-full drop-shadow-[0_10px_14px_rgba(22,11,4,0.65)]">
               <div className="relative">
                 {/* 與前四座高塔完全等高的城垛石磚頂冠（h-3 / h-2.5） */}
                 <div className="flex items-end justify-between px-1">
@@ -583,9 +583,9 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-stretch">
+              <div className="flex-1 flex items-stretch">
                 <div className="w-2 shrink-0 stone-pillar-left border-l-2 border-r-2" />
-                <div className="flex-1 min-w-0 p-1 space-y-1 relative bg-[#57534e]">
+                <div className="flex-1 min-w-0 p-1 flex flex-col justify-between gap-1 relative bg-[#57534e]">
                   {specialFloors.map((floorObj) => {
                     const card = floorObj.cardId ? getCardById(floorObj.cardId) : undefined;
                     const target: ActionTarget = {

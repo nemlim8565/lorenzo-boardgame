@@ -16,6 +16,7 @@ import {
 import type { GameState } from '../../engine/types';
 import type { TrayDensity } from '../hooks/useStageScale';
 import { isSoundMuted, playSoftWoodTap, setSoundMuted } from '../sound';
+import { Die3D } from './icons/GameIcons';
 
 interface TopBarProps {
   G: GameState;
@@ -157,6 +158,17 @@ export const TopBar: React.FC<TopBarProps> = ({
                 時期 {G.period} · 第 {G.round}/6 輪
               </span>
             </div>
+
+            {(G.phase === 'ACTION' || G.phase === 'VATICAN_REPORT') && (
+              <div
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e8d6b2] border border-[#8f6738]/80 shadow-inner"
+                title={`本輪骰數：黑 ${G.dice.black} / 白 ${G.dice.white} / 橘 ${G.dice.orange}`}
+              >
+                <Die3D color="black" value={G.dice.black} size={22} />
+                <Die3D color="white" value={G.dice.white} size={22} />
+                <Die3D color="orange" value={G.dice.orange} size={22} />
+              </div>
+            )}
 
             {specialPhase && (
               <span className="px-2 py-0.5 rounded bg-[#8c1d18] text-[#fff2d6] text-[11px] font-extrabold">

@@ -261,7 +261,7 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
                             />
                             <span className="font-black">{p.name}</span>
                             <span className="text-[11px] font-extrabold text-[#8c4b0f]">
-                              {INITIAL_COINS_BY_ORDER[idx]}金
+                              {G.settings.useHousesOfRenaissance ? idx : 5 + idx}金
                             </span>
                           </span>
                         );

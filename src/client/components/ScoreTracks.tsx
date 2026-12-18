@@ -538,17 +538,82 @@ export const SpecialTokenPoolPanel: React.FC<{ G: GameState }> = ({ G }) => {
   );
 };
 
+import { getFamilyTileById } from '../../engine/familyTiles';
+import { ColoredRuleText } from './ColoredRuleText';
+import { FamilyCrestIcon } from './icons/GameIcons';
+
+const FamilyTileSidebarPanel: React.FC<{
+  G: GameState;
+  myPlayerID: string;
+  isMyTurn?: boolean;
+  onUseEsteExchange?: () => void;
+}> = ({ G, myPlayerID, isMyTurn = false, onUseEsteExchange }) => {
+  const player = G.players[myPlayerID];
+  const family = player ? getFamilyTileById(player.familyTileId) : undefined;
+  if (!player || !family) return null;
+
+  return (
+    <section className="rounded-xl overflow-hidden shadow-xl border-2 border-[#3b2414] bg-[#f6e8c8]">
+      <div className="bg-gradient-to-b from-[#4a2e19] to-[#321e0f] text-[#fde68a] px-2.5 py-1 border-b border-[#241308] flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <FamilyCrestIcon
+            accentColor={family.accentColor}
+            secondaryColor={family.secondaryColor}
+            size={16}
+          />
+          <span className="text-[11px] font-black tracking-wide truncate">
+            {family.name}家族
+          </span>
+        </div>
+        {family.id === 'orsini' && (
+          <span className="text-[10px] font-black text-[#fef08a] shrink-0">
+            {player.orsiniSetsClaimed ?? 0}/4
+          </span>
+        )}
+      </div>
+      <div className="p-2 space-y-1.5 text-left">
+        <p className="text-[11px] leading-snug text-[#3d2511] font-semibold">
+          <ColoredRuleText text={family.description} />
+        </p>
+        {family.id === 'da_montefeltro' && (
+          <div className="text-[10.5px] font-bold text-amber-900 bg-amber-100/90 border border-amber-400 rounded px-1.5 py-0.5">
+            累積：{player.montefeltroBank?.wood ?? 0} 木、{player.montefeltroBank?.stone ?? 0} 石
+          </div>
+        )}
+        {family.id === 'este' && onUseEsteExchange && (
+          <button
+            type="button"
+            disabled={!isMyTurn || player.resources.military < 1}
+            onClick={() => onUseEsteExchange()}
+            className="w-full py-1 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white text-[11px] font-black transition"
+          >
+            兌換：1 軍事 → 2 金錢
+          </button>
+        )}
+      </div>
+    </section>
+  );
+};
+
 /**
- * 左上角整合欄：本輪三顆立體骰子 ＋ 玩家狀態列表 ＋ 勝利點數統計面板 ＋（擴充）特殊代幣供應池
+ * 左側整合欄：玩家狀態列表 ＋ 勝利點數統計面板 ＋（擴充）特殊代幣供應池 ＋ 家族板塊面板
  */
 export const LeftHudColumn: React.FC<{
   G: GameState;
   myPlayerID: string;
   showOpponentPanel?: boolean;
   onToggleOpponentPanel?: () => void;
-}> = ({ G, myPlayerID, showOpponentPanel, onToggleOpponentPanel }) => (
+  isMyTurn?: boolean;
+  onUseEsteExchange?: () => void;
+}> = ({
+  G,
+  myPlayerID,
+  showOpponentPanel,
+  onToggleOpponentPanel,
+  isMyTurn,
+  onUseEsteExchange,
+}) => (
   <aside className="flex flex-col gap-2 w-[216px] shrink-0">
-    <DicePanel G={G} />
     <TurnOrderPanel
       G={G}
       myPlayerID={myPlayerID}
@@ -557,6 +622,12 @@ export const LeftHudColumn: React.FC<{
     />
     <VictoryScorePanel G={G} myPlayerID={myPlayerID} />
     <SpecialTokenPoolPanel G={G} />
+    <FamilyTileSidebarPanel
+      G={G}
+      myPlayerID={myPlayerID}
+      isMyTurn={isMyTurn}
+      onUseEsteExchange={onUseEsteExchange}
+    />
   </aside>
 );
 
