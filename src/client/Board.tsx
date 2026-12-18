@@ -3,8 +3,11 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
+  pointerWithin,
+  rectIntersection,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -15,6 +18,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Church, Crown, ScrollText, SkipForward, X } from 'lucide-react';
 import { LORENZO_GAME_NAME } from '../game/lorenzoGame';
 import { playSoftWoodTap } from './sound';
+import { getCardById } from '../engine/cards';
 import { getEffectiveBaseDieValue } from '../engine/modifiers';
 import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
@@ -37,6 +41,7 @@ import {
   canEnterCouncilPalace,
   validateAction,
 } from '../engine/validators';
+import { AdaptationRevealModal } from './components/AdaptationRevealModal';
 import { CardVisual } from './components/CardVisual';
 import { ActionLogMessage } from './components/ActionLogMessage';
 import { dragIdToPawn, dropIdToTarget } from './components/dndTypes';
@@ -44,6 +49,7 @@ import { DraftPanel } from './components/DraftPanel';
 import {
   FamilyPawn,
 } from './components/icons/GameIcons';
+import { FamilyAuctionOverlay } from './components/FamilyAuctionOverlay';
 import { LeaderTray } from './components/LeaderTray';
 import { MainBoard } from './components/MainBoard';
 import { Modals } from './components/Modals';
@@ -64,6 +70,7 @@ import {
   useTrayDensity,
 } from './hooks/useStageScale';
 import { SetupDraftOverlay } from './components/SetupDraftOverlay';
+import { SpecialTokenTray } from './components/SpecialTokenTray';
 import { TopBar } from './components/TopBar';
 import { WaitingLobbyOverlay } from './components/WaitingLobbyOverlay';
 import {
@@ -94,7 +101,9 @@ function getHighlightForTarget(
   if (!highlights) return undefined;
   switch (target.type) {
     case 'tower':
-      return highlights.towers[target.color][target.floor - 1];
+      return target.color === 'special'
+        ? highlights.specialTower?.[target.floor - 1]
+        : highlights.towers[target.color][target.floor - 1];
     case 'harvest':
       return target.isMulti ? highlights.harvestMulti : highlights.harvestSingle;
     case 'production':
@@ -105,6 +114,8 @@ function getHighlightForTarget(
       return highlights.market[target.slotIndex];
     case 'council':
       return highlights.council;
+    case 'leader_space':
+      return highlights.leaderSpaces?.[target.leaderId];
   }
 }
 
@@ -147,6 +158,15 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [hoveredExcomm, setHoveredExcomm] =
     useState<ExcommunicationTile | null>(null);
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
+  const [showSpecialTokens, setShowSpecialTokens] = useState<boolean>(false);
+  const [adaptationRevealDismissed, setAdaptationRevealDismissed] =
+    useState<boolean>(() => {
+      try {
+        return sessionStorage.getItem(`lorenzo_adapt_seen_${matchID}`) === '1';
+      } catch {
+        return false;
+      }
+    });
   const [showOpponentPanel, setShowOpponentPanel] = useState<boolean>(() => {
     try {
       return localStorage.getItem('lorenzo_opponent_panel_open_v1') === '1';
@@ -801,11 +821,34 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
       return;
     }
 
+    if (target.type === 'leader_space') {
+      setShowLeaderTray(false);
+    }
     const suggested =
       hl?.status === 'yellow' && hl.minServantsNeeded !== null
         ? hl.minServantsNeeded
         : 0;
     openDraftForTarget(pawn, target, suggested);
+  };
+
+  // 領袖抽屜展開時，拖曳碰撞偵測強制僅感應抽屜內的專屬行動格，絕不穿透到背後高塔牌
+  const customCollisionDetection: CollisionDetection = (args) => {
+    if (showLeaderTray) {
+      const leaderContainers = args.droppableContainers.filter((c) =>
+        String(c.id).startsWith('leader:')
+      );
+      const hits = pointerWithin({
+        ...args,
+        droppableContainers: leaderContainers,
+      });
+      if (hits.length > 0) return hits;
+      return rectIntersection({
+        ...args,
+        droppableContainers: leaderContainers,
+      });
+    }
+    const pointerHits = pointerWithin(args);
+    return pointerHits.length > 0 ? pointerHits : rectIntersection(args);
   };
 
   const handleConfirmDraft = (overrideDraft?: ActionDraft) => {
@@ -905,6 +948,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           numPlayers: G.turnOrder.length,
           setupData: {
             useAdvancedRules: G.settings.useAdvancedRules,
+            useHousesOfRenaissance: Boolean(G.settings.useHousesOfRenaissance),
+            leaderDeckMode: G.settings.leaderDeckMode,
             startInLobby: true,
           },
         }
@@ -1008,9 +1053,12 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     moves.kickLobbyPlayer(targetPlayerId);
   };
 
-  const handleSelectBonusTile = (tileId: string) => {
+  const handleSelectBonusTile = (
+    tileId: string,
+    side?: 'advanced' | 'basic'
+  ) => {
     setErrorReasons([]);
-    moves.selectPersonalBonusTile(tileId);
+    moves.selectPersonalBonusTile(tileId, side);
   };
 
   const handlePickDraftLeader = (leaderId: string) => {
@@ -1056,7 +1104,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     (G.round === 1 && ceremonyQueue.length > 0);
 
   // 主桌面等比例縮放（1620 寬度基準含加寬左側玩家欄 ＋ 自動偵測實際內容高度）＋ 動態量測頂底 HUD 高度
-  const STAGE_W = 1636;
+  const STAGE_W = G.settings.useHousesOfRenaissance ? 1930 : 1636;
   const stageViewportRef = useRef<HTMLDivElement | null>(null);
   const stageContentRef = useRef<HTMLDivElement | null>(null);
   const topBarWrapRef = useRef<HTMLDivElement | null>(null);
@@ -1076,6 +1124,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   return (
     <DndContext
       sensors={sensors}
+      collisionDetection={customCollisionDetection}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
@@ -1312,6 +1361,10 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           }}
           onToggleAutoFollow={() => setAutoFollowActive((v) => !v)}
           onToggleLeaderTray={() => setShowLeaderTray((v) => !v)}
+          onOpenSpecialTokens={() => setShowSpecialTokens((v) => !v)}
+          onUseEsteExchange={() => {
+            if (!isSpectator) moves.useEsteExchange?.();
+          }}
           onEndTurnAfterMain={handleEndTurnAfterMain}
           endTurnReminder={showEndTurnReminder}
           onSelectWorker={(c) => {
@@ -1333,10 +1386,15 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           myPlayerID={effectiveViewedPlayerID}
           open={showLeaderTray}
           readOnly={isSpectator}
+          isDraggingPawn={draggingPawn !== null}
           onClose={() => setShowLeaderTray(false)}
           onPlayLeader={handlePlayLeader}
           onActivateLeader={handleActivateLeader}
           onDiscardLeader={handleDiscardLeader}
+          onSelectLeaderSpace={(leaderId) => {
+            setShowLeaderTray(false);
+            handleSelectTarget({ type: 'leader_space', leaderId }, 0);
+          }}
           onEndTurnAfterMain={handleEndTurnAfterMain}
         />
 
@@ -1372,20 +1430,91 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onSkipAll={handleSkipCeremony}
         />
 
-        {/* 進階模式開局準備（反向順位板塊挑選 ＋ 4 輪領袖卡私密輪抽；待抽順位與抽絕罰動畫結束後顯示） */}
-        {ceremonyQueue.length === 0 && (
-          <SetupDraftOverlay
-            G={G}
-            matchID={matchID}
-            myPlayerID={myPlayerID}
-            isSpectator={isSpectator}
-            spectatorCount={spectatorCount}
-            onSelectBonusTile={handleSelectBonusTile}
-            onPickDraftLeader={handlePickDraftLeader}
-            onOpenRulebook={() => setShowRulebook(true)}
-            onLeave={handleLeaveBoard}
+        {/* 《文藝復興家族》開局適應板塊抽卡揭曉動畫（第 1 輪開始前顯示一次） */}
+        {ceremonyQueue.length === 0 &&
+          G.phase === 'ACTION' &&
+          G.round === 1 &&
+          G.adaptationTile &&
+          !adaptationRevealDismissed && (
+            <AdaptationRevealModal
+              adaptationTile={G.adaptationTile}
+              onDismiss={() => {
+                setAdaptationRevealDismissed(true);
+                try {
+                  sessionStorage.setItem(`lorenzo_adapt_seen_${matchID}`, '1');
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+            />
+          )}
+
+        {/* 特殊代幣私密檢視與兌換浮窗（《文藝復興家族》擴充） */}
+        {!isSpectator && showSpecialTokens && me && G.settings.useHousesOfRenaissance && (
+          <SpecialTokenTray
+            tokenIds={me.specialTokens ?? []}
+            canRedeem={
+              G.phase === 'ACTION' &&
+              G.turnOrder[G.currentPlayerIndex] === myPlayerID
+            }
+            unslottedCards={[
+              ...me.cards.territory,
+              ...me.cards.character,
+              ...me.cards.building,
+              ...me.cards.venture,
+            ]
+              .filter((cid) => !me.slottedSpecialTokens?.[cid])
+              .map((cid) => getCardById(cid))
+              .filter(
+                (c): c is CardDefinition =>
+                  Boolean(
+                    c &&
+                      c.permanentEffects.some(
+                        (e) =>
+                          e.kind === 'slot_special_token_on_activate' ||
+                          e.kind === 'slot_special_token_on_market'
+                      )
+                  )
+              )
+              .map((c) => ({ cardId: c.id, cardName: c.name }))}
+            onSlotToCard={(cardId, tokenIndex) =>
+              moves.slotSpecialTokenToCard?.(cardId, tokenIndex)
+            }
+            onRedeem={(tokenIndex, choiceIndex) =>
+              moves.redeemSpecialToken?.(tokenIndex, choiceIndex ?? 0)
+            }
+            onClose={() => setShowSpecialTokens(false)}
           />
         )}
+
+        {/* 進階模式開局準備（反向順位板塊挑選 ＋ 家族拍賣 ＋ 4 輪領袖卡私密輪抽；待抽順位與抽絕罰動畫結束後顯示） */}
+        {ceremonyQueue.length === 0 &&
+          G.phase === 'SETUP_DRAFT' &&
+          G.setupDraft?.stage === 'FAMILY_AUCTION' && (
+            <FamilyAuctionOverlay
+              G={G}
+              myPlayerID={myPlayerID}
+              isSpectator={isSpectator}
+              onPlaceBid={(slotIdx, rowIdx) =>
+                moves.placeAuctionBid?.(slotIdx, rowIdx)
+              }
+            />
+          )}
+
+        {ceremonyQueue.length === 0 &&
+          G.setupDraft?.stage !== 'FAMILY_AUCTION' && (
+            <SetupDraftOverlay
+              G={G}
+              matchID={matchID}
+              myPlayerID={myPlayerID}
+              isSpectator={isSpectator}
+              spectatorCount={spectatorCount}
+              onSelectBonusTile={handleSelectBonusTile}
+              onPickDraftLeader={handlePickDraftLeader}
+              onOpenRulebook={() => setShowRulebook(true)}
+              onLeave={handleLeaveBoard}
+            />
+          )}
 
         {/* 內建文藝復興圖示字典與說明書抽屜（開啟不中斷預演） */}
         <RulebookDrawer
@@ -1558,9 +1687,21 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           myPlayerID={myPlayerID}
           isSpectator={isSpectator}
           onChoosePrivilege={handleChoosePrivilege}
+          onChoosePrivilegeWithOptions={(choices, opts) =>
+            moves.chooseCouncilPrivilege?.(choices, opts)
+          }
           onResolveBonusTower={handleResolveBonusTower}
           onResolveBonusHarvest={handleResolveBonusHarvest}
           onResolveBonusProduction={handleResolveBonusProduction}
+          onResolveFreePlayLeader={(leaderId, opts) =>
+            moves.resolveFreePlayLeader?.(leaderId, opts)
+          }
+          onResolveGonzagaTake={(sel) =>
+            moves.resolveGonzagaRoundEndTake?.(sel)
+          }
+          onResolveHorPending={(payload) =>
+            moves.resolveHorPendingAction?.(payload)
+          }
           onDeclinePending={handleDeclinePending}
           onUndoMainAction={handleUndoMainAction}
           onVaticanDecision={handleVaticanDecision}

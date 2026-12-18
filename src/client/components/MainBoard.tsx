@@ -38,6 +38,7 @@ import {
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 import type { PreMoveIntent } from '../preMove';
@@ -253,7 +254,8 @@ const TOWER_PALETTE: Record<
 const TowerBattlementCrown: React.FC<{
   color: CardColor;
   hasTax: boolean;
-}> = ({ color, hasTax }) => {
+  adaptationTile?: GameState['adaptationTile'] | null;
+}> = ({ color, hasTax, adaptationTile }) => {
   const pal = TOWER_PALETTE[color];
   return (
     <div className="relative">
@@ -270,23 +272,37 @@ const TowerBattlementCrown: React.FC<{
       </div>
 
       {/* 橫樑與中央族徽盾牌 */}
-      <div className="bg-gradient-to-b from-[#e4d8be] to-[#c2b191] border-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-1.5">
+      <div className="bg-gradient-to-b from-[#e4d8be] to-[#c2b191] border-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between gap-1 shadow-md">
+        <div className="flex items-center gap-1.5 min-w-0">
           <div
             style={{ backgroundColor: pal.crest }}
-            className="w-6 h-6 rounded-sm border-2 border-[#f3dfa8] flex items-center justify-center shadow"
+            className="w-6 h-6 rounded-sm border-2 border-[#f3dfa8] flex items-center justify-center shadow shrink-0"
           >
             <TowerMiniIcon color={color} size={15} />
           </div>
-          <span className="font-extrabold text-xs text-[#2b170a] tracking-wide">
+          <span className="font-extrabold text-xs text-[#2b170a] tracking-wide shrink-0">
             {pal.title}
           </span>
+          {adaptationTile && (
+            <span
+              title={`適應板塊（${
+                adaptationTile.mode === '5_players' ? '5 人 1/2/4/6' : '2–4 人 5/6/7/8'
+              }）：覆蓋本塔各樓層最低點數，且本輪 3F/4F 樓層獎勵失效；每輪末向右輪換至下一座基礎高塔`}
+              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-black border shadow-sm shrink-0 leading-none ${
+                adaptationTile.mode === '5_players'
+                  ? 'bg-emerald-700 border-emerald-200 text-emerald-50'
+                  : 'bg-slate-800 border-amber-300 text-amber-200'
+              }`}
+            >
+              適應 {adaptationTile.floorValues.join('/')}
+            </span>
+          )}
         </div>
 
         {hasTax ? (
           <span
             title="此高塔已有家族成員，再進入需額外支付 3 金錢"
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow"
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow shrink-0"
           >
             <span>塔稅 3</span>
             <ResourceIcon type="coin" size={12} />
@@ -355,16 +371,28 @@ export const MainBoard: React.FC<MainBoardProps> = ({
 
   return (
     <div className="h-full flex flex-col justify-between gap-2.5">
-      {/* ================= 1. 四座獨立石砌文藝復興高塔（直接立於暖木桌面上！） ================= */}
-      <section className="grid grid-cols-4 gap-2 items-start">
+      {/* ================= 1. 獨立石砌文藝復興高塔（4 塔，或《文藝復興家族》5 塔並排） ================= */}
+      <section
+        className={`grid gap-2 items-start ${
+          G.specialTower ? 'grid-cols-5' : 'grid-cols-4'
+        }`}
+      >
         {CARD_COLORS.map((color) => {
           const pal = TOWER_PALETTE[color];
           const floors = [...G.towers[color]].reverse(); // 4F 在上，1F 在下
           const hasAnyWorker = G.towers[color].some((f) => f.worker !== null);
+          const isAdaptedHere = G.adaptationTile?.currentTower === color;
+          const adaptedValues = isAdaptedHere ? G.adaptationTile!.floorValues : null;
 
           return (
             <div key={color} className="flex flex-col drop-shadow-[0_10px_14px_rgba(22,11,4,0.65)]">
-              <TowerBattlementCrown color={color} hasTax={hasAnyWorker} />
+              <div className="relative">
+                <TowerBattlementCrown
+                  color={color}
+                  hasTax={hasAnyWorker}
+                  adaptationTile={isAdaptedHere ? G.adaptationTile : null}
+                />
+              </div>
 
               {/* 塔身：左右石磚柱 ＋ 中央絲質色底 */}
               <div className="flex items-stretch">
@@ -435,7 +463,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                             {/* 右：石砌樓層落子台（四塔嚴格等高對齊，上方放大 3F/4F 樓層獎勵大圖示 ＋ 下方圓形點數槽） */}
                             <div className="w-[50px] shrink-0 h-[98px] rounded-md bg-gradient-to-b from-[#e5d8bc] to-[#c4b18e] border-2 border-[#3a2313] flex flex-col items-center justify-between py-1 px-0.5 shadow-inner relative">
                               <div className="h-[34px] flex items-center justify-center">
-                                {floorObj.floorBonus ? (
+                                {floorObj.floorBonus && !adaptedValues ? (
                                   <span
                                     className="inline-flex items-center justify-center gap-0.5"
                                     title="立即獲得此樓層圖板格獎勵"
@@ -448,22 +476,47 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                                     />
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] font-extrabold text-[#6b4f30]/75">
+                                  <span
+                                    className="text-[10px] font-extrabold text-[#6b4f30]/75"
+                                    title={
+                                      adaptedValues && floorObj.floorBonus
+                                        ? '受適應板塊覆蓋，本輪無樓層格獎勵'
+                                        : undefined
+                                    }
+                                  >
                                     {floorObj.floor}F
                                   </span>
                                 )}
                               </div>
 
-                              {/* 凹槽圓座 */}
-                              <div className="w-11 h-11 rounded-full bg-[#b5a17d] border-2 border-[#4d341c] shadow-inner flex items-center justify-center">
+                              {/* 凹槽圓座（若受適應板塊覆蓋則顯示覆蓋後點數） */}
+                              <div
+                                className={`w-11 h-11 rounded-full border-2 shadow-inner flex items-center justify-center ${
+                                  adaptedValues
+                                    ? G.adaptationTile?.mode === '5_players'
+                                      ? 'bg-[#d8ecd4] border-emerald-700'
+                                      : 'bg-[#cbd5e1] border-slate-800'
+                                    : 'bg-[#b5a17d] border-[#4d341c]'
+                                }`}
+                              >
                                 <PlacedPawnCluster
                                   primary={floorObj.worker}
                                   extras={floorObj.extraWorkers}
                                   ghost={renderGhostPawn(target)}
                                   G={G}
                                   emptyFallback={
-                                    <span className="text-[15px] font-black text-[#2b170a]">
-                                      {floorObj.requiredValue}
+                                    <span
+                                      className={`text-[15px] font-black ${
+                                        adaptedValues
+                                          ? G.adaptationTile?.mode === '5_players'
+                                            ? 'text-emerald-900'
+                                            : 'text-rose-900'
+                                          : 'text-[#2b170a]'
+                                      }`}
+                                    >
+                                      {adaptedValues
+                                        ? adaptedValues[floorObj.floor - 1]
+                                        : floorObj.requiredValue}
                                     </span>
                                   }
                                 />
@@ -492,6 +545,136 @@ export const MainBoard: React.FC<MainBoardProps> = ({
             </div>
           );
         })}
+
+        {/* 第 5 座特殊高塔（僅《文藝復興家族》擴充顯示） */}
+        {G.specialTower && (() => {
+          const specialFloors = [...G.specialTower].reverse();
+          const hasAnyWorker = G.specialTower.some((f) => f.worker !== null);
+          return (
+            <div className="flex flex-col drop-shadow-[0_10px_14px_rgba(22,11,4,0.65)]">
+              <div className="relative">
+                {/* 與前四座高塔完全等高的城垛石磚頂冠（h-3 / h-2.5） */}
+                <div className="flex items-end justify-between px-1">
+                  <div className="flex gap-1">
+                    <div className="w-4 h-3 bg-[#e7dfd1] border-2 border-b-0 border-[#3b2818]" />
+                    <div className="w-4 h-2.5 bg-[#d6cbb7] border-2 border-b-0 border-[#3b2818]" />
+                  </div>
+                  <div className="flex gap-1">
+                    <div className="w-4 h-2.5 bg-[#d6cbb7] border-2 border-b-0 border-[#3b2818]" />
+                    <div className="w-4 h-3 bg-[#e7dfd1] border-2 border-b-0 border-[#3b2818]" />
+                  </div>
+                </div>
+                {/* 與前四座高塔完全等高的橫樑與紋章框（px-2.5 py-1.5 + w-6 h-6） */}
+                <div className="bg-gradient-to-b from-[#f3ede0] to-[#d9ccb4] border-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between gap-1 shadow-md">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-6 h-6 rounded-sm border-2 border-[#f3dfa8] bg-[#44403c] flex items-center justify-center shadow shrink-0">
+                      <SpecialTokenIcon size={16} />
+                    </div>
+                    <span className="font-extrabold text-xs text-[#2b170a] tracking-wide truncate">
+                      特殊高塔
+                    </span>
+                  </div>
+                  {hasAnyWorker && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow shrink-0">
+                      <span>塔稅 3</span>
+                      <ResourceIcon type="coin" size={12} />
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-stretch">
+                <div className="w-2 shrink-0 stone-pillar-left border-l-2 border-r-2" />
+                <div className="flex-1 min-w-0 p-1 space-y-1 relative bg-[#57534e]">
+                  {specialFloors.map((floorObj) => {
+                    const card = floorObj.cardId ? getCardById(floorObj.cardId) : undefined;
+                    const target: ActionTarget = {
+                      type: 'tower',
+                      color: 'special',
+                      floor: floorObj.floor,
+                    };
+                    const hl = highlights?.specialTower?.[floorObj.floor - 1];
+                    const selected = isSameTarget(activeDraft?.target ?? null, target);
+                    const suggested =
+                      hl?.status === 'yellow' && hl.minServantsNeeded !== null
+                        ? hl.minServantsNeeded
+                        : 0;
+
+                    return (
+                      <DroppableActionZone
+                        key={floorObj.floor}
+                        target={target}
+                        highlight={hl}
+                        selected={selected}
+                        preMoved={isSameTarget(preMove?.target ?? null, target)}
+                        recentBotHighlight={isSameTarget(lastMoveTarget, target)}
+                        isDraggingPawn={isDraggingPawn}
+                        onClick={() => onSelectTarget(target, suggested)}
+                        className="rounded-lg flex items-stretch gap-1 h-[98px] relative"
+                      >
+                        {() => (
+                          <>
+                            {card ? (
+                              <CardVisual
+                                card={card}
+                                variant="tower"
+                                onHover={onHoverCard}
+                              />
+                            ) : (
+                              <div className="flex-1 h-[98px] rounded-md border-2 border-dashed border-[#ead7b0]/40 bg-black/20 flex items-center justify-center text-[11px] text-[#f5e7c7]/55 italic">
+                                已被拿取
+                              </div>
+                            )}
+                            <div className="w-[50px] shrink-0 h-[98px] rounded-md bg-gradient-to-b from-[#f2ece0] to-[#d2c5ae] border-2 border-[#3a2313] flex flex-col items-center justify-between py-1 px-0.5 shadow-inner relative">
+                              <div className="h-[34px] flex items-center justify-center">
+                                {floorObj.specialTokenBonus ? (
+                                  <span
+                                    className="inline-flex items-center justify-center gap-0.5"
+                                    title={`立即獲得 ${floorObj.specialTokenBonus} 個特殊代幣`}
+                                  >
+                                    <ImmediateLightningIcon size={15} />
+                                    <SpecialTokenIcon
+                                      size={24}
+                                      count={floorObj.specialTokenBonus}
+                                    />
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-extrabold text-[#6b4f30]/75">
+                                    {floorObj.floor}F
+                                  </span>
+                                )}
+                              </div>
+                              <div className="w-11 h-11 rounded-full bg-[#c9bda6] border-2 border-[#4d341c] shadow-inner flex items-center justify-center">
+                                <PlacedPawnCluster
+                                  primary={floorObj.worker}
+                                  extras={floorObj.extraWorkers}
+                                  ghost={renderGhostPawn(target)}
+                                  G={G}
+                                  emptyFallback={
+                                    <span className="text-[15px] font-black text-[#2b170a]">
+                                      {floorObj.requiredValue}
+                                    </span>
+                                  }
+                                />
+                              </div>
+                              {hl && (
+                                <div className="absolute -bottom-1.5 right-0.5 z-10 pointer-events-none">
+                                  <HighlightBadge highlight={hl} />
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </DroppableActionZone>
+                    );
+                  })}
+                </div>
+                <div className="w-2 shrink-0 stone-pillar-right border-l-2 border-r-2" />
+              </div>
+              <div className="h-3 bg-gradient-to-b from-[#ebe3d3] to-[#b5a78f] border-2 border-[#3b2818] rounded-b-sm" />
+            </div>
+          );
+        })()}
       </section>
 
       {/* ================= 2. 羊皮紙實體下半圖板（教廷信仰軌 ＋ 四大行動拱廊） ================= */}
@@ -957,6 +1140,14 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                 <span title="1 信仰點數">
                   <ResourceIcon type="faith" value={1} size={22} />
                 </span>
+                {G.settings.useHousesOfRenaissance && (
+                  <>
+                    <div className="w-[1px] h-5 bg-[#c2ab82]" />
+                    <span title="1 個特殊代幣">
+                      <SpecialTokenIcon size={21} count={1} />
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>

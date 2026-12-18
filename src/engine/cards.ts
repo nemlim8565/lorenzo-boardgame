@@ -1,3 +1,4 @@
+import { SPECIAL_CARDS } from './specialCards';
 import type { CardColor, CardDefinition, Period } from './types';
 
 // 《輝煌的羅倫佐》原版基礎版完整 96 張發展卡（官方卡號 #1～#96，4 色 × 3 時期 × 每時期 8 張）
@@ -2586,8 +2587,13 @@ export const ALL_CARDS: CardDefinition[] = [
   }
 ];
 
+export const ALL_CARDS_WITH_SPECIAL: CardDefinition[] = [
+  ...ALL_CARDS,
+  ...SPECIAL_CARDS,
+];
+
 export const CARD_BY_ID: Record<string, CardDefinition> = Object.fromEntries(
-  ALL_CARDS.map((card) => [card.id, card])
+  ALL_CARDS_WITH_SPECIAL.map((card) => [card.id, card])
 );
 
 export function getCardById(cardId: string): CardDefinition | undefined {

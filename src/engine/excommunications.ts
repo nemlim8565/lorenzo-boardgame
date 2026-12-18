@@ -160,8 +160,38 @@ export const EXCOMMUNICATION_TILES: ExcommunicationTile[] = [
   },
 ];
 
+// 《文藝復興家族》擴充新增 3 片教會絕罰板塊（第 1、2、3 時期各 1 片，規則書第 20 頁）
+export const HOR_EXCOMMUNICATION_TILES: ExcommunicationTile[] = [
+  {
+    id: 'ex_hor_1',
+    period: 1,
+    name: '徽記沒收',
+    description: '每當你獲得特殊代幣時，少獲得 1 個特殊代幣',
+    effect: { kind: 'special_token_gain_penalty', delta: -1 },
+  },
+  {
+    id: 'ex_hor_2',
+    period: 2,
+    name: '封鎖秘塔',
+    description: '你無法從第 5 座特殊高塔拿取特殊發展卡',
+    effect: { kind: 'forbid_special_tower' },
+  },
+  {
+    id: 'ex_hor_3',
+    period: 3,
+    name: '過度擴張罰金',
+    description: '遊戲結束時，每種顏色發展卡超過第 4 張的部分，每張扣除 5 點勝利點數',
+    effect: { kind: 'endgame_vp_loss_per_card_over_four', penaltyPerCard: 5 },
+  },
+];
+
+export const ALL_EXCOMMUNICATION_TILES: ExcommunicationTile[] = [
+  ...EXCOMMUNICATION_TILES,
+  ...HOR_EXCOMMUNICATION_TILES,
+];
+
 export const EXCOMMUNICATION_BY_ID: Record<string, ExcommunicationTile> =
-  Object.fromEntries(EXCOMMUNICATION_TILES.map((tile) => [tile.id, tile]));
+  Object.fromEntries(ALL_EXCOMMUNICATION_TILES.map((tile) => [tile.id, tile]));
 
 export function getExcommunicationById(
   tileId: string
@@ -170,7 +200,9 @@ export function getExcommunicationById(
 }
 
 export function getExcommunicationsByPeriod(
-  period: Period
+  period: Period,
+  includeHor = false
 ): ExcommunicationTile[] {
-  return EXCOMMUNICATION_TILES.filter((tile) => tile.period === period);
+  const pool = includeHor ? ALL_EXCOMMUNICATION_TILES : EXCOMMUNICATION_TILES;
+  return pool.filter((tile) => tile.period === period);
 }

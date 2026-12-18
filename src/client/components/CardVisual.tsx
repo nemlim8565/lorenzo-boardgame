@@ -2,15 +2,24 @@ import React from 'react';
 import { Ban } from 'lucide-react';
 import type { CardDefinition, CardEffect } from '../../engine/types';
 import { getCardArtPath } from './cardArtMap';
+import { ColoredRuleText } from './ColoredRuleText';
+import { getSpecialTokenById } from '../../engine/specialTokens';
 import {
+  AllColorsCardIcon,
   BonusTowerActionIcon,
   DifferentPrivilegesIcon,
+  ExtraCardActivateIcon,
   HarvestIcon,
   ImmediateLightningIcon,
+  LeaderCardMiniIcon,
+  MilitaryFirstIcon,
   PrivilegeIcon,
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SlottedTokenIcon,
+  SpecialTokenIcon,
+  SpecialTowerNoTaxIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 
@@ -66,14 +75,42 @@ function effectsWidth(effects: CardEffect[], iconSz: number): number {
     switch (e.kind) {
       case 'gain_resources':
         return bundleWidth(
-          Object.values(e.resources).filter((v) => (v ?? 0) > 0).length,
+          Object.values(e.resources).filter((v) => (v ?? 0) !== 0).length,
           iconSz
         );
       case 'council_privilege':
-        return iconSz;
+      case 'gain_special_tokens':
+      case 'draw_leader_card':
+      case 'free_play_leader':
+      case 'perm_ignore_one_leader_requirement':
+      case 'take_discarded_base_card_free':
+        return iconSz + 4;
       case 'gain_per_card':
       case 'gain_per_resource':
+      case 'gain_per_played_leader':
         return bundleWidth(Object.keys(e.gain).length, 26) + 8 + 26 + 8;
+      case 'gain_per_card_capped_by_value':
+        return bundleWidth(Object.keys(e.gain).length, 24) + 8 + 24 + 26;
+      case 'slot_special_token_on_activate':
+        return 32;
+      case 'slot_special_token_on_market':
+        return 58;
+      case 'perm_no_special_tower_tax':
+      case 'jump_to_military_first':
+        return 42;
+      case 'perm_on_play_leader_gain_token':
+        return 66;
+      case 'activate_another_card_ignore_value':
+        return e.targetColor === 'building_or_territory' ? 68 : 44;
+      case 'convert_up_to_activation_value':
+        return (
+          bundleWidth(Object.keys(e.cost).length, 24) +
+          12 +
+          bundleWidth(Object.keys(e.gain).length, 24) +
+          28
+        );
+      case 'gain_token_or_pay_tokens_play_leader':
+        return 92;
       case 'convert': {
         const multi = e.options.length > 1;
         const sz = multi ? 24 : 30;
@@ -81,8 +118,10 @@ function effectsWidth(effects: CardEffect[], iconSz: number): number {
           ...e.options.map(
             (o) =>
               bundleWidth(Object.keys(o.cost).length, sz) +
+              (o.specialTokenCost ? sz + 4 : 0) +
               12 +
               bundleWidth(Object.keys(o.gain).length, sz + 1) +
+              (o.specialTokenGain ? sz + 4 : 0) +
               (o.privilegeCount ? sz + 4 : 0) +
               8
           )
@@ -132,11 +171,13 @@ export function getTowerRowScales(card: CardDefinition): {
     : 0;
   const hasMil =
     card.militaryRequirement !== undefined && card.militaryCost !== undefined;
+  const hasTokenCost = Boolean(card.specialTokenCost && card.specialTokenCost > 0);
   const costSz = resN > 0 && hasMil ? 29 : resN >= 2 ? 30 : 33;
   const costW =
     bundleWidth(resN, costSz) +
     (hasMil ? costSz + 2 : 0) +
-    (resN > 0 && hasMil ? 16 : 0);
+    (resN > 0 && hasMil ? 16 : 0) +
+    (hasTokenCost ? costSz + (resN > 0 ? 10 : 0) : 0);
   const immW =
     card.immediateEffects.length > 0
       ? 22 + 2 + effectsWidth(card.immediateEffects, 32)
@@ -150,6 +191,8 @@ export function getTowerRowScales(card: CardDefinition): {
       ? effectsWidth(card.permanentEffects, 34)
       : card.endGameVp !== undefined
       ? 48
+      : card.endGameVpRule
+      ? 96
       : 0;
   const bottomW = actW + permW;
 
@@ -175,6 +218,8 @@ export function getMiniCardScale(card: CardDefinition): number {
     );
   } else if (card.endGameVp !== undefined) {
     effW = 38;
+  } else if (card.endGameVpRule) {
+    effW = 84;
   } else if (card.immediateEffects.length > 0) {
     effW = 20 + 4 + effectsWidth(card.immediateEffects, 32);
   }
@@ -405,6 +450,12 @@ export const EffectRowVisual: React.FC<{
                       size={convSz}
                       compact
                     />
+                    {opt.specialTokenCost ? (
+                      <SpecialTokenIcon
+                        size={convSz}
+                        count={opt.specialTokenCost > 1 ? opt.specialTokenCost : undefined}
+                      />
+                    ) : null}
                     <span className="text-xs font-black text-[#7c3f0c] leading-none">
                       ➔
                     </span>
@@ -413,6 +464,12 @@ export const EffectRowVisual: React.FC<{
                       size={convSz + 1}
                       compact
                     />
+                    {opt.specialTokenGain ? (
+                      <SpecialTokenIcon
+                        size={convSz}
+                        count={opt.specialTokenGain > 1 ? opt.specialTokenGain : undefined}
+                      />
+                    ) : null}
                     {opt.privilegeCount ? (
                       <PrivilegeIcon
                         size={convSz}
@@ -424,9 +481,214 @@ export const EffectRowVisual: React.FC<{
               </div>
             );
           }
+
+          case 'gain_special_tokens':
+            return (
+              <span key={idx} title={`獲得 ${eff.count} 個特殊代幣`}>
+                <SpecialTokenIcon
+                  size={S(iconSz)}
+                  count={eff.count > 1 ? eff.count : undefined}
+                />
+              </span>
+            );
+
+          case 'draw_leader_card':
+            return (
+              <span key={idx} title={`抽取 ${eff.count} 張領袖卡`}>
+                <LeaderCardMiniIcon
+                  size={S(iconSz)}
+                  mode="draw"
+                  badge={eff.count > 1 ? `×${eff.count}` : undefined}
+                />
+              </span>
+            );
+
+          case 'free_play_leader':
+            return (
+              <span key={idx} title="無視所有條件免費打出 1 張領袖卡">
+                <LeaderCardMiniIcon size={S(iconSz)} mode="free" />
+              </span>
+            );
+
+          case 'gain_per_played_leader':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs"
+                title="依已打出領袖卡數量獲得獎勵"
+              >
+                <ResourceBundleIcons
+                  bundle={eff.gain}
+                  size={S(compact ? 26 : 28)}
+                  compact
+                />
+                <span>/</span>
+                <LeaderCardMiniIcon size={S(compact ? 26 : 28)} />
+              </span>
+            );
+
+          case 'gain_per_card_capped_by_value':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-0.5 font-black text-[#3a2210] text-xs"
+                title="每張對應發展卡獲得獎勵（上限為本次行動點數 N）"
+              >
+                <ResourceBundleIcons
+                  bundle={eff.gain}
+                  size={S(compact ? 24 : 26)}
+                  compact
+                />
+                <span>/</span>
+                <TowerMiniIcon color={eff.targetColor} size={S(compact ? 24 : 26)} />
+                <span className="px-1 py-0.5 rounded bg-[#e8d3a5] border border-[#8f6c3d] text-[9px] font-black text-[#5c3010] leading-none">
+                  上限 N
+                </span>
+              </span>
+            );
+
+          case 'slot_special_token_on_activate':
+            return (
+              <span key={idx} title="放置 1 個特殊代幣於此卡，每次啟動時同時獲得該標記獎勵">
+                <SlottedTokenIcon size={S(compact ? 28 : 30)} variant="activate" />
+              </span>
+            );
+
+          case 'slot_special_token_on_market':
+            return (
+              <span key={idx} title="放置 1 個特殊代幣於此卡，每次進入市集時同時獲得該標記獎勵">
+                <SlottedTokenIcon size={S(compact ? 28 : 30)} variant="market" />
+              </span>
+            );
+
+          case 'convert_up_to_activation_value':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-0.5 font-black text-[#3a2210] text-xs"
+                title="依本次啟動點數 N，最多重複轉換 N 次"
+              >
+                <ResourceBundleIcons bundle={eff.cost} size={S(24)} compact />
+                <span className="text-xs font-black text-[#7c3f0c]">➔</span>
+                <ResourceBundleIcons bundle={eff.gain} size={S(25)} compact />
+                <span className="px-1 py-0.5 rounded bg-[#e8d3a5] border border-[#8f6c3d] text-[9px] font-black text-[#5c3010] leading-none">
+                  ×N
+                </span>
+              </span>
+            );
+
+          case 'gain_token_or_pay_tokens_play_leader':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs"
+                title={`獲得 1 個特殊代幣，或棄置 ${eff.payTokens} 個特殊代幣免費打出 1 張領袖卡`}
+              >
+                <SpecialTokenIcon size={S(24)} />
+                <span className="text-[#7c2d12]">/</span>
+                <SpecialTokenIcon size={S(22)} count={eff.payTokens} />
+                <span className="text-[#7c3f0c]">➔</span>
+                <LeaderCardMiniIcon size={S(24)} mode="free" />
+              </span>
+            );
+
+          case 'perm_no_special_tower_tax':
+            return (
+              <span key={idx} title="進入已有人佔據的第 5 座特殊高塔免付 3 金錢塔稅">
+                <SpecialTowerNoTaxIcon size={S(compact ? 30 : 32)} />
+              </span>
+            );
+
+          case 'perm_on_play_leader_gain_token':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-1"
+                title="每當你打出 1 張領袖卡，獲得 1 個特殊代幣"
+              >
+                <LeaderCardMiniIcon size={S(26)} />
+                <span className="text-xs font-black text-[#7c3f0c]">➔</span>
+                <SpecialTokenIcon size={S(24)} />
+              </span>
+            );
+
+          case 'perm_ignore_one_leader_requirement':
+            return (
+              <span key={idx} title="打出領袖卡時可忽略其中 1 項條件">
+                <LeaderCardMiniIcon size={S(compact ? 30 : 32)} mode="ignore_req" />
+              </span>
+            );
+
+          case 'jump_to_military_first':
+            return (
+              <span key={idx} title="軍事軌直接躍升至與第 1 名相同位置">
+                <MilitaryFirstIcon size={S(compact ? 30 : 32)} />
+              </span>
+            );
+
+          case 'activate_another_card_ignore_value':
+            return (
+              <span
+                key={idx}
+                title={`無視點數額外啟動 ${eff.count ?? 1} 張發展卡`}
+              >
+                <ExtraCardActivateIcon
+                  size={S(compact ? 24 : 26)}
+                  targetColor={eff.targetColor}
+                  count={eff.count}
+                />
+              </span>
+            );
+
+          case 'take_discarded_base_card_free':
+            return (
+              <span
+                key={idx}
+                title={
+                  eff.onlyColor
+                    ? '從基礎棄牌堆免費拿取 1 張指定顏色發展卡'
+                    : '從基礎棄牌堆免費拿取 1 張發展卡'
+                }
+              >
+                <AllColorsCardIcon
+                  size={S(compact ? 28 : 30)}
+                  discarded
+                  onlyColor={eff.onlyColor}
+                />
+              </span>
+            );
         }
       })}
     </div>
+  );
+};
+
+export const EndGameVpRuleVisual: React.FC<{
+  rule: NonNullable<CardDefinition['endGameVpRule']>;
+  size?: number;
+}> = ({ rule, size = 30 }) => {
+  const iconSz = Math.max(18, Math.round(size * 0.78));
+  return (
+    <span className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs">
+      <ResourceIcon type="vp" size={size} value={rule.vpPerUnit} isEndgame />
+      {'maxVp' in rule && (
+        <span className="px-1 py-0.5 rounded bg-[#fee2e2] border border-[#b91c1c]/60 text-[10px] font-black text-[#991b1b] leading-none">
+          ≤{rule.maxVp}
+        </span>
+      )}
+      <span>/</span>
+      {rule.kind === 'per_special_token' && <SpecialTokenIcon size={iconSz} />}
+      {rule.kind === 'per_wood_stone_pair' && (
+        <span className="inline-flex items-center gap-0.5">
+          <ResourceIcon type="wood" size={iconSz} />
+          <ResourceIcon type="stone" size={iconSz} />
+        </span>
+      )}
+      {rule.kind === 'per_servant' && <ResourceIcon type="servant" size={iconSz} />}
+      {rule.kind === 'per_military_step' && (
+        <ResourceIcon type="military" size={iconSz} value={rule.step} />
+      )}
+    </span>
   );
 };
 
@@ -434,34 +696,41 @@ export const CardCostVisual: React.FC<{
   card: CardDefinition;
   compact?: boolean;
   scale?: number;
-}> = ({ card, compact = true, scale = 1 }) => {
+  onDarkHeader?: boolean;
+}> = ({ card, compact = true, scale = 1, onDarkHeader = false }) => {
   const hasRes = Boolean(
     card.cost && Object.values(card.cost).some((v) => v && v > 0)
   );
   const hasMil =
     card.militaryRequirement !== undefined && card.militaryCost !== undefined;
+  const hasTokenCost = Boolean(
+    card.specialTokenCost && card.specialTokenCost > 0
+  );
 
-  if (!hasRes && !hasMil) return null;
+  if (!hasRes && !hasMil && !hasTokenCost) return null;
   const resCount = card.cost
     ? Object.values(card.cost).filter((v) => v && v > 0).length
     : 0;
   // 紫卡雙付款或多項費用時微調尺寸避免擠壓，單一費用盡量放大
   const baseSz = compact
-    ? hasRes && hasMil
-      ? 29
+    ? hasRes && (hasMil || hasTokenCost)
+      ? 28
       : resCount >= 2
       ? 30
       : 33
     : 28;
   const sz = scale >= 1 ? baseSz : Math.max(16, Math.round(baseSz * scale));
+  const slashClass = onDarkHeader
+    ? 'text-sm font-black text-[#fff6df] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] px-0.5'
+    : 'text-sm font-black text-[#3a2210] px-0.5';
 
   return (
     <div
       className={`inline-flex items-center ${scale < 1 ? 'gap-0.5' : 'gap-1'}`}
     >
       {hasRes && <ResourceBundleIcons bundle={card.cost} size={sz} compact />}
-      {hasRes && hasMil && (
-        <span className="text-xs font-black text-[#57227d]">/</span>
+      {hasRes && hasMil && card.ventureCostMode !== 'both' && (
+        <span className={slashClass}>/</span>
       )}
       {hasMil && (
         <ResourceIcon
@@ -469,6 +738,15 @@ export const CardCostVisual: React.FC<{
           size={sz + 2}
           value={card.militaryRequirement}
           subCost={card.militaryCost}
+        />
+      )}
+      {hasTokenCost && (hasRes || hasMil) && card.specialTokenCostMode === 'either' && (
+        <span className={slashClass}>/</span>
+      )}
+      {hasTokenCost && (
+        <SpecialTokenIcon
+          size={sz}
+          count={card.specialTokenCost! > 1 ? card.specialTokenCost : undefined}
         />
       )}
     </div>
@@ -482,27 +760,47 @@ export const CardVisual: React.FC<{
   onHover?: (card: CardDefinition | null) => void;
   constrainHeight?: boolean;
   compactInspector?: boolean;
+  slottedTokenId?: string;
 }> = ({
   card,
   variant = 'tower',
   onHover,
   constrainHeight = true,
   compactInspector = false,
+  slottedTokenId,
 }) => {
   const st = CARD_STYLE[card.color];
   const artPath = getCardArtPath(card);
+  const isVariableActivation = card.permanentEffects.some(
+    (e) =>
+      e.kind === 'gain_per_card_capped_by_value' ||
+      e.kind === 'convert_up_to_activation_value'
+  );
+  const displayActivationValue: number | string | undefined =
+    card.activationValue !== undefined
+      ? isVariableActivation
+        ? 'N'
+        : card.activationValue
+      : undefined;
 
   if (variant === 'mini') {
     const miniScale = getMiniCardScale(card);
     const mS = (n: number) =>
       miniScale >= 1 ? n : Math.max(14, Math.round(n * miniScale));
 
+    const slottedDef = slottedTokenId ? getSpecialTokenById(slottedTokenId) : undefined;
     return (
       <div
         onMouseEnter={() => onHover?.(card)}
         onMouseLeave={() => onHover?.(null)}
-        className="parchment-card rounded-md overflow-hidden flex flex-col w-full h-[60px] cursor-pointer hover:ring-2 hover:ring-[#fde047] transition"
+        title={slottedDef ? `已鑲嵌特殊代幣：${slottedDef.description}` : undefined}
+        className="parchment-card relative rounded-md overflow-hidden flex flex-col w-full h-[60px] cursor-pointer hover:ring-2 hover:ring-[#fde047] transition"
       >
+        {slottedDef && (
+          <span className="absolute bottom-0.5 right-0.5 z-10 px-1 py-0.2 rounded bg-[#2c2a29]/90 border border-[#d4af37] text-[8.5px] font-black text-[#fde68a] max-w-[92%] truncate pointer-events-none">
+            {slottedDef.description}
+          </span>
+        )}
         {/* 個人板／對手面板精簡純數值卡面（依圖示密度自動縮放，避免資源或效果圖示被裁切） */}
         <div
           style={{ backgroundColor: st.stripe }}
@@ -513,11 +811,11 @@ export const CardVisual: React.FC<{
             miniScale < 0.85 ? 'gap-0.5' : 'gap-1.5'
           }`}
         >
-          {card.activationValue !== undefined &&
+          {displayActivationValue !== undefined &&
             (card.color === 'territory' ? (
-              <HarvestIcon size={mS(32)} value={card.activationValue} />
+              <HarvestIcon size={mS(32)} value={displayActivationValue} />
             ) : (
-              <ProductionIcon size={mS(32)} value={card.activationValue} />
+              <ProductionIcon size={mS(32)} value={displayActivationValue} />
             ))}
           {card.permanentEffects.length > 0 ? (
             <EffectRowVisual
@@ -533,6 +831,8 @@ export const CardVisual: React.FC<{
               value={card.endGameVp}
               isEndgame
             />
+          ) : card.endGameVpRule ? (
+            <EndGameVpRuleVisual rule={card.endGameVpRule} size={mS(30)} />
           ) : card.immediateEffects.length > 0 ? (
             <span className="inline-flex items-center gap-0.5">
               <ImmediateLightningIcon size={mS(20)} />
@@ -594,7 +894,7 @@ export const CardVisual: React.FC<{
             </div>
           </div>
           <div className="shrink-0">
-            <CardCostVisual card={card} compact={c} scale={c ? 0.8 : 1} />
+            <CardCostVisual card={card} compact={c} scale={c ? 0.8 : 1} onDarkHeader />
           </div>
         </div>
 
@@ -660,11 +960,11 @@ export const CardVisual: React.FC<{
                 c ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-2 gap-2.5'
               }`}
             >
-              {card.activationValue !== undefined &&
+              {displayActivationValue !== undefined &&
                 (card.color === 'territory' ? (
-                  <HarvestIcon size={c ? 32 : 42} value={card.activationValue} />
+                  <HarvestIcon size={c ? 32 : 42} value={displayActivationValue} />
                 ) : (
-                  <ProductionIcon size={c ? 32 : 42} value={card.activationValue} />
+                  <ProductionIcon size={c ? 32 : 42} value={displayActivationValue} />
                 ))}
               <EffectRowVisual
                 effects={card.permanentEffects}
@@ -691,6 +991,24 @@ export const CardVisual: React.FC<{
                 size={c ? 38 : 44}
                 value={card.endGameVp}
                 isEndgame
+              />
+            </div>
+          ) : card.endGameVpRule ? (
+            <div
+              style={c ? { height: '58px' } : undefined}
+              className={`bg-[#f7ebd0] rounded border border-[#bfa06e] flex items-center justify-between overflow-hidden shrink-0 ${
+                c ? 'px-2 py-1' : 'px-3 py-1.5'
+              }`}
+            >
+              <span
+                style={{ fontSize: '12px' }}
+                className="font-extrabold text-[#5c3917] shrink-0"
+              >
+                遊戲結束得分
+              </span>
+              <EndGameVpRuleVisual
+                rule={card.endGameVpRule}
+                size={c ? 28 : 34}
               />
             </div>
           ) : c ? (
@@ -720,11 +1038,15 @@ export const CardVisual: React.FC<{
                     <span className="font-extrabold text-[#5c3010]">
                       {line.slice(0, colonIdx + 1)}
                     </span>
-                    <span>{line.slice(colonIdx + 1)}</span>
+                    <ColoredRuleText text={line.slice(colonIdx + 1)} />
                   </div>
                 );
               }
-              return <div key={idx}>{line}</div>;
+              return (
+                <div key={idx}>
+                  <ColoredRuleText text={line} />
+                </div>
+              );
             })}
           </div>
         </div>
@@ -784,12 +1106,12 @@ export const CardVisual: React.FC<{
         </div>
 
         <div className="flex-1 px-2 flex items-center justify-center gap-2.5">
-          {card.activationValue !== undefined && (
+          {displayActivationValue !== undefined && (
             <>
               {card.color === 'territory' ? (
-                <HarvestIcon size={bS(44)} value={card.activationValue} />
+                <HarvestIcon size={bS(44)} value={displayActivationValue} />
               ) : (
-                <ProductionIcon size={bS(44)} value={card.activationValue} />
+                <ProductionIcon size={bS(44)} value={displayActivationValue} />
               )}
               <div className="w-[2px] h-10 bg-[#b89762] shrink-0" />
             </>
@@ -811,6 +1133,8 @@ export const CardVisual: React.FC<{
               value={card.endGameVp}
               isEndgame
             />
+          ) : card.endGameVpRule ? (
+            <EndGameVpRuleVisual rule={card.endGameVpRule} size={bS(34)} />
           ) : null}
         </div>
       </div>

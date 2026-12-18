@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useDroppable } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -15,19 +16,93 @@ import {
   getEffectiveLeaderDefinition,
   getLeaderById,
 } from '../../engine/leaders';
-import type { ColoredDie, GameState } from '../../engine/types';
-import { Die3D, PrivilegeIcon } from './icons/GameIcons';
+import type { ColoredDie, GameState, PlacedWorker } from '../../engine/types';
+import { ColoredRuleText } from './ColoredRuleText';
+import { targetToDropId } from './dndTypes';
+import { Die3D, FamilyPawn, PrivilegeIcon } from './icons/GameIcons';
 import { LeaderRequirementVisual } from './SetupDraftOverlay';
+
+const LeaderActionSpaceSlot: React.FC<{
+  G: GameState;
+  leaderId: string;
+  minValue: number;
+  placedWorker: PlacedWorker | null;
+  canPlace: boolean;
+  isDraggingPawn: boolean;
+  onSelect: () => void;
+}> = ({
+  G,
+  leaderId,
+  minValue,
+  placedWorker,
+  canPlace,
+  isDraggingPawn,
+  onSelect,
+}) => {
+  const { setNodeRef, isOver } = useDroppable({
+    id: targetToDropId({ type: 'leader_space', leaderId }),
+    disabled: !canPlace,
+  });
+  const owner = placedWorker ? G.players[placedWorker.playerId] : null;
+
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      disabled={!canPlace}
+      onClick={() => canPlace && onSelect()}
+      className={`w-full rounded-lg border-2 px-2 py-1.5 flex items-center justify-between gap-2 transition ${
+        isOver
+          ? 'bg-emerald-100 border-emerald-600 ring-2 ring-emerald-400 shadow-md scale-[1.02]'
+          : isDraggingPawn && canPlace
+          ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-400 animate-pulse'
+          : placedWorker
+          ? 'bg-[#dfd0b0] border-[#8b6840] opacity-85 cursor-default'
+          : canPlace
+          ? 'bg-[#f6ebd0] hover:bg-[#ecdcba] border-[#a67c3d] cursor-pointer'
+          : 'bg-[#e9dcc0] border-[#bfa06e] opacity-60 cursor-not-allowed'
+      }`}
+      title={
+        placedWorker
+          ? '本輪已放置家族成員於此專屬行動格'
+          : `拖曳家族成員至此，或點擊進入專屬行動格（最低點數 ${minValue}）`
+      }
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="w-7 h-7 rounded-full border-2 border-[#4d341c] bg-[#e5d8bc] flex items-center justify-center text-xs font-black text-[#2b170a] shadow-inner shrink-0">
+          {minValue}+
+        </span>
+        <span className="text-[11px] font-black text-[#3a2210] text-left leading-tight">
+          {placedWorker
+            ? '本輪已佔用'
+            : isOver
+            ? '放開即可派棋'
+            : '專屬行動格'}
+        </span>
+      </div>
+      {placedWorker && owner && (
+        <FamilyPawn
+          playerColor={owner.color}
+          workerColor={placedWorker.workerColor}
+          value={placedWorker.actionValue}
+          size="sm"
+        />
+      )}
+    </button>
+  );
+};
 
 interface LeaderTrayProps {
   G: GameState;
   myPlayerID: string;
   open: boolean;
   readOnly?: boolean;
+  isDraggingPawn?: boolean;
   onClose: () => void;
   onPlayLeader: (leaderId: string, options?: { copiedLeaderId?: string }) => void;
   onActivateLeader: (leaderId: string, options?: { dieColor?: ColoredDie }) => void;
   onDiscardLeader: (leaderId: string) => void;
+  onSelectLeaderSpace?: (leaderId: string) => void;
   onEndTurnAfterMain?: () => void;
 }
 
@@ -36,10 +111,12 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
   myPlayerID,
   open,
   readOnly = false,
+  isDraggingPawn = false,
   onClose,
   onPlayLeader,
   onActivateLeader,
   onDiscardLeader,
+  onSelectLeaderSpace,
   onEndTurnAfterMain,
 }) => {
   const me = G.players[myPlayerID];
@@ -151,8 +228,25 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                           const effDef = getEffectiveLeaderDefinition(inst);
                           if (!baseDef || !effDef) return null;
                           const isOnce = effDef.timing === 'once_per_round';
+                          const isActionSpace = effDef.timing === 'action_space';
                           const isDieSixLeader =
                             effDef.effect.kind === 'once_set_colored_die_to_six';
+                          const spaceKey = `${myPlayerID}:${inst.leaderId}`;
+                          const placedOnSpace = G.leaderActionSpaces?.[spaceKey] ?? null;
+                          const spaceMinValue =
+                            effDef.effect.kind === 'action_space_gain' ||
+                            effDef.effect.kind === 'action_space_harvest_or_production'
+                              ? effDef.effect.minValue
+                              : 1;
+                          const canPlaceOnSpace =
+                            !readOnly &&
+                            isActionSpace &&
+                            G.phase === 'ACTION' &&
+                            G.pendingActions.length === 0 &&
+                            G.turnOrder[G.currentPlayerIndex] === myPlayerID &&
+                            !G.turnMainActionDone &&
+                            me.availableWorkers.length > 0 &&
+                            placedOnSpace === null;
                           const canActivate =
                             canActLeader &&
                             isOnce &&
@@ -178,10 +272,12 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                                     className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
                                       isOnce
                                         ? 'bg-[#1e6038] text-[#d9f99d]'
+                                        : isActionSpace
+                                        ? 'bg-[#1d4ed8] text-[#dbeafe]'
                                         : 'bg-[#7c2d12] text-[#fde68a]'
                                     }`}
                                   >
-                                    {isOnce ? '每輪一次' : '永久'}
+                                    {isOnce ? '每輪一次' : isActionSpace ? '行動格' : '永久'}
                                   </span>
                                 </div>
                                 {inst.copiedLeaderId && (
@@ -190,11 +286,21 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                                   </div>
                                 )}
                                 <p className="text-[11px] font-semibold text-[#3a2210] leading-snug">
-                                  {effectLine}
+                                  <ColoredRuleText text={effectLine} />
                                 </p>
                               </div>
 
-                              {isOnce ? (
+                              {isActionSpace ? (
+                                <LeaderActionSpaceSlot
+                                  G={G}
+                                  leaderId={inst.leaderId}
+                                  minValue={spaceMinValue}
+                                  placedWorker={placedOnSpace}
+                                  canPlace={canPlaceOnSpace}
+                                  isDraggingPawn={isDraggingPawn}
+                                  onSelect={() => onSelectLeaderSpace?.(inst.leaderId)}
+                                />
+                              ) : isOnce ? (
                                 inst.usedThisRound ? (
                                   <div className="text-center py-1 rounded bg-[#dfd0b0] text-[#6d4c2a] text-[10px] font-black">
                                     本輪已啟動
@@ -344,7 +450,7 @@ export const LeaderTray: React.FC<LeaderTrayProps> = ({
                                 </div>
 
                                 <p className="text-[11px] font-semibold text-[#3a2210] leading-snug">
-                                  {effectLine}
+                                  <ColoredRuleText text={effectLine} />
                                 </p>
                               </div>
 

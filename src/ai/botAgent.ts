@@ -140,7 +140,7 @@ function decideLeaderFreeAction(
       // 僅在落子前將手中尚未派出且目前點數最低 (< 6) 的有色骰設為 6
       if (phase === 'pre') {
         const coloredAvailable = player.availableWorkers.filter(
-          (w): w is ColoredDie => w !== 'neutral'
+          (w): w is ColoredDie => w !== 'neutral' && w !== 'brown'
         );
         if (coloredAvailable.length > 0) {
           let weakest: ColoredDie | null = null;
@@ -256,7 +256,11 @@ function decideBonusTowerAction(
   let bestScore = -Infinity;
 
   for (const sel of candidates) {
-    const floorObj = ctx.state.towers[sel.color][sel.floor - 1];
+    const floorObj =
+      sel.color === 'special'
+        ? ctx.state.specialTower?.[sel.floor - 1]
+        : ctx.state.towers[sel.color][sel.floor - 1];
+    if (!floorObj) continue;
     const card = floorObj.cardId ? getCardById(floorObj.cardId) : undefined;
     if (!card) continue;
 
@@ -416,6 +420,12 @@ export function isBotsTurnToAct(state: GameState, botId: string): boolean {
         botId
       );
     }
+    if (state.setupDraft.stage === 'FAMILY_AUCTION') {
+      if (state.pendingActions.length > 0) {
+        return state.pendingActions[0].playerId === botId;
+      }
+      return state.setupDraft.familyAuction?.activeBidderId === botId;
+    }
     if (state.setupDraft.stage === 'LEADERS') {
       return state.setupDraft.leaderPendingPicks[botId] === null;
     }
@@ -467,6 +477,48 @@ export function decideNextBotMove(
       rng
     );
     return { move: 'selectPersonalBonusTile', args: [picked] };
+  }
+
+  // 優先級 2b：斯福爾扎拍賣完畢立刻免費打出 1 張領袖（須於進入 LEADERS 輪抽前處理）
+  if (
+    state.phase === 'SETUP_DRAFT' &&
+    state.setupDraft?.stage === 'FAMILY_AUCTION' &&
+    state.pendingActions[0]?.type === 'FREE_PLAY_LEADER' &&
+    state.pendingActions[0].playerId === botId
+  ) {
+    const allowed = state.pendingActions[0].payload.allowedLeaderIds as string[] | undefined;
+    const pick = ctx.player.leaders.find(
+      (l) => l.status === 'in_hand' && (!allowed || allowed.includes(l.leaderId))
+    );
+    if (pick) {
+      return { move: 'resolveFreePlayLeader', args: [pick.leaderId] };
+    }
+  }
+
+  // 優先級 2b：文藝復興家族 - 家族板塊開局拍賣
+  if (
+    state.phase === 'SETUP_DRAFT' &&
+    state.setupDraft?.stage === 'FAMILY_AUCTION' &&
+    state.setupDraft.familyAuction &&
+    state.pendingActions.length === 0
+  ) {
+    const slots = state.setupDraft.familyAuction.slots;
+    const emptyIdx = slots.findIndex((s) => s.bidderPlayerId === null);
+    if (emptyIdx !== -1) {
+      return { move: 'placeAuctionBid', args: [emptyIdx, 0] };
+    }
+    let bestSlot = -1;
+    let lowestRow = 99;
+    slots.forEach((s, idx) => {
+      if (s.bidRowIndex !== null && s.bidRowIndex < 5 && s.bidRowIndex < lowestRow) {
+        lowestRow = s.bidRowIndex;
+        bestSlot = idx;
+      }
+    });
+    if (bestSlot !== -1) {
+      return { move: 'placeAuctionBid', args: [bestSlot, lowestRow + 1] };
+    }
+    return null;
   }
 
   // 優先級 3：進階開局 - 領袖卡私密輪抽
@@ -523,6 +575,74 @@ export function decideNextBotMove(
         return { move: 'vaticanDecision', args: [support] };
       }
 
+      case 'FREE_PLAY_LEADER': {
+        const allowed = pa.payload.allowedLeaderIds as string[] | undefined;
+        const pick = ctx.player.leaders.find(
+          (l) => l.status === 'in_hand' && (!allowed || allowed.includes(l.leaderId))
+        );
+        if (pick) {
+          return { move: 'resolveFreePlayLeader', args: [pick.leaderId] };
+        }
+        return { move: 'declinePendingAction', args: [] };
+      }
+
+      case 'GONZAGA_ROUND_END_TAKE': {
+        return { move: 'resolveGonzagaRoundEndTake', args: [null] };
+      }
+
+      case 'SLOT_SPECIAL_TOKEN': {
+        return {
+          move: 'resolveHorPendingAction',
+          args: [{ tokenIndex: (ctx.player.specialTokens?.length ?? 0) > 0 ? 0 : -1 }],
+        };
+      }
+
+      case 'TAKE_DISCARDED_BASE_CARD': {
+        const firstCard = state.discardedBaseCards?.[0] ?? null;
+        return {
+          move: 'resolveHorPendingAction',
+          args: [{ cardId: firstCard }],
+        };
+      }
+
+      case 'ACTIVATE_EXTRA_CARD_FREE': {
+        const tc = pa.payload.targetColor as
+          | 'building'
+          | 'territory'
+          | 'building_or_territory';
+        const ex = pa.payload.excludeCardId as string | undefined;
+        const pool =
+          tc === 'building_or_territory'
+            ? [...ctx.player.cards.building, ...ctx.player.cards.territory]
+            : (ctx.player.cards[tc] ?? []);
+        const cand = pool.find((id) => id !== ex) ?? null;
+        return { move: 'resolveHorPendingAction', args: [{ cardId: cand }] };
+      }
+
+      case 'TORQUEMADA_DISCARD_CHAR': {
+        const cid = ctx.player.cards.character[0];
+        return { move: 'resolveHorPendingAction', args: [{ cardId: cid }] };
+      }
+
+      case 'BRAMANTE_MODE_CHOICE': {
+        return { move: 'resolveHorPendingAction', args: [{ mode: 'production' }] };
+      }
+
+      case 'BEATRICE_EXCHANGE_CHOICE': {
+        return {
+          move: 'resolveHorPendingAction',
+          args: [{ choice: 'vp', tokenIndex: 0 }],
+        };
+      }
+
+      case 'REDEEM_SPECIAL_TOKEN_CHOICE': {
+        return { move: 'resolveHorPendingAction', args: [{ keepIndex: 0 }] };
+      }
+
+      case 'SLOTTED_TOKEN_CHOICE': {
+        return { move: 'resolveHorPendingAction', args: [{ choiceIndex: 0 }] };
+      }
+
       default:
         return { move: 'declinePendingAction', args: [] };
     }
@@ -539,8 +659,15 @@ export function decideNextBotMove(
     return { move: 'endTurnAfterMainAction', args: [] };
   }
 
-  // 優先級 6：行動階段主回合（落子前領袖 -> 最佳主行動 -> 無合法步 passTurn）
+  // 優先級 6：行動階段主回合（第 6 輪末兌換剩餘特殊代幣 -> 落子前領袖 -> 最佳主行動 -> 無合法步 passTurn）
   if (state.phase === 'ACTION') {
+    if (
+      state.round === 6 &&
+      ctx.player.availableWorkers.length <= 1 &&
+      (ctx.player.specialTokens?.length ?? 0) > 0
+    ) {
+      return { move: 'redeemSpecialToken', args: [0, 0] };
+    }
     if (leaderActionsUsed < MAX_LEADER_ACTIONS_PER_TURN) {
       const preLeader = decideLeaderFreeAction(ctx, 'pre');
       if (preLeader) return preLeader;
@@ -585,6 +712,19 @@ export function decideSafeFallbackMove(
       return firstTile
         ? { move: 'selectPersonalBonusTile', args: [firstTile] }
         : null;
+    }
+    if (state.setupDraft.stage === 'FAMILY_AUCTION' && state.setupDraft.familyAuction) {
+      const slots = state.setupDraft.familyAuction.slots;
+      const emptyIdx = slots.findIndex((s) => s.bidderPlayerId === null);
+      if (emptyIdx !== -1) return { move: 'placeAuctionBid', args: [emptyIdx, 0] };
+      const bumpIdx = slots.findIndex((s) => s.bidRowIndex !== null && s.bidRowIndex < 5);
+      if (bumpIdx !== -1) {
+        return {
+          move: 'placeAuctionBid',
+          args: [bumpIdx, (slots[bumpIdx].bidRowIndex ?? 0) + 1],
+        };
+      }
+      return null;
     }
     if (state.setupDraft.stage === 'LEADERS') {
       const firstLeader = state.setupDraft.leaderPacks[botId]?.[0];

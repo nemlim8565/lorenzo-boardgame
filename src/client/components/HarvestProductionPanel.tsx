@@ -13,7 +13,7 @@ import {
   applyResourceGainPenalties,
   calculateActionValue,
 } from '../../engine/modifiers';
-import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
+import { getEffectivePersonalBonusTile } from '../../engine/personalBonusTiles';
 import type {
   ActionValueBreakdown,
   CardColor,
@@ -29,10 +29,13 @@ import {
   DifferentPrivilegesIcon,
   FamilyPawn,
   HarvestIcon,
+  LeaderCardMiniIcon,
   PrivilegeIcon,
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SlottedTokenIcon,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 
@@ -202,7 +205,7 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
   ]);
 
   const personalTile = useMemo(
-    () => (me ? getPersonalBonusTileById(me.personalBonusTileId) : null),
+    () => (me ? getEffectivePersonalBonusTile(me) : null),
     [me]
   );
 
@@ -282,30 +285,85 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
         const convertEff = item.card.permanentEffects.find(
           (e) => e.kind === 'convert'
         );
-        if (!convertEff || convertEff.kind !== 'convert') continue;
-        hasConvert = true;
+        if (convertEff && convertEff.kind === 'convert') {
+          hasConvert = true;
 
-        let chosenIdx: number | null;
-        if (item.key in productionChoices) {
-          chosenIdx = productionChoices[item.key];
-        } else {
-          // 智慧預設：找第一個目前剩餘預算付得起的選項，皆付不起則預設不啟動
-          const affordableIdx = convertEff.options.findIndex((opt) =>
-            canAffordBundle(runningRemaining, opt.cost)
-          );
-          chosenIdx = affordableIdx >= 0 ? affordableIdx : null;
+          let chosenIdx: number | null;
+          if (item.key in productionChoices) {
+            chosenIdx = productionChoices[item.key];
+          } else {
+            // 智慧預設：找第一個目前剩餘預算付得起的選項，皆付不起則預設不啟動
+            const affordableIdx = convertEff.options.findIndex(
+              (opt) =>
+                canAffordBundle(runningRemaining, opt.cost) &&
+                (!opt.specialTokenCost ||
+                  (me.specialTokens?.length ?? 0) >= opt.specialTokenCost)
+            );
+            chosenIdx = affordableIdx >= 0 ? affordableIdx : null;
+          }
+
+          resolved[item.key] = chosenIdx;
+          if (chosenIdx !== null && convertEff.options[chosenIdx]) {
+            const optCost = convertEff.options[chosenIdx].cost;
+            costByKey[item.key] = optCost;
+            addBundle(totalCost, optCost, 1);
+            for (const [k, v] of Object.entries(optCost)) {
+              const res = k as ResourceType;
+              if (!v) continue;
+              runningRemaining[res] = (runningRemaining[res] ?? 0) - v;
+            }
+          }
+          continue;
         }
 
-        resolved[item.key] = chosenIdx;
-        if (chosenIdx !== null && convertEff.options[chosenIdx]) {
-          const optCost = convertEff.options[chosenIdx].cost;
-          costByKey[item.key] = optCost;
-          addBundle(totalCost, optCost, 1);
-          for (const [k, v] of Object.entries(optCost)) {
-            const res = k as ResourceType;
-            if (!v) continue;
-            runningRemaining[res] = (runningRemaining[res] ?? 0) - v;
+        // #111/#112：生產 N 次重複轉換（convert_up_to_activation_value）
+        const repeatEff = item.card.permanentEffects.find(
+          (e) => e.kind === 'convert_up_to_activation_value'
+        );
+        if (repeatEff && repeatEff.kind === 'convert_up_to_activation_value') {
+          hasConvert = true;
+          const maxByVal = Math.max(0, breakdown.finalValue);
+          let maxByRes = maxByVal;
+          for (const [k, v] of Object.entries(repeatEff.cost)) {
+            if (!v || v <= 0) continue;
+            maxByRes = Math.min(
+              maxByRes,
+              Math.floor(Math.max(0, runningRemaining[k as ResourceType] ?? 0) / v)
+            );
           }
+          const rawChoice =
+            item.key in productionChoices ? productionChoices[item.key] : maxByRes;
+          const times =
+            rawChoice === null
+              ? 0
+              : Math.max(0, Math.min(maxByVal, rawChoice ?? 0));
+          resolved[item.key] = times;
+          if (times > 0) {
+            const scaledCost: ResourceBundle = {};
+            for (const [k, v] of Object.entries(repeatEff.cost)) {
+              if (v) scaledCost[k as ResourceType] = v * times;
+            }
+            costByKey[item.key] = scaledCost;
+            addBundle(totalCost, scaledCost, 1);
+            for (const [k, v] of Object.entries(scaledCost)) {
+              const res = k as ResourceType;
+              if (!v) continue;
+              runningRemaining[res] = (runningRemaining[res] ?? 0) - v;
+            }
+          }
+          continue;
+        }
+
+        // #110：領袖會館二選一（+1 特殊代幣 或 付 3 特殊代幣免費打 1 領袖）
+        const leaderChoiceEff = item.card.permanentEffects.find(
+          (e) => e.kind === 'gain_token_or_pay_tokens_play_leader'
+        );
+        if (
+          leaderChoiceEff &&
+          leaderChoiceEff.kind === 'gain_token_or_pay_tokens_play_leader'
+        ) {
+          resolved[item.key] =
+            item.key in productionChoices ? productionChoices[item.key] : 0;
         }
       }
     }
@@ -370,6 +428,53 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
               addBundle(
                 delta,
                 applyResourceGainPenalties(G, myPlayerID, scaled),
+                1
+              );
+            }
+          } else if (eff.kind === 'gain_per_card_capped_by_value') {
+            const count = Math.min(
+              me.cards[eff.targetColor].length,
+              Math.max(0, breakdown.finalValue)
+            );
+            if (count > 0) {
+              const scaled: ResourceBundle = {};
+              for (const [k, v] of Object.entries(eff.gain)) {
+                if (v) scaled[k as ResourceType] = v * count;
+              }
+              addBundle(
+                delta,
+                applyResourceGainPenalties(G, myPlayerID, scaled),
+                1
+              );
+            }
+          } else if (eff.kind === 'gain_per_played_leader') {
+            const count = me.leaders.filter((l) => l.status === 'played').length;
+            if (count > 0) {
+              const scaled: ResourceBundle = {};
+              for (const [k, v] of Object.entries(eff.gain)) {
+                if (v) scaled[k as ResourceType] = v * count;
+              }
+              addBundle(
+                delta,
+                applyResourceGainPenalties(G, myPlayerID, scaled),
+                1
+              );
+            }
+          } else if (eff.kind === 'convert_up_to_activation_value' && !isHarvest) {
+            const times = Math.max(0, resolvedChoices[item.key] ?? 0);
+            if (times > 0) {
+              const scaledCost: ResourceBundle = {};
+              const scaledGain: ResourceBundle = {};
+              for (const [k, v] of Object.entries(eff.cost)) {
+                if (v) scaledCost[k as ResourceType] = v * times;
+              }
+              for (const [k, v] of Object.entries(eff.gain)) {
+                if (v) scaledGain[k as ResourceType] = v * times;
+              }
+              addBundle(delta, scaledCost, -1);
+              addBundle(
+                delta,
+                applyResourceGainPenalties(G, myPlayerID, scaledGain),
                 1
               );
             }
@@ -457,6 +562,45 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
           <span className="text-[10px] text-[#6d4c2a]">({owned})</span>
         </span>
       );
+    }
+    if (eff.kind === 'gain_per_card_capped_by_value') {
+      const owned = me.cards[eff.targetColor].length;
+      const cap = Math.max(0, breakdown.finalValue);
+      const effective = Math.min(owned, cap);
+      return (
+        <span
+          key={idx}
+          className="inline-flex items-center gap-1 text-[11px] font-black text-[#3a2210]"
+          title={`持有 ${owned} 張，上限為本次點數 ${cap} → 實際觸發 ${effective} 次`}
+        >
+          <ResourceBundleIcons bundle={eff.gain} size={22} compact />
+          <span>×</span>
+          <TowerMiniIcon color={eff.targetColor} size={18} />
+          <span className="px-1 py-0.5 rounded bg-[#e8d3a5] border border-[#8f6c3d] text-[10px] text-[#5c3010]">
+            {effective}（卡 {owned} / 上限 {cap}）
+          </span>
+        </span>
+      );
+    }
+    if (eff.kind === 'gain_per_played_leader') {
+      const played = me.leaders.filter((l) => l.status === 'played').length;
+      return (
+        <span
+          key={idx}
+          className="inline-flex items-center gap-1 text-[11px] font-black text-[#3a2210]"
+        >
+          <ResourceBundleIcons bundle={eff.gain} size={22} compact />
+          <span>×</span>
+          <LeaderCardMiniIcon size={20} />
+          <span className="text-[10px] text-[#6d4c2a]">({played})</span>
+        </span>
+      );
+    }
+    if (eff.kind === 'gain_special_tokens') {
+      return <SpecialTokenIcon key={idx} size={24} count={eff.count} />;
+    }
+    if (eff.kind === 'slot_special_token_on_activate') {
+      return <SlottedTokenIcon key={idx} size={24} variant="activate" />;
     }
     if (eff.kind === 'council_privilege') {
       return eff.count > 1 && eff.mustBeDifferent ? (
@@ -643,8 +787,17 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                 const convertEff = card.permanentEffects.find(
                   (e) => e.kind === 'convert'
                 );
+                const repeatEff = card.permanentEffects.find(
+                  (e) => e.kind === 'convert_up_to_activation_value'
+                );
+                const leaderChoiceEff = card.permanentEffects.find(
+                  (e) => e.kind === 'gain_token_or_pay_tokens_play_leader'
+                );
                 const nonConvertEffects = card.permanentEffects.filter(
-                  (e) => e.kind !== 'convert'
+                  (e) =>
+                    e.kind !== 'convert' &&
+                    e.kind !== 'convert_up_to_activation_value' &&
+                    e.kind !== 'gain_token_or_pay_tokens_play_leader'
                 );
                 const curChoice = resolvedChoices[key] ?? null;
 
@@ -735,6 +888,93 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                           );
                         })}
                       </div>
+                    ) : !isHarvest &&
+                      repeatEff &&
+                      repeatEff.kind === 'convert_up_to_activation_value' ? (
+                      (() => {
+                        const maxByVal = Math.max(0, breakdown.finalValue);
+                        let maxByRes = maxByVal;
+                        for (const [k, v] of Object.entries(repeatEff.cost)) {
+                          if (!v || v <= 0) continue;
+                          maxByRes = Math.min(
+                            maxByRes,
+                            Math.floor(
+                              Math.max(0, remainingForThisCard[k as ResourceType] ?? 0) / v
+                            )
+                          );
+                        }
+                        const curTimes = Math.max(0, curChoice ?? 0);
+                        return (
+                          <div className="flex items-center gap-1.5">
+                            <ResourceBundleIcons bundle={repeatEff.cost} size={18} compact />
+                            <ArrowRight className="w-3 h-3 text-[#7c3f0c]" />
+                            <ResourceBundleIcons bundle={repeatEff.gain} size={18} compact />
+                            <button
+                              type="button"
+                              disabled={curTimes <= 0}
+                              onClick={() =>
+                                handleSelectConvertOption(key, Math.max(0, curTimes - 1))
+                              }
+                              className="p-1 rounded bg-[#e2cca0] hover:bg-[#d6b982] border border-[#7c5a34] disabled:opacity-40"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="font-black text-xs tabular-nums min-w-[42px] text-center text-[#2b170a]">
+                              {curTimes} / {maxByVal}次
+                            </span>
+                            <button
+                              type="button"
+                              disabled={curTimes >= maxByRes}
+                              onClick={() =>
+                                handleSelectConvertOption(
+                                  key,
+                                  Math.min(maxByRes, curTimes + 1)
+                                )
+                              }
+                              className="p-1 rounded bg-[#e2cca0] hover:bg-[#d6b982] border border-[#7c5a34] disabled:opacity-40"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        );
+                      })()
+                    ) : !isHarvest &&
+                      leaderChoiceEff &&
+                      leaderChoiceEff.kind === 'gain_token_or_pay_tokens_play_leader' ? (
+                      (() => {
+                        const canPayLeader =
+                          (me.specialTokens?.length ?? 0) >= leaderChoiceEff.payTokens &&
+                          me.leaders.some((l) => l.status === 'in_hand');
+                        return (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectConvertOption(key, 0)}
+                              className={`px-2 py-1 rounded-md border text-[11px] font-black inline-flex items-center gap-1 ${
+                                (curChoice ?? 0) === 0
+                                  ? 'bg-[#b86f12] border-[#452404] text-white'
+                                  : 'bg-[#efe0bd] border-[#9e7c4c] text-[#3a2210]'
+                              }`}
+                            >
+                              <SpecialTokenIcon size={16} />
+                              <span>+1 代幣</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canPayLeader}
+                              onClick={() => handleSelectConvertOption(key, 1)}
+                              className={`px-2 py-1 rounded-md border text-[11px] font-black inline-flex items-center gap-1 ${
+                                curChoice === 1
+                                  ? 'bg-[#b86f12] border-[#452404] text-white'
+                                  : 'bg-[#efe0bd] border-[#9e7c4c] text-[#3a2210] disabled:opacity-45'
+                              }`}
+                            >
+                              <SpecialTokenIcon size={16} count={leaderChoiceEff.payTokens} />
+                              <span>➔ 免費打領袖</span>
+                            </button>
+                          </div>
+                        );
+                      })()
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         {nonConvertEffects.map((eff, idx) =>

@@ -15,6 +15,7 @@ export const DIE_LABELS: Record<DieColor, string> = {
   white: '白',
   orange: '橘',
   neutral: '中立',
+  brown: '棕',
 };
 
 export const DIE_STYLES: Record<DieColor, string> = {
@@ -22,6 +23,7 @@ export const DIE_STYLES: Record<DieColor, string> = {
   white: 'bg-stone-100 text-stone-900 border-stone-400',
   orange: 'bg-orange-500 text-white border-orange-300',
   neutral: 'bg-stone-600 text-stone-100 border-stone-400 border-dashed',
+  brown: 'bg-amber-900 text-amber-100 border-amber-500',
 };
 
 export const PLAYER_COLOR_BADGE: Record<PlayerColor, string> = {
@@ -29,6 +31,7 @@ export const PLAYER_COLOR_BADGE: Record<PlayerColor, string> = {
   blue: 'bg-blue-600 text-white border-blue-400',
   green: 'bg-emerald-600 text-white border-emerald-400',
   yellow: 'bg-amber-500 text-stone-950 border-amber-300',
+  pink: 'bg-pink-600 text-white border-pink-400',
 };
 
 export const TOWER_THEME: Record<

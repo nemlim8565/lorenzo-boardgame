@@ -169,6 +169,8 @@ export const App: React.FC = () => {
   );
   const [numPlayers, setNumPlayers] = useState<number>(4);
   const [useAdvancedRules, setUseAdvancedRules] = useState<boolean>(true);
+  const [useHousesOfRenaissance, setUseHousesOfRenaissance] =
+    useState<boolean>(false);
   const [joinMatchId, setJoinMatchId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('join')?.trim() ?? '';
@@ -317,7 +319,11 @@ export const App: React.FC = () => {
     try {
       const { matchID } = await lobbyClient.createMatch(LORENZO_GAME_NAME, {
         numPlayers,
-        setupData: { useAdvancedRules, startInLobby: true },
+        setupData: {
+          useAdvancedRules: useAdvancedRules || useHousesOfRenaissance || numPlayers === 5,
+          useHousesOfRenaissance: useHousesOfRenaissance || numPlayers === 5,
+          startInLobby: true,
+        },
       });
       const { playerCredentials } = await lobbyClient.joinMatch(
         LORENZO_GAME_NAME,
@@ -619,12 +625,18 @@ export const App: React.FC = () => {
                     <Users className="w-3.5 h-3.5 shrink-0" />
                     遊玩人數
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[2, 3, 4].map((n) => (
+                  <div className="grid grid-cols-4 gap-2">
+                    {[2, 3, 4, 5].map((n) => (
                       <button
                         key={n}
                         type="button"
-                        onClick={() => setNumPlayers(n)}
+                        onClick={() => {
+                          setNumPlayers(n);
+                          if (n === 5) {
+                            setUseHousesOfRenaissance(true);
+                            setUseAdvancedRules(true);
+                          }
+                        }}
                         className={`h-10 rounded-lg border-2 text-sm font-extrabold transition flex items-center justify-center ${
                           numPlayers === n
                             ? 'bg-[#c9881b] text-white border-[#4a2b06]'
@@ -640,14 +652,18 @@ export const App: React.FC = () => {
                 <div className="space-y-1.5">
                   <label className="h-4 leading-4 text-xs font-bold text-[#614223] flex items-center gap-1">
                     <Crown className="w-3.5 h-3.5 shrink-0 text-[#a46b14]" />
-                    遊戲模式
+                    遊戲模式與擴充
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setUseAdvancedRules(false)}
-                      className={`py-1.5 px-2 rounded-lg border-2 text-xs font-extrabold transition ${
-                        !useAdvancedRules
+                      disabled={numPlayers === 5}
+                      onClick={() => {
+                        setUseAdvancedRules(false);
+                        setUseHousesOfRenaissance(false);
+                      }}
+                      className={`py-1.5 px-1.5 rounded-lg border-2 text-xs font-extrabold transition disabled:opacity-45 ${
+                        !useAdvancedRules && !useHousesOfRenaissance
                           ? 'bg-[#c9881b] text-white border-[#4a2b06]'
                           : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
                       }`}
@@ -656,14 +672,32 @@ export const App: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setUseAdvancedRules(true)}
-                      className={`py-1.5 px-2 rounded-lg border-2 text-xs font-extrabold transition ${
-                        useAdvancedRules
+                      disabled={numPlayers === 5}
+                      onClick={() => {
+                        setUseAdvancedRules(true);
+                        setUseHousesOfRenaissance(false);
+                      }}
+                      className={`py-1.5 px-1.5 rounded-lg border-2 text-xs font-extrabold transition disabled:opacity-45 ${
+                        useAdvancedRules && !useHousesOfRenaissance
                           ? 'bg-[#7c2d12] text-[#fde68a] border-[#3b1506]'
                           : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
                       }`}
                     >
                       進階版
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseAdvancedRules(true);
+                        setUseHousesOfRenaissance(true);
+                      }}
+                      className={`py-1.5 px-1.5 rounded-lg border-2 text-xs font-extrabold transition ${
+                        useHousesOfRenaissance
+                          ? 'bg-[#581c87] text-[#fef08a] border-[#2e1065]'
+                          : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
+                      }`}
+                    >
+                      家族擴充
                     </button>
                   </div>
                 </div>

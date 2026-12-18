@@ -59,6 +59,11 @@ export const COUNCIL_PRIVILEGE_OPTIONS: Record<
     label: '1 信仰點數',
     reward: { faith: 1 },
   },
+  special_token: {
+    id: 'special_token',
+    label: '1 個特殊代幣',
+    reward: {},
+  },
 };
 
 export const DEFAULT_PERSONAL_BONUS_TILE: PersonalBonusTile = {

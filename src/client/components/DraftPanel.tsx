@@ -12,6 +12,7 @@ import {
 import { getCardById } from '../../engine/cards';
 import { RESOURCE_LABELS } from '../../engine/mockCards';
 import { simulateAction } from '../../engine/simulator';
+import { getSpecialTokenById } from '../../engine/specialTokens';
 import type {
   ActionDraft,
   CardDefinition,
@@ -25,6 +26,7 @@ import {
   FamilyPawn,
   ResourceBundleIcons,
   ResourceIcon,
+  SpecialTokenIcon,
 } from './icons/GameIcons';
 import { formatResourceBundle } from './uiHelpers';
 
@@ -44,15 +46,19 @@ const TOWER_NAME: Record<string, string> = {
   character: '角色高塔',
   building: '建築高塔',
   venture: '投資高塔',
+  special: '特殊高塔',
 };
 
 function getTargetTitle(G: GameState, draft: ActionDraft): string {
   const { target } = draft;
   switch (target.type) {
     case 'tower': {
-      const cardId = G.towers[target.color][target.floor - 1]?.cardId;
+      const cardId =
+        target.color === 'special'
+          ? G.specialTower?.[target.floor - 1]?.cardId
+          : G.towers[target.color][target.floor - 1]?.cardId;
       const card = cardId ? getCardById(cardId) : undefined;
-      return `${TOWER_NAME[target.color]} ${target.floor}F${
+      return `${TOWER_NAME[target.color] ?? '高塔'} ${target.floor}F${
         card ? ` · ${card.name}` : ''
       }`;
     }
@@ -64,6 +70,8 @@ function getTargetTitle(G: GameState, draft: ActionDraft): string {
       return `市集第 ${target.slotIndex + 1} 格`;
     case 'council':
       return '議會宮殿';
+    case 'leader_space':
+      return `領袖專屬行動格`;
   }
 }
 
@@ -162,13 +170,16 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
     draft.target.type === 'tower'
       ? (() => {
           const cid =
-            G.towers[draft.target.color][draft.target.floor - 1]?.cardId;
+            draft.target.color === 'special'
+              ? G.specialTower?.[draft.target.floor - 1]?.cardId
+              : G.towers[draft.target.color][draft.target.floor - 1]?.cardId;
           return cid ? getCardById(cid) : undefined;
         })()
       : undefined;
 
   const hasDualVentureCost = Boolean(
     targetCard &&
+      targetCard.ventureCostMode !== 'both' &&
       targetCard.cost &&
       Object.values(targetCard.cost).some((v) => v && v > 0) &&
       targetCard.militaryRequirement !== undefined &&
@@ -409,6 +420,103 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* #141 雙費擇一：以資源支付 或 以特殊代幣支付 */}
+              {targetCard.specialTokenCostMode === 'either' &&
+                targetCard.specialTokenCost &&
+                targetCard.specialTokenCost > 0 && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeDraft({
+                          ...draft,
+                          specialTokenCostChoice: 'resource',
+                          selectedSpecialTokenIndices: undefined,
+                        })
+                      }
+                      className={`px-2 py-1.5 rounded border text-[11px] font-extrabold ${
+                        (draft.specialTokenCostChoice ?? 'resource') === 'resource'
+                          ? 'bg-[#57227d] border-[#2e104d] text-white'
+                          : 'bg-[#efe0bd] border-[#8b6840] text-[#3a2210]'
+                      }`}
+                    >
+                      資源：{formatResourceBundle(targetCard.cost)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeDraft({
+                          ...draft,
+                          specialTokenCostChoice: 'tokens',
+                        })
+                      }
+                      className={`px-2 py-1.5 rounded border text-[11px] font-extrabold inline-flex items-center justify-center gap-1 ${
+                        draft.specialTokenCostChoice === 'tokens'
+                          ? 'bg-[#57227d] border-[#2e104d] text-white'
+                          : 'bg-[#efe0bd] border-[#8b6840] text-[#3a2210]'
+                      }`}
+                    >
+                      <SpecialTokenIcon size={16} />
+                      <span>付 {targetCard.specialTokenCost} 特殊代幣</span>
+                    </button>
+                  </div>
+                )}
+
+              {/* 支付特殊代幣自選介面（#127 或 #141 選代幣支付） */}
+              {targetCard.specialTokenCost &&
+                targetCard.specialTokenCost > 0 &&
+                (targetCard.specialTokenCostMode !== 'either' ||
+                  draft.specialTokenCostChoice === 'tokens') &&
+                (me.specialTokens?.length ?? 0) > 0 && (
+                  <div className="rounded-lg bg-[#efe0bd] border border-[#b99558] p-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-black text-[#5c3010]">
+                      <span>
+                        選擇要支付的 {targetCard.specialTokenCost} 個特殊代幣
+                      </span>
+                      <span className="text-[10px] text-[#7c3f0c]">
+                        已選 {draft.selectedSpecialTokenIndices?.length ?? 0}/
+                        {targetCard.specialTokenCost}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                      {(me.specialTokens ?? []).map((tid, idx) => {
+                        const chosen = (
+                          draft.selectedSpecialTokenIndices ?? []
+                        ).includes(idx);
+                        const def = getSpecialTokenById(tid);
+                        return (
+                          <button
+                            key={`${tid}_${idx}`}
+                            type="button"
+                            onClick={() => {
+                              const prev = draft.selectedSpecialTokenIndices ?? [];
+                              let next: number[];
+                              if (chosen) {
+                                next = prev.filter((i) => i !== idx);
+                              } else if (prev.length >= targetCard.specialTokenCost!) {
+                                next = [...prev.slice(1), idx];
+                              } else {
+                                next = [...prev, idx];
+                              }
+                              onChangeDraft({
+                                ...draft,
+                                selectedSpecialTokenIndices: next,
+                              });
+                            }}
+                            className={`px-2 py-1 rounded border text-[10.5px] font-bold transition ${
+                              chosen
+                                ? 'bg-[#7c2d12] border-[#fde047] text-white'
+                                : 'bg-[#fbf1da] border-[#a67c3d] text-[#2b170a] hover:bg-[#f2dfba]'
+                            }`}
+                          >
+                            {def?.description ?? tid}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
               {sim.flexibleDiscountPool &&
                 sim.flexibleDiscountPool.length > 0 && (

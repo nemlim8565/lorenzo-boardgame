@@ -356,8 +356,8 @@ export const ResourceIcon: React.FC<
               x="22"
               y="27.5"
               textAnchor="middle"
-              fill="#fffdf5"
-              fontSize="18.5"
+              fill={String(value).startsWith('-') ? '#fecaca' : '#fffdf5'}
+              fontSize={String(value).length >= 2 ? '16' : '18.5'}
               fontWeight="900"
               style={NUM_STROKE_STYLE}
             >
@@ -538,7 +538,7 @@ export const DifferentPrivilegesIcon: React.FC<{
 );
 
 // 原版桌遊收成符號：綠色圓徽 ＋ 經典彎月銀刃伐木斧頭（輪廓銳利、零微小文字！）
-export const HarvestIcon: React.FC<IconProps & { value?: number }> = ({
+export const HarvestIcon: React.FC<IconProps & { value?: number | string }> = ({
   size = 28,
   className = '',
   value,
@@ -610,7 +610,7 @@ export const HarvestIcon: React.FC<IconProps & { value?: number }> = ({
 );
 
 // 原版桌遊生產符號：橘黃色立體工匠齒輪（數字置中於核心，零微小文字！）
-export const ProductionIcon: React.FC<IconProps & { value?: number }> = ({
+export const ProductionIcon: React.FC<IconProps & { value?: number | string }> = ({
   size = 28,
   className = '',
   value,
@@ -957,6 +957,14 @@ const PLAYER_PAWN_PALETTE: Record<
     stroke: '#422006',
     glow: 'rgba(250,204,21,0.55)',
   },
+  pink: {
+    topRim: '#f472b6',
+    side: '#d9468f',
+    sideDark: '#9d174d',
+    highlight: '#fbcfe8',
+    stroke: '#500724',
+    glow: 'rgba(217,70,143,0.55)',
+  },
 };
 
 const NEUTRAL_WOOD_PALETTE = {
@@ -990,6 +998,11 @@ const DIE_CAP_THEME: Record<
     cap: '#efe0be',
     capStroke: '#5c3c1b',
     pip: '#2b170a',
+  },
+  brown: {
+    cap: '#6b4226',
+    capStroke: '#2b1508',
+    pip: '#fde68a',
   },
 };
 
@@ -1182,3 +1195,395 @@ export const FamilyPawn: React.FC<{
     </div>
   );
 };
+
+/**
+ * 《文藝復興家族》特殊代幣原創 SVG 圖示（深炭灰金屬圓幣 ＋ 銀灰鑰匙孔紋章，對應 PDF 第 15/17 頁）
+ */
+export const SpecialTokenIcon: React.FC<{
+  size?: number;
+  count?: number;
+  className?: string;
+}> = ({ size = 24, count, className = '' }) => (
+  <span
+    className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
+    style={{ width: size, height: size }}
+  >
+    <svg viewBox="0 0 32 32" width={size} height={size} className="drop-shadow-sm">
+      <circle cx="16" cy="16" r="14.5" fill="#2c2a29" stroke="#d4af37" strokeWidth="1.8" />
+      <circle cx="16" cy="16" r="11.2" fill="#3f3b38" stroke="#9ca3af" strokeWidth="1" />
+      {/* 文藝復興鑰匙孔紋章輪廓 */}
+      <circle cx="16" cy="12.5" r="4" fill="#d1d5db" stroke="#1c1917" strokeWidth="1.2" />
+      <path
+        d="M13.6 15.6 L18.4 15.6 L19.8 23.2 L12.2 23.2 Z"
+        fill="#d1d5db"
+        stroke="#1c1917"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="16" cy="12.5" r="1.5" fill="#1c1917" />
+    </svg>
+    {count !== undefined && (
+      <span
+        className="absolute -bottom-0.5 -right-1 font-black leading-none text-white"
+        style={{
+          fontSize: Math.max(10, Math.round(size * 0.44)),
+          textShadow: '0 1px 2px #000, 0 0 3px #000',
+        }}
+      >
+        {count}
+      </span>
+    )}
+  </span>
+);
+
+/**
+ * 《文藝復興家族》家族紋章盾旗原創 SVG（依各家族代表雙色繪製燕尾旗幟）
+ */
+export const FamilyCrestIcon: React.FC<{
+  accentColor: string;
+  secondaryColor: string;
+  size?: number;
+  className?: string;
+}> = ({ accentColor, secondaryColor, size = 22, className = '' }) => (
+  <svg
+    viewBox="0 0 28 32"
+    width={size}
+    height={Math.round(size * 1.14)}
+    className={`shrink-0 drop-shadow-sm ${className}`}
+  >
+    <path
+      d="M4 3 H24 V27 L14 22 L4 27 Z"
+      fill={accentColor}
+      stroke="#2b170a"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+    <path d="M14 4 L22 12 L14 20 L6 12 Z" fill={secondaryColor} opacity="0.92" />
+    <circle cx="14" cy="12" r="3" fill={accentColor} stroke="#fffbeb" strokeWidth="1" />
+  </svg>
+);
+
+/**
+ * 《文藝復興家族》領袖卡迷你原創 SVG 圖示（深棕冠頂羊皮紙卡＋金色皇冠，支援 draw / free / played / ignore_req）
+ */
+export const LeaderCardMiniIcon: React.FC<{
+  size?: number;
+  badge?: string;
+  mode?: 'default' | 'draw' | 'free' | 'ignore_req';
+  className?: string;
+}> = ({ size = 26, badge, mode = 'default', className = '' }) => {
+  const w = Math.round(size * 0.82);
+  return (
+    <span
+      className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
+      style={{ width: w, height: size }}
+    >
+      <svg
+        viewBox="0 0 28 34"
+        width={w}
+        height={size}
+        className="overflow-visible drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.4)]"
+        aria-label="領袖卡"
+      >
+        <rect
+          x="2"
+          y="2"
+          width="24"
+          height="30"
+          rx="3.5"
+          fill="#f6ebd0"
+          stroke={mode === 'free' ? '#d97706' : '#3a2210'}
+          strokeWidth="2.2"
+        />
+        <rect x="3.2" y="3.2" width="21.6" height="8.5" rx="2" fill="#5c361a" />
+        {/* 金色皇冠 */}
+        <path
+          d="M7 22 L8.5 14.5 L12 18 L14 13 L16 18 L19.5 14.5 L21 22 Z"
+          fill="#facc15"
+          stroke="#451a03"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <rect x="7" y="23" width="14" height="2.4" rx="1" fill="#b45309" />
+        {mode === 'free' && (
+          <g transform="translate(15, -3)">
+            <circle cx="6" cy="6" r="6" fill="#16a34a" stroke="#fffbeb" strokeWidth="1.5" />
+            <path
+              d="M3.5 6.2 L5.3 8 L8.8 4.2"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+        )}
+        {mode === 'ignore_req' && (
+          <g transform="translate(13, 18)">
+            <circle cx="7" cy="7" r="7.5" fill="#dc2626" stroke="#fffbeb" strokeWidth="1.5" />
+            <text
+              x="7"
+              y="10.2"
+              textAnchor="middle"
+              fill="#ffffff"
+              fontSize="9.5"
+              fontWeight="900"
+            >
+              -1
+            </text>
+          </g>
+        )}
+        {mode === 'draw' && (
+          <g transform="translate(14, -3)">
+            <circle cx="6.5" cy="6.5" r="6.5" fill="#2563eb" stroke="#fffbeb" strokeWidth="1.5" />
+            <path
+              d="M6.5 3.5 V9.5 M3.5 6.5 H9.5"
+              stroke="#ffffff"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+      </svg>
+      {badge && (
+        <span
+          className="absolute -bottom-1 -right-1 font-black leading-none text-white"
+          style={{
+            fontSize: Math.max(10, Math.round(size * 0.42)),
+            textShadow: '0 1px 2px #000, 0 0 3px #000',
+          }}
+        >
+          {badge}
+        </span>
+      )}
+    </span>
+  );
+};
+
+/**
+ * 《文藝復興家族》上限條件標示器（MAX ≤N 或 0 禁止斜線，用於新領袖打出條件）
+ */
+export const MaxLimitWrap: React.FC<{
+  maxValue: number;
+  children: React.ReactNode;
+  title?: string;
+}> = ({ maxValue, children, title }) => (
+  <span
+    className="relative inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-[#b91c1c]/80 bg-[#fee2e2]/80 shadow-inner"
+    title={title ?? `上限最多 ${maxValue}`}
+  >
+    <span className="text-[10px] font-black leading-none text-[#991b1b] tracking-tight">
+      {maxValue === 0 ? '0' : `≤${maxValue}`}
+    </span>
+    <span className="inline-flex items-center gap-0.5">{children}</span>
+  </span>
+);
+
+/**
+ * 《文藝復興家族》四色扇形全發展卡圖示（用於「總發展卡數 N」與「從基礎棄牌堆免費拿卡」）
+ * 若指定 onlyColor（如 #132 僅限投資卡），則顯示該專屬顏色的單色發展卡＋迴轉箭頭
+ */
+const SINGLE_CARD_FILL: Record<CardColor, { fill: string; stroke: string }> = {
+  territory: { fill: '#2d7a46', stroke: '#182b1d' },
+  character: { fill: '#2563a6', stroke: '#132540' },
+  building: { fill: '#c9881b', stroke: '#452806' },
+  venture: { fill: '#6e3299', stroke: '#2c1042' },
+};
+
+export const AllColorsCardIcon: React.FC<{
+  size?: number;
+  count?: number;
+  discarded?: boolean;
+  onlyColor?: CardColor;
+  className?: string;
+}> = ({ size = 26, count, discarded = false, onlyColor, className = '' }) => (
+  <span
+    className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
+    style={{ width: Math.round(size * 1.15), height: size }}
+  >
+    <svg
+      viewBox="0 0 40 34"
+      width={Math.round(size * 1.15)}
+      height={size}
+      className="overflow-visible drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.4)]"
+      aria-label={discarded ? '基礎棄牌堆發展卡' : '任意顏色發展卡'}
+    >
+      {onlyColor ? (
+        <rect
+          x="10"
+          y="4"
+          width="18"
+          height="26"
+          rx="2.5"
+          fill={SINGLE_CARD_FILL[onlyColor].fill}
+          stroke={SINGLE_CARD_FILL[onlyColor].stroke}
+          strokeWidth="2"
+        />
+      ) : (
+        <>
+          <rect x="2" y="7" width="13" height="20" rx="2" fill="#2d7a46" stroke="#182b1d" strokeWidth="1.6" transform="rotate(-14 8 17)" />
+          <rect x="9" y="5" width="13" height="20" rx="2" fill="#2563a6" stroke="#132540" strokeWidth="1.6" transform="rotate(-5 15 15)" />
+          <rect x="17" y="5" width="13" height="20" rx="2" fill="#c9881b" stroke="#452806" strokeWidth="1.6" transform="rotate(6 23 15)" />
+          <rect x="24" y="7" width="13" height="20" rx="2" fill="#6e3299" stroke="#2c1042" strokeWidth="1.6" transform="rotate(15 30 17)" />
+        </>
+      )}
+      {count !== undefined && (
+        <text
+          x="20"
+          y="23"
+          textAnchor="middle"
+          fill="#fffdf5"
+          fontSize="16"
+          fontWeight="900"
+          style={NUM_STROKE_STYLE}
+        >
+          {count}
+        </text>
+      )}
+      {discarded && (
+        <g transform="translate(22, 16)">
+          <circle cx="8" cy="8" r="8" fill="#1e293b" stroke="#fde68a" strokeWidth="1.5" />
+          <path
+            d="M4.5 9.5 C4.5 6 7 4.5 10.5 5.5 M9 3.5 L11.5 5.8 L8.8 7.6"
+            fill="none"
+            stroke="#fde047"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+    </svg>
+  </span>
+);
+
+/**
+ * 《文藝復興家族》第 5 座特殊高塔免塔稅原創 SVG 圖示（#126 秘塔守門人）
+ */
+export const SpecialTowerNoTaxIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
+  <svg
+    viewBox="0 0 42 32"
+    width={Math.round(size * 1.3)}
+    height={size}
+    className="shrink-0 overflow-visible drop-shadow-sm"
+    aria-label="第 5 特殊高塔免付 3 金錢塔稅"
+  >
+    {/* 第 5 座灰石高塔輪廓 */}
+    <path
+      d="M4 29 V9 H6 V6 H9 V9 H12 V6 H15 V9 H17 V29 Z"
+      fill="#57534e"
+      stroke="#1c1917"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    <text x="10.5" y="23" textAnchor="middle" fill="#fde68a" fontSize="11" fontWeight="900">
+      5
+    </text>
+    {/* 劃掉的 3 金錢 */}
+    <circle cx="30" cy="17" r="9.5" fill="#eab308" stroke="#451a03" strokeWidth="1.8" />
+    <text x="30" y="21.2" textAnchor="middle" fill="#451a03" fontSize="12" fontWeight="900">
+      3
+    </text>
+    <line x1="21.5" y1="25.5" x2="38.5" y2="8.5" stroke="#dc2626" strokeWidth="3" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * 《文藝復興家族》標記置於卡片／市集連動原創 SVG 圖示（#101/#106/#116/#128）
+ */
+export const SlottedTokenIcon: React.FC<{
+  size?: number;
+  variant?: 'activate' | 'market';
+}> = ({ size = 26, variant = 'activate' }) => (
+  <span className="inline-flex items-center gap-0.5 shrink-0">
+    {variant === 'market' && (
+      <svg
+        viewBox="0 0 32 28"
+        width={Math.round(size * 1.05)}
+        height={Math.round(size * 0.92)}
+        className="shrink-0 drop-shadow-sm"
+        aria-label="市集"
+      >
+        {/* 紅白條紋市集遮棚 */}
+        <path
+          d="M3 11 L7 4 H25 L29 11 Z"
+          fill="#dc2626"
+          stroke="#3b1212"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <path d="M11 4 L10 11 M16 4 V11 M21 4 L22 11" stroke="#fef3c7" strokeWidth="2.4" />
+        <rect x="6" y="11" width="20" height="14" rx="1.5" fill="#f5e6c4" stroke="#3b2312" strokeWidth="1.8" />
+        <rect x="11" y="15" width="10" height="10" fill="#92400e" />
+      </svg>
+    )}
+    <span className="inline-flex items-center justify-center p-0.5 rounded-md border-2 border-dashed border-[#b45309] bg-[#fef3c7]/80">
+      <SpecialTokenIcon size={Math.max(18, size - 4)} />
+    </span>
+  </span>
+);
+
+/**
+ * 《文藝復興家族》軍事軌躍升第 1 名原創 SVG 圖示（#139）
+ */
+export const MilitaryFirstIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
+  <svg
+    viewBox="0 0 42 32"
+    width={Math.round(size * 1.3)}
+    height={size}
+    className="shrink-0 overflow-visible drop-shadow-sm"
+    aria-label="軍事軌躍升至第 1 名"
+  >
+    <path
+      d="M12 4 L21 8 V16.5 C21 22.5 17 26.5 12 29 C7 26.5 3 22.5 3 16.5 V8 Z"
+      fill="#16a34a"
+      stroke="#14532d"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M23 18 H32 M29 13 L34 18 L29 23"
+      fill="none"
+      stroke="#b45309"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <text
+      x="35"
+      y="14"
+      textAnchor="middle"
+      fill="#fef08a"
+      fontSize="12"
+      fontWeight="900"
+      style={NUM_STROKE_STYLE}
+    >
+      1°
+    </text>
+  </svg>
+);
+
+/**
+ * 《文藝復興家族》額外免費啟動另 1 張建築／領地卡圖示（#114/#140/#144）
+ */
+export const ExtraCardActivateIcon: React.FC<{
+  size?: number;
+  targetColor: 'building' | 'territory' | 'building_or_territory';
+  count?: number;
+}> = ({ size = 24, targetColor, count = 1 }) => (
+  <span className="inline-flex items-center gap-0.5 shrink-0">
+    {targetColor === 'building_or_territory' ? (
+      <>
+        <TowerMiniIcon color="building" size={size} />
+        <span className="text-[11px] font-black text-[#6b4423]">/</span>
+        <TowerMiniIcon color="territory" size={size} />
+      </>
+    ) : (
+      <TowerMiniIcon color={targetColor} size={size} />
+    )}
+    <ImmediateLightningIcon size={Math.max(14, size - 4)} />
+    {count > 1 && (
+      <span className="text-[11px] font-black text-[#7c2d12]">×{count}</span>
+    )}
+  </span>
+);

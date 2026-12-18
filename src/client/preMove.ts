@@ -1,4 +1,5 @@
 import { getCardById } from '../engine/cards';
+import { getLeaderById } from '../engine/leaders';
 import { hasPlayableOrActivatableLeader } from '../engine/modifiers';
 import type {
   ActionDraft,
@@ -27,6 +28,7 @@ const TOWER_LABELS: Record<string, string> = {
   character: '角色高塔',
   building: '建築高塔',
   venture: '投資高塔',
+  special: '特殊高塔',
 };
 
 export function formatPreMoveTargetLabel(
@@ -35,7 +37,10 @@ export function formatPreMoveTargetLabel(
 ): string {
   switch (target.type) {
     case 'tower': {
-      const cid = G.towers[target.color]?.[target.floor - 1]?.cardId;
+      const cid =
+        target.color === 'special'
+          ? G.specialTower?.[target.floor - 1]?.cardId
+          : G.towers[target.color]?.[target.floor - 1]?.cardId;
       const card = cid ? getCardById(cid) : undefined;
       return `${TOWER_LABELS[target.color]} ${target.floor}F${
         card ? `（${card.name}）` : ''
@@ -49,6 +54,10 @@ export function formatPreMoveTargetLabel(
       return `市集第 ${target.slotIndex + 1} 格`;
     case 'council':
       return '議會宮殿';
+    case 'leader_space': {
+      const ldr = getLeaderById(target.leaderId);
+      return `領袖格：${ldr?.name ?? target.leaderId}`;
+    }
   }
 }
 

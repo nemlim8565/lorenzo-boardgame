@@ -8,12 +8,17 @@ import {
   Crown,
   Eye,
   LogOut,
+  RotateCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { getExcommunicationById } from '../../engine/excommunications';
 import { getLeaderById } from '../../engine/leaders';
-import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
+import {
+  BASIC_PERSONAL_BONUS_TILE,
+  getEffectivePersonalBonusTile,
+  getPersonalBonusTileById,
+} from '../../engine/personalBonusTiles';
 import type {
   GameState,
   LeaderDefinition,
@@ -21,12 +26,16 @@ import type {
   ResourceType,
 } from '../../engine/types';
 import {
+  AllColorsCardIcon,
   HarvestIcon,
+  MaxLimitWrap,
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
+import { ColoredRuleText } from './ColoredRuleText';
 import { WoodenTrackDisc } from './ScoreTracks';
 
 interface SetupDraftOverlayProps {
@@ -35,7 +44,7 @@ interface SetupDraftOverlayProps {
   myPlayerID: string;
   isSpectator?: boolean;
   spectatorCount?: number;
-  onSelectBonusTile: (tileId: string) => void;
+  onSelectBonusTile: (tileId: string, side?: 'advanced' | 'basic') => void;
   onPickDraftLeader: (leaderId: string) => void;
   onOpenRulebook: () => void;
   onLeave?: () => void;
@@ -70,6 +79,62 @@ export const LeaderRequirementVisual: React.FC<{ req: LeaderRequirement }> = ({
               />
             )
           )}
+        </span>
+      );
+    case 'max_resource':
+      return (
+        <MaxLimitWrap
+          maxValue={req.max}
+          title={`上限條件：最多 ${req.max}`}
+        >
+          {req.resource === 'special_token' ? (
+            <SpecialTokenIcon size={22} />
+          ) : (
+            <ResourceIcon type={req.resource} size={22} />
+          )}
+        </MaxLimitWrap>
+      );
+    case 'max_combined_resources':
+      return (
+        <MaxLimitWrap
+          maxValue={req.max}
+          title={`合計上限條件：最多 ${req.max}`}
+        >
+          {req.resources.map((res, idx) => (
+            <React.Fragment key={res}>
+              {idx > 0 && (
+                <span className="text-[10px] font-black text-[#991b1b]">+</span>
+              )}
+              <ResourceIcon type={res} size={20} />
+            </React.Fragment>
+          ))}
+        </MaxLimitWrap>
+      );
+    case 'max_card_count':
+      return (
+        <MaxLimitWrap
+          maxValue={req.max}
+          title={`發展卡上限：最多 ${req.max} 張`}
+        >
+          <TowerMiniIcon color={req.color} size={22} />
+        </MaxLimitWrap>
+      );
+    case 'total_cards':
+      return (
+        <span
+          className="inline-flex items-center"
+          title={`任意顏色發展卡合計至少 ${req.count} 張`}
+        >
+          <AllColorsCardIcon size={26} count={req.count} />
+        </span>
+      );
+    case 'special_token_count':
+      return (
+        <span
+          className="inline-flex items-center"
+          title={`持有至少 ${req.count} 個特殊代幣`}
+        >
+          <SpecialTokenIcon size={26} count={req.count} />
         </span>
       );
     case 'combined':
@@ -133,7 +198,7 @@ const LeaderDraftCard: React.FC<{
         </div>
 
         <p className="text-xs font-bold text-[#2b170a] leading-relaxed bg-[#f8eed6] border border-[#ccb07e] rounded-lg p-2.5 flex-1">
-          {effectText}
+          <ColoredRuleText text={effectText} />
         </p>
 
         <div
@@ -169,6 +234,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [stagedLeaderId, setStagedLeaderId] = useState<string | null>(null);
+  const [flippedTiles, setFlippedTiles] = useState<Record<string, boolean>>({});
   const draft = G.setupDraft;
 
   // 每輪輪抽推進或切換階段時清除本地預選，避免殘留上一輪卡片 ID
@@ -361,9 +427,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
               {/* 2. 我的個人獎勵板塊（輪抽領袖階段顯示） */}
               {draft.stage === 'LEADERS' && me && (
                 (() => {
-                  const myTile = getPersonalBonusTileById(
-                    me.personalBonusTileId
-                  );
+                  const myTile = getEffectivePersonalBonusTile(me);
                   const hItems = Object.entries(myTile.harvestGain).filter(
                     ([, v]) => v && v > 0
                   ) as [ResourceType, number][];
@@ -475,71 +539,134 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         {draft.availableBonusTileIds.map((tileId) => {
-                          const tile = getPersonalBonusTileById(tileId);
+                          const advTile = getPersonalBonusTileById(tileId);
+                          const isFlipped = Boolean(flippedTiles[tileId]);
+                          const shownTile = isFlipped
+                            ? BASIC_PERSONAL_BONUS_TILE
+                            : advTile;
                           const harvestItems = Object.entries(
-                            tile.harvestGain
+                            shownTile.harvestGain
                           ).filter(([, v]) => v && v > 0) as [
                             ResourceType,
                             number,
                           ][];
                           const prodItems = Object.entries(
-                            tile.productionGain
+                            shownTile.productionGain
                           ).filter(([, v]) => v && v > 0) as [
                             ResourceType,
                             number,
                           ][];
 
+                          const toggleFlip = (e: React.MouseEvent) => {
+                            e.stopPropagation();
+                            setFlippedTiles((prev) => ({
+                              ...prev,
+                              [tileId]: !prev[tileId],
+                            }));
+                          };
+
                           return (
-                            <motion.button
+                            <motion.div
                               key={tileId}
-                              type="button"
-                              disabled={!isMyPick}
                               whileHover={isMyPick ? { y: -4 } : undefined}
-                              onClick={() => onSelectBonusTile(tileId)}
                               className={`parchment-card rounded-xl p-3 flex flex-col gap-3 text-left transition ${
                                 isMyPick
-                                  ? 'cursor-pointer hover:ring-3 hover:ring-[#facc15]'
-                                  : 'opacity-80 cursor-not-allowed'
+                                  ? 'hover:ring-3 hover:ring-[#facc15]'
+                                  : 'opacity-80'
                               }`}
                             >
-                              <div className="text-center font-black text-sm text-[#2b170a] border-b border-[#bfa06e] pb-1.5">
-                                {tile.name}
+                              <div className="flex items-center justify-between gap-1 border-b border-[#bfa06e] pb-1.5">
+                                <span className="font-black text-sm text-[#2b170a] truncate">
+                                  {advTile.name}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${
+                                    isFlipped
+                                      ? 'bg-[#64748b] text-white'
+                                      : 'bg-[#b45309] text-[#fef3c7]'
+                                  }`}
+                                >
+                                  {isFlipped ? '基礎面' : '進階面'}
+                                </span>
                               </div>
 
-                              <div className="rounded-lg border border-[#23633a]/60 bg-[#e4efe0] p-2.5 flex items-center justify-between gap-2">
-                                <HarvestIcon size={36} />
-                                <div className="flex items-center gap-1.5">
-                                  {harvestItems.map(([res, val]) => (
-                                    <ResourceIcon
-                                      key={res}
-                                      type={res}
-                                      value={val}
-                                      size={30}
-                                    />
-                                  ))}
+                              <motion.div
+                                key={`${tileId}-${isFlipped ? 'basic' : 'adv'}`}
+                                initial={{ rotateY: 90, opacity: 0.4 }}
+                                animate={{ rotateY: 0, opacity: 1 }}
+                                transition={{ duration: 0.25 }}
+                                onClick={toggleFlip}
+                                title="點擊板塊可翻轉切換進階面／基礎面"
+                                className="space-y-2.5 cursor-pointer"
+                              >
+                                <div className="rounded-lg border border-[#23633a]/60 bg-[#e4efe0] p-2.5 flex items-center justify-between gap-2">
+                                  <HarvestIcon size={36} />
+                                  <div className="flex items-center gap-1.5">
+                                    {harvestItems.map(([res, val]) => (
+                                      <ResourceIcon
+                                        key={res}
+                                        type={res}
+                                        value={val}
+                                        size={30}
+                                      />
+                                    ))}
+                                  </div>
                                 </div>
-                              </div>
 
-                              <div className="rounded-lg border border-[#945e14]/60 bg-[#f6e8cb] p-2.5 flex items-center justify-between gap-2">
-                                <ProductionIcon size={36} />
-                                <div className="flex items-center gap-1.5">
-                                  {prodItems.map(([res, val]) => (
-                                    <ResourceIcon
-                                      key={res}
-                                      type={res}
-                                      value={val}
-                                      size={30}
-                                    />
-                                  ))}
+                                <div className="rounded-lg border border-[#945e14]/60 bg-[#f6e8cb] p-2.5 flex items-center justify-between gap-2">
+                                  <ProductionIcon size={36} />
+                                  <div className="flex items-center gap-1.5">
+                                    {prodItems.map(([res, val]) => (
+                                      <ResourceIcon
+                                        key={res}
+                                        type={res}
+                                        value={val}
+                                        size={30}
+                                      />
+                                    ))}
+                                  </div>
                                 </div>
-                              </div>
+                              </motion.div>
 
-                              {isMyPick && (
-                                <div className="text-center py-1.5 rounded-lg bg-[#15803d] text-white text-xs font-black">
-                                  選擇此板塊
+                              {isMyPick ? (
+                                <div className="flex items-center gap-1.5 mt-auto">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onSelectBonusTile(
+                                        tileId,
+                                        isFlipped ? 'basic' : 'advanced'
+                                      )
+                                    }
+                                    className="flex-1 text-center py-1.5 rounded-lg bg-[#15803d] hover:bg-[#166534] text-white text-xs font-black transition cursor-pointer"
+                                  >
+                                    選擇此板塊
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={toggleFlip}
+                                    title={
+                                      isFlipped
+                                        ? '翻回進階面（正面）'
+                                        : '翻至基礎面（反面：收成 1木1石1僕 / 生產 2金1軍）'
+                                    }
+                                    className="px-2 py-1.5 rounded-lg bg-[#e5d1a6] hover:bg-[#d8be88] border border-[#8f6c3d] text-[#3a2210] text-xs font-black inline-flex items-center gap-1 transition cursor-pointer shrink-0"
+                                  >
+                                    <RotateCw className="w-3.5 h-3.5" />
+                                    <span>翻面</span>
+                                  </button>
                                 </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={toggleFlip}
+                                  className="w-full py-1 rounded-lg bg-[#e5d1a6] hover:bg-[#d8be88] border border-[#a68352] text-[#3a2210] text-[11px] font-black inline-flex items-center justify-center gap-1 transition cursor-pointer mt-auto"
+                                >
+                                  <RotateCw className="w-3 h-3" />
+                                  <span>翻面預覽（{isFlipped ? '基礎面' : '進階面'}）</span>
+                                </button>
                               )}
-                            </motion.button>
+                            </motion.div>
                           );
                         })}
                       </div>

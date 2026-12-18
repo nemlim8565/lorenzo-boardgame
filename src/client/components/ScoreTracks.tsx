@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Bot, ChevronRight, Crown, Users } from 'lucide-react';
 import type { GameState, PlayerColor, PlayerState } from '../../engine/types';
-import { Die3D, ResourceIcon, TowerMiniIcon } from './icons/GameIcons';
+import {
+  Die3D,
+  ResourceIcon,
+  SpecialTokenIcon,
+  TowerMiniIcon,
+} from './icons/GameIcons';
 
 // 3D 木質玩家圓盤配色（純色高對比立體木片，多人堆疊時邊緣清楚可辨）
 const DISC_THEME: Record<
@@ -28,6 +33,11 @@ const DISC_THEME: Record<
     top: 'from-[#fde047] via-[#eab308] to-[#ca8a04]',
     rim: '#713f12',
     dot: 'bg-[#eab308] border-[#713f12]',
+  },
+  pink: {
+    top: 'from-[#f472b6] via-[#d9468f] to-[#be185d]',
+    rim: '#831843',
+    dot: 'bg-[#d9468f] border-[#831843]',
   },
 };
 
@@ -496,7 +506,40 @@ export const DicePanel: React.FC<{ G: GameState }> = ({ G }) => (
 );
 
 /**
- * 左上角整合欄：上方醒目玩家狀態列表 ＋ 勝利點數統計面板 ＋ 本輪三顆立體骰子
+ * 《文藝復興家族》左側特殊代幣供應池面板（顯示剩餘可抽取數量與棄置數）
+ */
+export const SpecialTokenPoolPanel: React.FC<{ G: GameState }> = ({ G }) => {
+  if (!G.settings.useHousesOfRenaissance) return null;
+  const remaining = G.specialTokenDeck?.length ?? 0;
+  const discarded = G.specialTokenDiscard?.length ?? 0;
+  return (
+    <section
+      className="rounded-xl overflow-hidden shadow-xl border-2 border-[#3b2414]"
+      title="特殊代幣公共供應池：牌庫抽空時會自動將棄置代幣重洗補回"
+    >
+      <div className="bg-gradient-to-b from-[#3d3935] to-[#262320] text-[#fde68a] px-2.5 py-1 border-b border-[#1c1917] flex items-center justify-between">
+        <span className="text-[11px] font-black tracking-wide">特殊代幣池</span>
+        {discarded > 0 && (
+          <span className="text-[10px] font-bold text-[#d6d3d1]">
+            棄 {discarded}
+          </span>
+        )}
+      </div>
+      <div className="bg-[#ebd9b3] px-3 py-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <SpecialTokenIcon size={28} />
+          <span className="text-xs font-extrabold text-[#4a2e14]">剩餘可拿</span>
+        </div>
+        <span className="text-lg font-black text-[#2b170a] tabular-nums">
+          {remaining}
+        </span>
+      </div>
+    </section>
+  );
+};
+
+/**
+ * 左上角整合欄：本輪三顆立體骰子 ＋ 玩家狀態列表 ＋ 勝利點數統計面板 ＋（擴充）特殊代幣供應池
  */
 export const LeftHudColumn: React.FC<{
   G: GameState;
@@ -513,6 +556,7 @@ export const LeftHudColumn: React.FC<{
       onToggleOpponentPanel={onToggleOpponentPanel}
     />
     <VictoryScorePanel G={G} myPlayerID={myPlayerID} />
+    <SpecialTokenPoolPanel G={G} />
   </aside>
 );
 

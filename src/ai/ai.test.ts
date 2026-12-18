@@ -10,15 +10,21 @@ import {
   endTurnAfterMainAction,
   passUnplayableTurn,
   pickDraftLeader,
+  placeAuctionBid,
   placeWorker,
   playLeader,
+  redeemSpecialToken,
   registerBotProfile,
   resolveBonusHarvest,
   resolveBonusProduction,
   resolveBonusTowerAction,
+  resolveFreePlayLeader,
+  resolveGonzagaRoundEndTake,
+  resolveHorPendingAction,
   resolveVaticanDecision,
   selectPersonalBonusTile,
   unregisterBotSeat,
+  useEsteExchange,
 } from '../engine/reducers';
 import type { BotConfig, GameState } from '../engine/types';
 import { LorenzoGame } from '../game/lorenzoGame';
@@ -80,6 +86,18 @@ function applyBotCommand(
       return passUnplayableTurn(state, botId, rng);
     case 'endTurnAfterMainAction':
       return endTurnAfterMainAction(state, botId, rng);
+    case 'placeAuctionBid':
+      return placeAuctionBid(state, botId, cmd.args[0], cmd.args[1], rng);
+    case 'redeemSpecialToken':
+      return redeemSpecialToken(state, botId, cmd.args[0], cmd.args[1] ?? 0, rng);
+    case 'useEsteExchange':
+      return useEsteExchange(state, botId);
+    case 'resolveFreePlayLeader':
+      return resolveFreePlayLeader(state, botId, cmd.args[0], cmd.args[1], rng);
+    case 'resolveGonzagaRoundEndTake':
+      return resolveGonzagaRoundEndTake(state, botId, cmd.args[0], rng);
+    case 'resolveHorPendingAction':
+      return resolveHorPendingAction(state, botId, cmd.args[0], rng);
   }
 }
 
@@ -87,6 +105,7 @@ function simulateFullBotMatch(options: {
   seed: number;
   configs: Record<string, BotConfig>;
   useAdvancedRules: boolean;
+  useHousesOfRenaissance?: boolean;
   usePlayerView?: boolean;
 }): {
   state: GameState;
@@ -99,7 +118,10 @@ function simulateFullBotMatch(options: {
   let state = createInitialState({
     matchId: `sim-${options.seed}`,
     playerIds,
-    settings: { useAdvancedRules: options.useAdvancedRules },
+    settings: {
+      useAdvancedRules: options.useAdvancedRules,
+      useHousesOfRenaissance: options.useHousesOfRenaissance,
+    },
     randomizeTurnOrder: true,
     rng,
   });
@@ -568,5 +590,39 @@ describe('Phase 4B：100 場全自動 Bot-vs-Bot 壓力測試與強度梯度驗�
       expect(getCardById(ALL_CARDS[0].id)).toBeDefined();
     },
     30000
+  );
+
+  it(
+    'Phase H5：5 人全自動《文藝復興家族》擴充 20 場壓力測試（含拍賣、特殊高塔、適應板塊、特殊代幣與 playerView 遮罩，0 卡死 0 非法步）',
+    () => {
+      const totalHorMatches = 20;
+      let completed = 0;
+      let invalidTotal = 0;
+
+      for (let i = 0; i < totalHorMatches; i++) {
+        const res = simulateFullBotMatch({
+          seed: 9000 + i * 17,
+          useAdvancedRules: true,
+          useHousesOfRenaissance: true,
+          usePlayerView: i % 2 === 0,
+          configs: {
+            '0': { difficulty: 'hard', archetype: 'balanced' },
+            '1': { difficulty: 'standard', archetype: 'territory' },
+            '2': { difficulty: 'standard', archetype: 'building' },
+            '3': { difficulty: 'standard', archetype: 'character_venture' },
+            '4': { difficulty: 'easy', archetype: 'faith' },
+          },
+        });
+        expect(res.state.phase).toBe('GAME_OVER');
+        expect(res.state.finalScores).toHaveLength(5);
+        expect(res.invalidMoves).toBe(0);
+        invalidTotal += res.invalidMoves;
+        completed += 1;
+      }
+
+      expect(completed).toBe(totalHorMatches);
+      expect(invalidTotal).toBe(0);
+    },
+    45000
   );
 });
