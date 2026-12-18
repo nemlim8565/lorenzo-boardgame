@@ -812,7 +812,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-rose-100 border-2 border-[#8c1d18]/60 text-xs font-black text-[#7f1d1d] inline-flex items-center gap-1.5 transition"
                     >
                       <Undo2 className="w-3.5 h-3.5" />
-                      {G.canUndoMainAction ? 'Undo' : '放棄'}
+                      {G.canUndoMainAction ? '取消（復原）' : '取消'}
                     </button>
 
                     <button
@@ -850,8 +850,8 @@ export const Modals: React.FC<ModalsProps> = ({
                   <Undo2 className="w-5 h-5 text-[#fde047] shrink-0" />
                   <h4 className="text-sm font-black tracking-wide">
                     {G.canUndoMainAction
-                      ? '確認反悔並復原本次行動（Undo）'
-                      : '確認放棄本次免費拿卡'}
+                      ? '確認取消並復原本次行動（Undo）'
+                      : '確認取消本次免費拿卡'}
                   </h4>
                 </div>
                 <div className="p-4 space-y-4">
@@ -888,7 +888,7 @@ export const Modals: React.FC<ModalsProps> = ({
                       }}
                       className="px-4 py-2 rounded-xl bg-[#991b1b] hover:bg-[#7f1d1d] border-2 border-[#450a0a] text-xs font-black text-white shadow transition"
                     >
-                      {G.canUndoMainAction ? '確認復原（Undo）' : '確認放棄'}
+                      {G.canUndoMainAction ? '確認復原（Undo）' : '確認取消'}
                     </button>
                   </div>
                 </div>
@@ -1116,9 +1116,9 @@ export const Modals: React.FC<ModalsProps> = ({
                   <button
                     type="button"
                     onClick={() => onResolveGonzagaTake(null)}
-                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] text-xs font-black text-[#3a2210]"
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
                   >
-                    本輪放棄
+                    取消（本輪不發動）
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1283,9 +1283,9 @@ export const Modals: React.FC<ModalsProps> = ({
                   <button
                     type="button"
                     onClick={() => onResolveHorPending({ tokenIndex: -1 })}
-                    className="px-2 py-1 rounded bg-[#e8d5b0] text-xs font-black"
+                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
                   >
-                    暫不置放
+                    取消（稍後再鑲嵌）
                   </button>
                 </div>
                 <div className="space-y-1.5">
@@ -1323,10 +1323,14 @@ export const Modals: React.FC<ModalsProps> = ({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => onResolveHorPending({ cardId: null })}
-                    className="px-2 py-1 rounded bg-[#e8d5b0] text-xs font-black"
+                    onClick={() =>
+                      G.canUndoMainAction
+                        ? onUndoMainAction()
+                        : onResolveHorPending({ cardId: null })
+                    }
+                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
                   >
-                    放棄
+                    {G.canUndoMainAction ? '取消（復原）' : '取消'}
                   </button>
                 </div>
                 {filteredDiscards.length === 0 ? (
@@ -1400,10 +1404,14 @@ export const Modals: React.FC<ModalsProps> = ({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => onResolveHorPending({ cardId: null })}
-                    className="px-2 py-1 rounded bg-[#e8d5b0] text-xs font-black"
+                    onClick={() =>
+                      G.canUndoMainAction
+                        ? onUndoMainAction()
+                        : onResolveHorPending({ cardId: null })
+                    }
+                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
                   >
-                    略過
+                    {G.canUndoMainAction ? '取消（復原）' : '取消'}
                   </button>
                 </div>
                 <div className="space-y-1.5 max-h-64 overflow-y-auto">

@@ -451,32 +451,38 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                   <span>對局規則</span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={!isHost}
-                    onClick={() => onToggleAdvancedRules(false)}
-                    className={`px-2.5 py-1 rounded-lg border-2 text-xs font-black transition ${
-                      !G.settings.useAdvancedRules
-                        ? 'bg-[#c9881b] border-[#4a2b06] text-white'
-                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
-                    }`}
-                  >
-                    基礎版
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!isHost}
-                    onClick={() => onToggleAdvancedRules(true)}
-                    className={`px-2.5 py-1 rounded-lg border-2 text-xs font-black transition ${
-                      G.settings.useAdvancedRules
-                        ? 'bg-[#7c2d12] border-[#3b1506] text-[#fde68a]'
-                        : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
-                    }`}
-                  >
-                    進階版
-                  </button>
-                </div>
+                {G.settings.useHousesOfRenaissance ? (
+                  <span className="px-2.5 py-1 rounded-lg border-2 border-[#3b1506] bg-[#581c87] text-[#fef08a] text-xs font-black shadow-sm">
+                    文藝復興家族擴充（固定含進階規則）
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => onToggleAdvancedRules(false)}
+                      className={`px-2.5 py-1 rounded-lg border-2 text-xs font-black transition ${
+                        !G.settings.useAdvancedRules
+                          ? 'bg-[#c9881b] border-[#4a2b06] text-white'
+                          : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                      }`}
+                    >
+                      基礎版
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => onToggleAdvancedRules(true)}
+                      className={`px-2.5 py-1 rounded-lg border-2 text-xs font-black transition ${
+                        G.settings.useAdvancedRules
+                          ? 'bg-[#7c2d12] border-[#3b1506] text-[#fde68a]'
+                          : 'bg-[#faf1dc] border-[#9e7c4c] text-[#5c3917] disabled:opacity-65'
+                      }`}
+                    >
+                      進階版
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl bg-[#efe0bd] border border-[#b08f59] p-3 flex flex-wrap items-center justify-between gap-2">
