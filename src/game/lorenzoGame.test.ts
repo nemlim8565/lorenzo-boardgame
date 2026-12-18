@@ -33,7 +33,13 @@ describe('LorenzoGame boardgame.io 整合測試（含 Immer Proxy 與連鎖動�
     const afterChoice = client.getState()!.G;
     expect(afterChoice.pendingActions).toHaveLength(0);
     expect(afterChoice.players['0'].resources.faith).toBe(1);
-    expect(afterChoice.currentPlayerIndex).toBe(1);
+    expect(afterChoice.turnMainActionDone).toBe(true);
+    expect(afterChoice.currentPlayerIndex).toBe(0);
+
+    client.moves.endTurnAfterMainAction();
+    const afterEndTurn = client.getState()!.G;
+    expect(afterEndTurn.turnMainActionDone).toBe(false);
+    expect(afterEndTurn.currentPlayerIndex).toBe(1);
 
     client.stop();
   });

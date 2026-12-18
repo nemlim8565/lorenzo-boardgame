@@ -12,8 +12,10 @@ import {
   EyeOff,
   Play,
   Radio,
+  RotateCcw,
   SkipForward,
   X,
+  Zap,
 } from 'lucide-react';
 import type { TrayDensity } from '../hooks/useStageScale';
 import type { PreMoveIntent } from '../preMove';
@@ -69,6 +71,8 @@ interface PersonalBoardProps {
   canPreMove?: boolean;
   preMove?: PreMoveIntent | null;
   preMovePausedForLeader?: boolean;
+  preMoveAutoEndTurn?: boolean;
+  onTogglePreMoveAutoEndTurn?: () => void;
   onExecutePreMoveNow?: () => void;
   onCancelPreMove?: () => void;
   activePlayerId?: string | null;
@@ -80,6 +84,8 @@ interface PersonalBoardProps {
   onUseEsteExchange?: () => void;
   onEndTurnAfterMain?: () => void;
   endTurnReminder?: boolean;
+  canUndoMainAction?: boolean;
+  onUndoMainAction?: () => void;
   onSelectWorker: (color: DieColor) => void;
   onPassTurn: () => void;
   onHoverCard: (card: CardDefinition | null) => void;
@@ -163,6 +169,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   canPreMove = false,
   preMove = null,
   preMovePausedForLeader = false,
+  preMoveAutoEndTurn = true,
+  onTogglePreMoveAutoEndTurn,
   onExecutePreMoveNow,
   onCancelPreMove,
   activePlayerId = null,
@@ -174,6 +182,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   onUseEsteExchange,
   onEndTurnAfterMain,
   endTurnReminder = false,
+  canUndoMainAction = false,
+  onUndoMainAction,
   onSelectWorker,
   onPassTurn,
   onHoverCard,
@@ -769,13 +779,25 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
             </button>
           )}
 
-          {/* 方案 A：已放置棋子但有可執行領袖時，提供醒目結束回合按鈕（10 秒未點加強提醒） */}
+          {/* 統一結束回合按鈕（10 秒未點加強提醒），期間支援反悔重放 */}
           {isMyActionTurn && G.turnMainActionDone && onEndTurnAfterMain && (
-            <div className="relative">
+            <div className="relative flex items-end gap-1">
               {endTurnReminder && (
                 <div className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-[#fef08a] border-2 border-[#b45309] text-[#78350f] text-[10.5px] font-black shadow-lg animate-bounce pointer-events-none">
                   別忘了點結束回合！
                 </div>
+              )}
+              {canUndoMainAction && onUndoMainAction && (
+                <button
+                  type="button"
+                  onClick={onUndoMainAction}
+                  style={{ height: density === 'comfortable' ? '30px' : density === 'ultra' ? '24px' : '26px' }}
+                  className="flex items-center gap-1 px-2.5 rounded-t-xl bg-[#7f1d1d] hover:bg-[#991b1b] border-2 border-b-0 border-[#fca5a5] text-[#fef2f2] font-black text-xs shadow-lg transition"
+                  title="反悔並復原剛才的放置家族成員行動"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  反悔
+                </button>
               )}
               <button
                 type="button"
@@ -814,6 +836,25 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               <span className="truncate max-w-[220px]">
                 已預約：{preMove.targetLabel}
               </span>
+              {onTogglePreMoveAutoEndTurn && (
+                <button
+                  type="button"
+                  onClick={onTogglePreMoveAutoEndTurn}
+                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-black transition ${
+                    preMoveAutoEndTurn
+                      ? 'bg-[#ca8a04] hover:bg-[#a16207] border-[#fef08a] text-[#fffbeb]'
+                      : 'bg-[#3b0764] hover:bg-[#581c87] border-[#a78bfa]/60 text-[#d8b4fe]'
+                  }`}
+                  title={
+                    preMoveAutoEndTurn
+                      ? '自動結束已開啟：預約執行且無連鎖時直接結束回合（點擊關閉）'
+                      : '自動結束已關閉：預約執行後保留回合讓你手動按結束（點擊開啟）'
+                  }
+                >
+                  <Zap className="w-2.5 h-2.5" />
+                  自動結束
+                </button>
+              )}
               {preMovePausedForLeader && onExecutePreMoveNow && (
                 <button
                   type="button"

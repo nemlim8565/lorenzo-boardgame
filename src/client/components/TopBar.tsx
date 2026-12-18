@@ -246,7 +246,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               }`}
               title="展開／收合場上勢力與行動紀錄"
             >
-              <Users className="w-3.5 h-3.5" />
               <ScrollText className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">行動紀錄</span>
             </button>

@@ -149,10 +149,15 @@ export const LorenzoGame: Game<GameState> = {
       return pa;
     });
 
+    const isWaitingEndTurn =
+      G.phase === 'ACTION' &&
+      G.turnMainActionDone &&
+      G.pendingActions.length === 0 &&
+      G.turnOrder[G.currentPlayerIndex] === playerID;
     const canUndoMainAction = Boolean(
       G.turnUndoSnapshot &&
         G.turnUndoSnapshot.playerId === playerID &&
-        G.pendingActions[0]?.playerId === playerID
+        (G.pendingActions[0]?.playerId === playerID || isWaitingEndTurn)
     );
 
     return {
@@ -178,8 +183,18 @@ export const LorenzoGame: Game<GameState> = {
   moves: {
     placeWorker: {
       client: false,
-      move: ({ G, playerID, random }, draft: ActionDraft) => {
-        const result = placeWorker(G, playerID, draft, () => random.Number());
+      move: (
+        { G, playerID, random },
+        draft: ActionDraft,
+        options?: { autoEndTurn?: boolean }
+      ) => {
+        const result = placeWorker(
+          G,
+          playerID,
+          draft,
+          () => random.Number(),
+          options
+        );
         if (!result.ok) {
           return INVALID_MOVE;
         }

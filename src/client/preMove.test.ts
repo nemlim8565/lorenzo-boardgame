@@ -21,11 +21,17 @@ describe('Milestone 5 P2：行動預約（Pre-move）驗證與防漲價取消測
     if (!built.ok) return;
 
     // 玩家 0 行動完畢輪到玩家 1
-    const afterP0 = placeWorker(state, '0', {
-      workerColor: 'black',
-      target: { type: 'market', slotIndex: 0 },
-      servantsSpent: 0,
-    });
+    const afterP0 = placeWorker(
+      state,
+      '0',
+      {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      },
+      undefined,
+      { autoEndTurn: true }
+    );
     expect(afterP0.ok).toBe(true);
 
     const evalRes = evaluatePreMoveOnMyTurn(afterP0.state, '1', built.intent);
@@ -140,11 +146,17 @@ describe('Milestone 5 P2：行動預約（Pre-move）驗證與防漲價取消測
     expect(built.ok).toBe(true);
     if (!built.ok) return;
 
-    const afterP0 = placeWorker(state, '0', {
-      workerColor: 'black',
-      target: { type: 'market', slotIndex: 0 },
-      servantsSpent: 0,
-    });
+    const afterP0 = placeWorker(
+      state,
+      '0',
+      {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      },
+      undefined,
+      { autoEndTurn: true }
+    );
     expect(afterP0.ok).toBe(true);
 
     const evalRes = evaluatePreMoveOnMyTurn(afterP0.state, '1', built.intent);
@@ -173,11 +185,17 @@ describe('Milestone 5 P2：行動預約（Pre-move）驗證與防漲價取消測
     expect(built.ok).toBe(true);
     if (!built.ok) return;
 
-    const afterP0 = placeWorker(state, '0', {
-      workerColor: 'black',
-      target: { type: 'market', slotIndex: 0 },
-      servantsSpent: 0,
-    });
+    const afterP0 = placeWorker(
+      state,
+      '0',
+      {
+        workerColor: 'black',
+        target: { type: 'market', slotIndex: 0 },
+        servantsSpent: 0,
+      },
+      undefined,
+      { autoEndTurn: true }
+    );
     expect(afterP0.ok).toBe(true);
 
     const evalRes = evaluatePreMoveOnMyTurn(afterP0.state, '1', built.intent);

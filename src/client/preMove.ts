@@ -1,4 +1,3 @@
-import { getCardById } from '../engine/cards';
 import { getLeaderById } from '../engine/leaders';
 import { hasPlayableOrActivatableLeader } from '../engine/modifiers';
 import type {
@@ -33,19 +32,12 @@ const TOWER_LABELS: Record<string, string> = {
 };
 
 export function formatPreMoveTargetLabel(
-  G: GameState,
+  _G: GameState,
   target: ActionTarget
 ): string {
   switch (target.type) {
     case 'tower': {
-      const cid =
-        target.color === 'special'
-          ? G.specialTower?.[target.floor - 1]?.cardId
-          : G.towers[target.color]?.[target.floor - 1]?.cardId;
-      const card = cid ? getCardById(cid) : undefined;
-      return `${TOWER_LABELS[target.color]} ${target.floor}F${
-        card ? `（${card.name}）` : ''
-      }`;
+      return `${TOWER_LABELS[target.color]} ${target.floor}F`;
     }
     case 'harvest':
       return target.isMulti ? '收成大拱門' : '收成單人格';

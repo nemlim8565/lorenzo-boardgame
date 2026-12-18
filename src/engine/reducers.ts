@@ -34,7 +34,6 @@ import {
   hasImmuneExcommunication,
   hasNoTowerFloorBonus,
   hasParacelsoServants,
-  hasPlayableOrActivatableLeader,
   hasSkipFirstTurnPenalty,
 } from './modifiers';
 import {
@@ -1897,23 +1896,24 @@ function beginVaticanReport(state: GameState, rng: RngFn): GameState {
 function finishTurnIfReady(
   state: GameState,
   playerId: string,
-  rng: RngFn
+  rng: RngFn,
+  options?: { autoEndTurn?: boolean }
 ): GameState {
   if (state.pendingActions.length > 0 || state.phase !== 'ACTION') {
     return state;
   }
-  // 所有連鎖已清空，清除本回合放棋反悔快照
-  state.turnUndoSnapshot = null;
-  // 若玩家僅執行了主行動前的領袖動作，保留回合繼續放置家族成員
+  // 若玩家僅執行了主行動前的領袖動作，保留回合繼續放置家族成員並清除領袖反悔快照
   if (!state.turnMainActionDone) {
+    state.turnUndoSnapshot = null;
     return state;
   }
-  // 方案 A：若剛放完棋子後仍有可打出／可啟動的領袖，暫停讓玩家決定或點擊結束回合
-  if (hasPlayableOrActivatableLeader(state, playerId)) {
-    return state;
+  // Bot 或顯式指定 autoEndTurn（如預先行動開啟自動結束）且無連鎖時直接推進回合
+  if (state.players[playerId]?.isBot || options?.autoEndTurn) {
+    state.turnMainActionDone = false;
+    return advanceTurnOrPhase(state, rng);
   }
-  state.turnMainActionDone = false;
-  return advanceTurnOrPhase(state, rng);
+  // 人類玩家統一等待主動點擊「結束回合」，期間保留 turnUndoSnapshot 供反悔
+  return state;
 }
 
 function advanceTurnOrPhase(state: GameState, rng: RngFn): GameState {
@@ -2004,7 +2004,8 @@ export function placeWorker(
   inputState: GameState,
   playerId: string,
   draft: ActionDraft,
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  options?: { autoEndTurn?: boolean }
 ): ActionExecutionResult {
   const validation = validateAction(inputState, playerId, draft);
   if (!validation.isValid) {
@@ -2300,19 +2301,18 @@ export function placeWorker(
   };
 
   state.turnMainActionDone = true;
-
-  if (state.pendingActions.length === 0) {
-    state.turnUndoSnapshot = null;
-    return {
-      ok: true,
-      state: finishTurnIfReady(state, playerId, rng),
-    };
-  }
-
   state.turnUndoSnapshot = {
     playerId,
     snapshot: prePlaceSnapshot,
   };
+
+  if (state.pendingActions.length === 0) {
+    return {
+      ok: true,
+      state: finishTurnIfReady(state, playerId, rng, options),
+    };
+  }
+
   return { ok: true, state };
 }
 
@@ -2333,11 +2333,16 @@ export function undoMainAction(
     };
   }
   const pending = inputState.pendingActions[0];
-  if (!pending || pending.playerId !== playerId) {
+  const isWaitingEndTurn =
+    inputState.phase === 'ACTION' &&
+    inputState.turnMainActionDone &&
+    inputState.pendingActions.length === 0 &&
+    inputState.turnOrder[inputState.currentPlayerIndex] === playerId;
+  if ((!pending || pending.playerId !== playerId) && !isWaitingEndTurn) {
     return {
       ok: false,
       state: inputState,
-      error: '目前並非你的連鎖選擇階段，無法反悔',
+      error: '目前並非你的連鎖選擇或等待結束回合階段，無法反悔',
     };
   }
 

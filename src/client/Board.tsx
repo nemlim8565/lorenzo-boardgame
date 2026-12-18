@@ -15,11 +15,14 @@ import {
 import type { BoardProps } from 'boardgame.io/react';
 import { LobbyClient } from 'boardgame.io/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Church, Crown, ScrollText, SkipForward, X } from 'lucide-react';
+import { CheckCircle2, Church, Crown, RotateCcw, ScrollText, SkipForward, X } from 'lucide-react';
 import { LORENZO_GAME_NAME } from '../game/lorenzoGame';
 import { playSoftWoodTap } from './sound';
 import { getCardById } from '../engine/cards';
-import { getEffectiveBaseDieValue } from '../engine/modifiers';
+import {
+  getEffectiveBaseDieValue,
+  hasPlayableOrActivatableLeader,
+} from '../engine/modifiers';
 import { getHostPlayerId } from '../engine/reducers';
 import { scanBoardHighlights } from '../engine/simulator';
 import type {
@@ -227,6 +230,25 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     null
   );
   const [preMove, setPreMove] = useState<PreMoveIntent | null>(null);
+  const [preMoveAutoEndTurn, setPreMoveAutoEndTurn] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('lorenzo:preMoveAutoEndTurn');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const handleTogglePreMoveAutoEndTurn = useCallback(() => {
+    setPreMoveAutoEndTurn((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('lorenzo:preMoveAutoEndTurn', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const [preMovePausedForLeader, setPreMovePausedForLeader] =
     useState<boolean>(false);
   const [preMoveNotice, setPreMoveNotice] = useState<{
@@ -596,7 +618,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
       setPreMove(null);
       setPreMovePausedForLeader(false);
       setActiveDraft(null);
-      moves.placeWorker(evalRes.draft);
+      moves.placeWorker(evalRes.draft, { autoEndTurn: preMoveAutoEndTurn });
       setPreMoveNotice({
         tone: 'info',
         text: `已自動執行預約行動：${label}`,
@@ -618,6 +640,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   }, [
     isMyActionTurn,
     preMove,
+    preMoveAutoEndTurn,
     me,
     G,
     myPlayerID,
@@ -634,7 +657,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
       setPreMove(null);
       setPreMovePausedForLeader(false);
       setActiveDraft(null);
-      moves.placeWorker(evalRes.draft);
+      moves.placeWorker(evalRes.draft, { autoEndTurn: preMoveAutoEndTurn });
       setPreMoveNotice({
         tone: 'info',
         text: `已執行預約行動：${label}`,
@@ -1293,53 +1316,77 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
             )}
         </AnimatePresence>
 
-        {/* 方案 A：已放置家族成員且尚有可操作領袖時，於畫面正中央顯示無暗底醒目提醒卡片，防止忘記按結束回合 */}
+        {/* 已放置家族成員且超過閒置時間未按結束回合時，於畫面正中央顯示無暗底醒目提醒卡片 */}
         <AnimatePresence>
           {isMyActionTurn &&
             G.turnMainActionDone &&
             G.pendingActions.length === 0 &&
+            showEndTurnReminder &&
             !showLeaderTray &&
-            ceremonyQueue.length === 0 && (
-              <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.92, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 8 }}
-                  transition={{ duration: 0.18 }}
-                  className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-[#fde047]/85 max-w-md w-full max-h-[90dvh] overflow-y-auto"
-                >
-                  <div className="parchment-scroll rounded-xl px-4 py-3.5 space-y-3 text-center">
-                    <div className="flex items-center justify-center gap-2 text-[#78350f]">
-                      <Crown className="w-5 h-5 text-[#c9881b] shrink-0" />
-                      <span className="text-sm font-black tracking-wide">
-                        尚有可發動或打出的領袖卡
-                      </span>
+            ceremonyQueue.length === 0 && (() => {
+              const hasLeaderAction = hasPlayableOrActivatableLeader(G, myPlayerID);
+              return (
+                <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                    transition={{ duration: 0.18 }}
+                    className="pointer-events-auto wood-tray rounded-2xl p-1.5 shadow-[0_18px_46px_rgba(12,5,2,0.85)] ring-2 ring-[#fde047]/85 max-w-md w-full max-h-[90dvh] overflow-y-auto"
+                  >
+                    <div className="parchment-scroll rounded-xl px-4 py-3.5 space-y-3 text-center">
+                      <div className="flex items-center justify-center gap-2 text-[#78350f]">
+                        {hasLeaderAction ? (
+                          <Crown className="w-5 h-5 text-[#c9881b] shrink-0" />
+                        ) : (
+                          <CheckCircle2 className="w-5 h-5 text-[#15803d] shrink-0" />
+                        )}
+                        <span className="text-sm font-black tracking-wide">
+                          {hasLeaderAction
+                            ? '尚有可發動或打出的領袖卡'
+                            : '本回合尚未結束'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-[#4b2e16] leading-relaxed">
+                        {hasLeaderAction
+                          ? '本回合已放置家族成員，你可以開啟領袖面板操作領袖卡，或直接結束回合交給下一位玩家。'
+                          : '本回合已放置家族成員，確認無誤後請點擊「結束回合」交給下一位玩家。'}
+                      </p>
+                      <div className="flex items-center justify-center flex-wrap gap-2.5 pt-0.5">
+                        {hasLeaderAction && (
+                          <button
+                            type="button"
+                            onClick={() => setShowLeaderTray(true)}
+                            className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#6b3410] to-[#4a2208] hover:from-[#803f14] hover:to-[#5a290a] border-2 border-[#facc15] text-[#fef08a] font-black text-xs inline-flex items-center gap-1.5 shadow transition"
+                          >
+                            <Crown className="w-4 h-4" />
+                            開啟領袖卡
+                          </button>
+                        )}
+                        {G.canUndoMainAction && (
+                          <button
+                            type="button"
+                            onClick={handleUndoMainAction}
+                            className="px-4 py-2 rounded-xl bg-[#7f1d1d] hover:bg-[#991b1b] border-2 border-[#fca5a5] text-[#fef2f2] font-black text-xs inline-flex items-center gap-1.5 shadow transition"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            反悔重放
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleEndTurnAfterMain}
+                          className="px-5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] border-2 border-[#fde047] text-white font-black text-xs inline-flex items-center gap-1.5 shadow-md transition"
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-[#fde047]" />
+                          結束回合
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-xs font-semibold text-[#4b2e16] leading-relaxed">
-                      本回合已放置家族成員，你可以開啟領袖面板操作領袖卡，或直接結束回合交給下一位玩家。
-                    </p>
-                    <div className="flex items-center justify-center gap-3 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowLeaderTray(true)}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#6b3410] to-[#4a2208] hover:from-[#803f14] hover:to-[#5a290a] border-2 border-[#facc15] text-[#fef08a] font-black text-xs inline-flex items-center gap-1.5 shadow transition"
-                      >
-                        <Crown className="w-4 h-4" />
-                        開啟領袖卡
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleEndTurnAfterMain}
-                        className="px-5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] border-2 border-[#fde047] text-white font-black text-xs inline-flex items-center gap-1.5 shadow-md transition"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-[#fde047]" />
-                        結束回合
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            )}
+                  </motion.div>
+                </div>
+              );
+            })()}
         </AnimatePresence>
 
         {/* 全幅 2D 實體桌遊主桌面：於 1560×840 基準畫布等比例縮放，確保筆電 600~720px 可視高度零捲軸完整顯示 */}
@@ -1406,6 +1453,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           canPreMove={canPreMove}
           preMove={preMove}
           preMovePausedForLeader={preMovePausedForLeader}
+          preMoveAutoEndTurn={preMoveAutoEndTurn}
+          onTogglePreMoveAutoEndTurn={handleTogglePreMoveAutoEndTurn}
           onExecutePreMoveNow={handleExecutePreMoveNow}
           onCancelPreMove={handleCancelPreMove}
           activePlayerId={activePlayerId}
@@ -1422,6 +1471,8 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           }}
           onEndTurnAfterMain={handleEndTurnAfterMain}
           endTurnReminder={showEndTurnReminder}
+          canUndoMainAction={Boolean(G.canUndoMainAction)}
+          onUndoMainAction={handleUndoMainAction}
           onSelectWorker={(c) => {
             if (isSpectator) return;
             setSelectedWorker(c);

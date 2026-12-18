@@ -11,6 +11,7 @@ import {
   chooseCouncilPrivilege,
   createInitialState,
   declinePendingAction,
+  endTurnAfterMainAction,
   getFaithTrackVp,
   passUnplayableTurn,
   placeWorker,
@@ -214,11 +215,17 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       state.players['0'].resources.coin = 5;
       state.players['1'].resources.coin = 2;
 
-      const r1 = placeWorker(state, '0', {
-        workerColor: 'black',
-        target: { type: 'tower', color: 'territory', floor: 1 },
-        servantsSpent: 0,
-      });
+      const r1 = placeWorker(
+        state,
+        '0',
+        {
+          workerColor: 'black',
+          target: { type: 'tower', color: 'territory', floor: 1 },
+          servantsSpent: 0,
+        },
+        undefined,
+        { autoEndTurn: true }
+      );
       expect(r1.ok).toBe(true);
 
       // 玩家 1 付不起 3 元塔稅
@@ -230,11 +237,17 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(vTaxFail.isValid).toBe(false);
       expect(vTaxFail.towerTax).toBe(3);
 
-      const r2 = placeWorker(r1.state, '1', {
-        workerColor: 'black',
-        target: { type: 'market', slotIndex: 0 },
-        servantsSpent: 0,
-      });
+      const r2 = placeWorker(
+        r1.state,
+        '1',
+        {
+          workerColor: 'black',
+          target: { type: 'market', slotIndex: 0 },
+          servantsSpent: 0,
+        },
+        undefined,
+        { autoEndTurn: true }
+      );
       expect(r2.ok).toBe(true);
 
       // 玩家 0 同塔第二枚有色成員禁止
@@ -436,12 +449,15 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(step2.state.players['0'].cards.territory).toContain('t3_5');
       expect(step2.state.towers.territory[2].worker).toBeNull(); // 免費拿卡不佔格
 
-      // 3. 選擇議會特權 → 堆疊清空 → 正式交棒給玩家 1
+      // 3. 選擇議會特權 → 堆疊清空 → 玩家按結束回合正式交棒給玩家 1
       const step3 = chooseCouncilPrivilege(step2.state, '0', ['faith']);
       expect(step3.ok).toBe(true);
       expect(step3.state.pendingActions).toHaveLength(0);
       expect(step3.state.players['0'].resources.faith).toBe(1);
-      expect(step3.state.currentPlayerIndex).toBe(1);
+      expect(step3.state.turnMainActionDone).toBe(true);
+      const step3End = endTurnAfterMainAction(step3.state, '0');
+      expect(step3End.ok).toBe(true);
+      expect(step3End.state.currentPlayerIndex).toBe(1);
     });
 
     it('免費收成／免費生產連鎖可加僕人、套用生產選項，亦允許選擇放棄', () => {
@@ -465,7 +481,9 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       const s2 = resolveBonusHarvest(s1.state, '0', { servantsSpent: 1 });
       expect(s2.ok).toBe(true);
       expect(s2.state.players['0'].resources.wood).toBe(4); // 0 + 1(個人) + 3(t1_5)
-      expect(s2.state.currentPlayerIndex).toBe(1);
+      expect(s2.state.turnMainActionDone).toBe(true);
+      const s2End = endTurnAfterMainAction(s2.state, '0');
+      expect(s2End.state.currentPlayerIndex).toBe(1);
 
       // 測試放棄免費連鎖（v3_6 #94 整修道路：費 3 僕 4 金，立即免費點數 3 生產）
       const sDecline0 = makeControlledState(['0', '1'], { black: 5, white: 5, orange: 5 });
@@ -482,7 +500,9 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       const d2 = declinePendingAction(d1.state, '0');
       expect(d2.ok).toBe(true);
       expect(d2.state.pendingActions).toHaveLength(0);
-      expect(d2.state.currentPlayerIndex).toBe(1);
+      expect(d2.state.turnMainActionDone).toBe(true);
+      const d2End = endTurnAfterMainAction(d2.state, '0');
+      expect(d2End.state.currentPlayerIndex).toBe(1);
 
       // 測試 resolveBonusProduction
       const bProdState = placeWorker(sDecline0, '0', {
@@ -492,7 +512,9 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       }).state;
       const pDone = resolveBonusProduction(bProdState, '0', { servantsSpent: 0 });
       expect(pDone.ok).toBe(true);
-      expect(pDone.state.currentPlayerIndex).toBe(1);
+      expect(pDone.state.turnMainActionDone).toBe(true);
+      const pDoneEnd = endTurnAfterMainAction(pDone.state, '0');
+      expect(pDoneEnd.state.currentPlayerIndex).toBe(1);
     });
   });
 
@@ -571,12 +593,18 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
         ['ex_1_1', 'ex_2_7', 'ex_3_1']
       );
       sSkip.players['1'].excommunicatedPeriods = [2];
-      // 玩家 0 動完第 1 動，輪到受罰的玩家 1 -> 應自動跳過並輪回玩家 0！
-      const afterP0 = placeWorker(sSkip, '0', {
-        workerColor: 'black',
-        target: { type: 'market', slotIndex: 0 },
-        servantsSpent: 0,
-      });
+      // 玩家 0 動完第 1 動並結束回合，輪到受罰的玩家 1 -> 應自動跳過並輪回玩家 0！
+      const afterP0 = placeWorker(
+        sSkip,
+        '0',
+        {
+          workerColor: 'black',
+          target: { type: 'market', slotIndex: 0 },
+          servantsSpent: 0,
+        },
+        undefined,
+        { autoEndTurn: true }
+      );
       expect(afterP0.ok).toBe(true);
       expect(afterP0.state.players['1'].skippedFirstTurnThisRound).toBe(true);
       expect(afterP0.state.currentPlayerIndex).toBe(0);
@@ -703,7 +731,8 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
           { workerColor: 'black', target: { type: 'council' }, servantsSpent: 0 },
           rng
         );
-        cur = chooseCouncilPrivilege(placed.state, pid, ['coins'], rng).state;
+        const afterPriv = chooseCouncilPrivilege(placed.state, pid, ['coins'], rng).state;
+        cur = endTurnAfterMainAction(afterPriv, pid, rng).state;
       }
 
       expect(cur.phase).toBe('VATICAN_REPORT');
@@ -786,6 +815,12 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
         }
 
         const pid = state.turnOrder[state.currentPlayerIndex];
+        if (state.turnMainActionDone) {
+          const res = endTurnAfterMainAction(state, pid, rng);
+          expect(res.ok).toBe(true);
+          state = res.state;
+          continue;
+        }
         if (!hasAnyLegalMove(state, pid)) {
           const passed = passUnplayableTurn(state, pid, rng);
           expect(passed.ok).toBe(true);
@@ -910,7 +945,8 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
           target: { type: 'market', slotIndex: 0 }, // +5 金，不加信仰也不加 VP
           servantsSpent: 0,
         },
-        rng
+        rng,
+        { autoEndTurn: true }
       );
       expect(res.ok).toBe(true);
       expect(res.state.phase).toBe('VATICAN_REPORT');
@@ -984,7 +1020,11 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       );
       expect(afterBonus.ok).toBe(true);
       expect(afterBonus.state.players['p1'].cards.venture).toContain('v1_2');
-      expect(afterBonus.state.turnUndoSnapshot).toBeNull();
+      // 連鎖結束後、按結束回合前仍可反悔；按下結束回合後清空快照
+      expect(afterBonus.state.turnUndoSnapshot).not.toBeNull();
+      const afterEnd = endTurnAfterMainAction(afterBonus.state, 'p1', rng);
+      expect(afterEnd.ok).toBe(true);
+      expect(afterEnd.state.turnUndoSnapshot).toBeNull();
     });
 
     it('免費高塔行動階段點擊反悔復原（undoMainAction）能完整回溯卡牌、資源、塔稅、僕人、立即獎勵與家族成員', () => {

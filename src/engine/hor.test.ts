@@ -576,7 +576,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
       workerColor: 'black',
       target: { type: 'market', slotIndex: 0 },
       servantsSpent: 0,
-    }, rng);
+    }, rng, { autoEndTurn: true });
     expect(gonAuto.ok).toBe(true);
     expect(gonAuto.state.pendingActions[0]?.type).toBe('GONZAGA_ROUND_END_TAKE');
   });

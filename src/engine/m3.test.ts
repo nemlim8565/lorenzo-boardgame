@@ -535,7 +535,8 @@ describe('Milestone 3：進階個人獎勵板塊、20 張領袖卡與防作弊�
       state,
       '0',
       { workerColor: 'black', target: { type: 'harvest', isMulti: false }, servantsSpent: 0 },
-      rng
+      rng,
+      { autoEndTurn: true }
     );
     expect(r.ok).toBe(true);
     state = r.state;
