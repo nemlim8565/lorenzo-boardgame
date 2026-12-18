@@ -55,14 +55,14 @@ export const ChurchBackdrop: React.FC = () => (
         <stop offset="100%" stopColor="#e8d2b0" stopOpacity="0.75" />
       </linearGradient>
       <linearGradient id="sunbeam" x1="0" y1="0" x2="0.2" y2="1">
-        <stop offset="0%" stopColor="#fde047" stopOpacity="0.34" />
-        <stop offset="60%" stopColor="#f59e0b" stopOpacity="0.12" />
+        <stop offset="0%" stopColor="#fde047" stopOpacity="0.14" />
+        <stop offset="60%" stopColor="#f59e0b" stopOpacity="0.05" />
         <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
       </linearGradient>
       <radialGradient id="roseStained" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="#fef08a" stopOpacity="0.45" />
-        <stop offset="45%" stopColor="#dc2626" stopOpacity="0.26" />
-        <stop offset="78%" stopColor="#2563eb" stopOpacity="0.22" />
+        <stop offset="0%" stopColor="#fef08a" stopOpacity="0.16" />
+        <stop offset="45%" stopColor="#dc2626" stopOpacity="0.09" />
+        <stop offset="78%" stopColor="#2563eb" stopOpacity="0.08" />
         <stop offset="100%" stopColor="#7c2d12" stopOpacity="0" />
       </radialGradient>
     </defs>
@@ -74,11 +74,11 @@ export const ChurchBackdrop: React.FC = () => (
     <polygon points="520,0 680,0 620,240 440,240" fill="url(#sunbeam)" />
     <polygon points="880,0 1030,0 960,240 790,240" fill="url(#sunbeam)" />
 
-    {/* 左右兩側彩色玫瑰玻璃窗（半透明寶石紅／藍／金） */}
+    {/* 左右兩側彩色玫瑰玻璃窗（淡化半透明寶石紅／藍／金） */}
     {[110, 600, 1090].map((cx) => (
       <g key={cx} transform={`translate(${cx}, 56)`}>
         <circle r="64" fill="url(#roseStained)" />
-        <g stroke="#7f1d1d" fill="none" opacity="0.26">
+        <g stroke="#7f1d1d" fill="none" opacity="0.1">
           <circle r="58" strokeWidth="2.4" />
           <circle r="40" strokeWidth="1.6" strokeDasharray="5 3" />
           <circle r="18" strokeWidth="1.8" />

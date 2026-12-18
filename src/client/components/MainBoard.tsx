@@ -748,13 +748,13 @@ export const MainBoard: React.FC<MainBoardProps> = ({
               })}
             </div>
 
-            {/* 完整 0~15 信仰軌（大理石階梯漸層 ＋ 紅金門檻格 ＋ 右側榮耀金光階） */}
+            {/* 完整 0~15 信仰軌（大理石階梯漸層 ＋ 當前時期紅金目標格） */}
             <div className="overflow-x-auto pb-0.5">
               <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] min-w-[740px] border-2 border-[#6e1c16] rounded-md overflow-hidden bg-[#f8efe0]/88 shadow-inner">
                 {FAITH_TRACK_VP.map((vp, faithIdx) => {
                   const isThreshold =
                     faithIdx === 3 || faithIdx === 4 || faithIdx === 5;
-                  const isHighGlory = faithIdx >= 12;
+                  const isCurrentTarget = faithIdx === G.period + 2;
                   const playersHere = G.turnOrder
                     .map((pid) => G.players[pid])
                     .filter((p) =>
@@ -767,20 +767,16 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     <div
                       key={faithIdx}
                       className={`border-r last:border-r-0 border-[#a67c56] p-1 flex flex-col items-center justify-between min-h-[48px] ${
-                        isThreshold
+                        isCurrentTarget
                           ? 'bg-gradient-to-b from-[#f3c6b6] to-[#e9a996] border-t-2 border-t-[#991b1b]'
-                          : isHighGlory
-                          ? 'bg-gradient-to-b from-[#fef3c7] to-[#f7d983]'
                           : 'bg-gradient-to-b from-[#faf4e8]/90 to-[#efe2c6]/90'
                       }`}
                     >
                       <div className="flex items-center justify-between w-full text-[9px] font-extrabold">
                         <span
                           className={
-                            isThreshold
+                            isCurrentTarget
                               ? 'text-[#7f1d1d]'
-                              : isHighGlory
-                              ? 'text-[#92400e]'
                               : 'text-[#5b3d22]'
                           }
                         >
@@ -788,7 +784,13 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                           {faithIdx === 15 ? '+' : ''}
                         </span>
                         {isThreshold && (
-                          <span className="text-[8px] px-0.5 rounded bg-[#8c1d18] text-[#fde68a]">
+                          <span
+                            className={`text-[8px] px-0.5 rounded ${
+                              isCurrentTarget
+                                ? 'bg-[#8c1d18] text-[#fde68a]'
+                                : 'bg-[#dfd0b8] text-[#6b4c30]'
+                            }`}
+                          >
                             P{faithIdx - 2}
                           </span>
                         )}
