@@ -1902,6 +1902,14 @@ function finishTurnIfReady(
   if (state.pendingActions.length > 0 || state.phase !== 'ACTION') {
     return state;
   }
+  // 若全場所有玩家皆已無可用家族成員（例如貢扎加輪末拿卡及其連鎖動作剛結算完畢），直接結束本輪
+  const anyWorkersLeft = state.turnOrder.some(
+    (id) => state.players[id].availableWorkers.length > 0
+  );
+  if (!anyWorkersLeft) {
+    state.turnMainActionDone = false;
+    return advanceTurnOrPhase(state, rng);
+  }
   // 若玩家僅執行了主行動前的領袖動作，保留回合繼續放置家族成員並清除領袖反悔快照
   if (!state.turnMainActionDone) {
     state.turnUndoSnapshot = null;

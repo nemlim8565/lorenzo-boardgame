@@ -283,6 +283,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     G.phase === 'ACTION' &&
     G.pendingActions.length === 0 &&
     !G.turnMainActionDone &&
+    (me?.availableWorkers.length ?? 0) > 0 &&
     G.turnOrder[G.currentPlayerIndex] === myPlayerID &&
     !canEnterCouncilPalace(G, myPlayerID);
 
