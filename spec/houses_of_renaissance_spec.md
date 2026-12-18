@@ -1,9 +1,9 @@
-# 《輝煌的羅倫佐：文藝復興家族》擴充開發規格書（Houses of Renaissance Spec v1.1）
+# 《輝煌的羅倫佐：文藝復興家族》擴充開發規格書（Houses of Renaissance Spec v1.2）
 
 | 文件資訊 | 內容 |
 | :--- | :--- |
 | **目標擴充** | 《文藝復興家族》（*Lorenzo il Magnifico: Houses of Renaissance*，原版規則書第 15–20 頁） |
-| **規則依據** | [rules/lorenzo_complete_rules.md](./rules/lorenzo_complete_rules.md) 第三部（第 11–16 節）與 [Lorenzo il Magnifico-Rulebook.pdf](./Lorenzo%20il%20Magnifico-Rulebook.pdf) 第 15–20 頁 |
+| **規則依據** | [rules/lorenzo_complete_rules.md](./rules/lorenzo_complete_rules.md) 第三部（第 11–16 節）、[rules/code_artifact.md](./rules/code_artifact.md)（完整校準數值表）與 [Lorenzo il Magnifico-Rulebook.pdf](./Lorenzo%20il%20Magnifico-Rulebook.pdf) 第 15–20 頁 |
 | **技術與美術基準** | [engine_and_architecture_spec.md](./engine_and_architecture_spec.md)、[visual_board_spec.md](./visual_board_spec.md)（v1.5）、[advanced_rules_and_lobby_spec.md](./advanced_rules_and_lobby_spec.md)、[multiplayer_resilience_and_premove_spec.md](./multiplayer_resilience_and_premove_spec.md)、[ai_bot_spec.md](./ai_bot_spec.md)、[game_over_ceremony_spec.md](./game_over_ceremony_spec.md)、[spectator_mode_spec.md](./spectator_mode_spec.md) |
 | **核心目標** | 完整導入 **5 人對局（粉紅玩家）**、**10 大家族板塊與開局拍賣**、**第 5 座特殊高塔與 48 張特殊發展卡（#97–#144）**、**30 個特殊標記**、**適應板塊**、**20 位新歷史領袖（含行動格能力）** 與 **3 片新絕罰板塊**，並 100% 向下相容既有基礎版／進階版 |
 
@@ -453,3 +453,45 @@ export type LeaderRequirement =
 - [ ] **10 大家族與 20 位新領袖邊界無漏**：科隆納第 5 枚棕棋不與己方衝突且每輪完成第 5 動；貢扎加輪末 7 僕拿基礎卡；梅迪奇 8 藍卡 `28/36` 分；德拉羅維雷 3 信仰板塊與絕罰 `-5 分`；6 位領袖專屬行動格支援直接拖曳落子；帕拉塞爾蘇斯僕人代付與馬丁·路德免疫絕罰正確結算。
 - [ ] **美術與多螢幕縮放驗收（Visual Spec v1.5）**：所有新增圖示零 Emoji、無網頁膠囊外框、對齊 PDF 第 15–20 頁特徵；13.6" 筆電（100%–150% 縮放）與 24" 桌機下 `useStageScale` 5 塔等比縮放一頁呈現、頂底欄切齊、防抖動無跳動、所有浮窗遵守 `--topbar-h`/`--tray-h` 安全區無裁切；說明書與 48 張圖鑑符合 v1.5 字階與等高對齊。
 - [ ] **AI 壓力測試**：5 人全 AI 啟用擴充跑滿 100 場完整 6 輪對局，零例外、零卡死。
+
+
+---
+
+## 7. v1.2 實作校準與 UI／UX 規格定案
+
+> 本節記錄實作階段對齊 [rules/code_artifact.md](./rules/code_artifact.md) 與實機體驗後定案的最終規則、用語與互動規範，皆已於程式碼中實作並通過 `npm run build` 與 69/69 項 Vitest 測試。
+
+### 7.1 統一用語與資料校準
+1. **統一稱呼「特殊代幣」**：全專案 UI、卡面、領袖、家族、絕罰、圖示字典、規則書與日誌一律稱呼為「**特殊代幣**」（取代原「特殊標記」）。
+2. **起始資源與金幣**：
+   - 移除基礎 2 木 2 石，**保留基礎 3 僕人**（`wood: 0, stone: 0, servant: 3`）。
+   - 依順位配發 `0 / 1 / 2 / 3 / 4` 基礎起始金幣（開局抽順位儀式 `OpeningCeremonyOverlay`、拍賣頂列與「再來一局 Rematch」皆同步套用）。
+3. **第 5 號個人獎勵板塊（`adv_tile_5`）與正反面翻轉**：
+   - `adv_tile_5` 校準為收成 `1木 1石 1金`、生產 `2僕 1軍`。
+   - 所有個人獎勵板塊支援正反面翻轉（進階面 ↔ 基礎面 `收成 1木1石1僕 / 生產 2金1軍`）；開局挑選畫面於「選擇此板塊」旁提供附迴轉圖示的「**翻面**」按鈕，選定後鎖定 `player.personalBonusTileSide`。
+4. **適應板塊（2–4 人面 `5 / 6 / 7 / 8`、5 人面 `1 / 2 / 4 / 6`）**：
+   - 被覆蓋的基礎高塔 3F/4F 樓層立即獎勵同步遮蔽失效（引擎與主圖板 UI 一致）。
+   - 標示移至「XX 高塔」標題後方（如 `領地高塔 [適應 5/6/7/8]`），不遮擋城垛。
+   - 新增第 1 輪開局前翻牌揭曉儀式（`AdaptationRevealModal`），展示抽出的剩餘特殊發展卡（本局不會出現在第 5 特殊高塔）、起始覆蓋高塔、1F～4F 點數、副作用與每輪末右移輪換機制。
+5. **5 片拍賣板塊 A–E、德拉羅維雷信仰板塊（5/10/15）、30 枚特殊代幣與 `#114`/`#134`**：
+   - 拍賣板塊 A–E 與德拉羅維雷 3 片信仰板塊（5 格含抽 2 領袖、10 格含免費打 1 領袖、15 格 `+10 VP`）全數對齊 `code_artifact.md`。
+   - 30 枚特殊代幣含「收成 3（2 枚）」「生產 3（2 枚）」「0 點四色高塔行動（各 1 枚）」，且棄置代幣入棄置池，供應池抽空時自動洗勻重組回供應池。
+   - `#114` 支援額外啟動建築或領地卡；`#134` 為 `1 僕 + 1 金` 且 `2 軍` 雙必付；`#140`/`#144` 連續啟動 2 張卡自動排除已選卡片。
+6. **斯福爾扎開局時機**：拍賣結算完成後，立刻彈出 `FREE_PLAY_LEADER` 由斯福爾扎玩家從公開 2 張中選打 1 張，打出後才進入 `LEADERS` 私密輪抽（AI 同步支援）。
+
+### 7.2 介面、圖示與防誤觸規範
+1. **5 座高塔像素級對齊**：第 5 座特殊高塔與前 4 座基礎高塔採用完全相同的城垛高度（`h-3`/`h-2.5`）、橫樑內距與 `w-6 h-6` 紋章框。
+2. **玩家 Bar 與左側代幣供應池**：
+   - 底部玩家 Bar 將「特殊代幣」凹槽移至金幣右側，並與木／石／僕／金採用完全一致的寬高與字體。
+   - 左側儀表欄於勝利點數下方新增 `SpecialTokenPoolPanel`，即時顯示剩餘可拿數量與棄置數量。
+3. **領袖抽屜專屬行動格（方案 A）與拖曳碰撞隔離**：
+   - 已打出的行動格領袖直接於 `LeaderTray` 內顯示可拖曳／可點擊的 `LeaderActionSpaceSlot`。
+   - `Board.tsx` 實作 `customCollisionDetection`：領袖抽屜展開時，拖曳碰撞偵測強制僅感應 `leader:` 專屬行動格，完全屏蔽背後高塔與主圖板。
+4. **特殊卡面與互動面板升級**：
+   - 48 張特殊發展卡移除卡名尾端重複 `#NNN`、`#99/#100/#107/#111/#112` 啟動值顯示 **`N`**（搭配 `上限 N`／`×N` 徽章）、`#132` 使用紫色專屬棄牌拿卡圖示、`#133–#135` 上限 `≤12` 緊鄰勝利點數盾並統一標籤為「遊戲結束得分」、`#139/#141` 深色卡頭費用 `/` 提高對比。
+   - `DraftPanel` 支援 `#141` 雙費擇一與支付代幣自選；`HarvestProductionPanel` 支援 `#99/#100/#107` 動態試算、`#111/#112` 次數步進器、`#110` 二選一；貝阿特麗切彈窗支援自選棄置代幣。
+   - 新增 `slotSpecialTokenToCard` 事後鑲嵌行動、`SLOTTED_TOKEN_CHOICE` 鑲嵌二選一彈窗、`SpecialTokenTray` 精簡待鑲嵌提示，以及個人板 `CardVisual` 已鑲嵌代幣角標。
+5. **關鍵字對應上色與防誤觸**：
+   - 新增 `ColoredRuleText`，將卡面、領袖、家族、圖鑑與彈窗中「領地（綠）、建築（黃）、角色（藍）、投資（紫）」字眼自動對應上色。
+   - 拍賣畫面新增斯福爾扎領袖底線預覽與 10 大家族板塊底線預覽（含奧爾西尼四階段大獎明細）。
+   - 等待大廳啟用擴充時鎖定為「文藝復興家族擴充（固定含進階規則）」，不提供基礎／進階切換；各擴充彈窗移除「放棄／略過」，統一改為安全的「**取消（復原）**／**取消**」。
