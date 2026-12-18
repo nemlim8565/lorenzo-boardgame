@@ -538,7 +538,7 @@ export const DifferentPrivilegesIcon: React.FC<{
 );
 
 // 原版桌遊收成符號：綠色圓徽 ＋ 經典彎月銀刃伐木斧頭（輪廓銳利、零微小文字！）
-export const HarvestIcon: React.FC<IconProps & { value?: number }> = ({
+export const HarvestIcon: React.FC<IconProps & { value?: number | string }> = ({
   size = 28,
   className = '',
   value,
@@ -610,7 +610,7 @@ export const HarvestIcon: React.FC<IconProps & { value?: number }> = ({
 );
 
 // 原版桌遊生產符號：橘黃色立體工匠齒輪（數字置中於核心，零微小文字！）
-export const ProductionIcon: React.FC<IconProps & { value?: number }> = ({
+export const ProductionIcon: React.FC<IconProps & { value?: number | string }> = ({
   size = 28,
   className = '',
   value,
@@ -1381,13 +1381,22 @@ export const MaxLimitWrap: React.FC<{
 
 /**
  * 《文藝復興家族》四色扇形全發展卡圖示（用於「總發展卡數 N」與「從基礎棄牌堆免費拿卡」）
+ * 若指定 onlyColor（如 #132 僅限投資卡），則顯示該專屬顏色的單色發展卡＋迴轉箭頭
  */
+const SINGLE_CARD_FILL: Record<CardColor, { fill: string; stroke: string }> = {
+  territory: { fill: '#2d7a46', stroke: '#182b1d' },
+  character: { fill: '#2563a6', stroke: '#132540' },
+  building: { fill: '#c9881b', stroke: '#452806' },
+  venture: { fill: '#6e3299', stroke: '#2c1042' },
+};
+
 export const AllColorsCardIcon: React.FC<{
   size?: number;
   count?: number;
   discarded?: boolean;
+  onlyColor?: CardColor;
   className?: string;
-}> = ({ size = 26, count, discarded = false, className = '' }) => (
+}> = ({ size = 26, count, discarded = false, onlyColor, className = '' }) => (
   <span
     className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
     style={{ width: Math.round(size * 1.15), height: size }}
@@ -1399,10 +1408,25 @@ export const AllColorsCardIcon: React.FC<{
       className="overflow-visible drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.4)]"
       aria-label={discarded ? '基礎棄牌堆發展卡' : '任意顏色發展卡'}
     >
-      <rect x="2" y="7" width="13" height="20" rx="2" fill="#2d7a46" stroke="#182b1d" strokeWidth="1.6" transform="rotate(-14 8 17)" />
-      <rect x="9" y="5" width="13" height="20" rx="2" fill="#2563a6" stroke="#132540" strokeWidth="1.6" transform="rotate(-5 15 15)" />
-      <rect x="17" y="5" width="13" height="20" rx="2" fill="#c9881b" stroke="#452806" strokeWidth="1.6" transform="rotate(6 23 15)" />
-      <rect x="24" y="7" width="13" height="20" rx="2" fill="#6e3299" stroke="#2c1042" strokeWidth="1.6" transform="rotate(15 30 17)" />
+      {onlyColor ? (
+        <rect
+          x="10"
+          y="4"
+          width="18"
+          height="26"
+          rx="2.5"
+          fill={SINGLE_CARD_FILL[onlyColor].fill}
+          stroke={SINGLE_CARD_FILL[onlyColor].stroke}
+          strokeWidth="2"
+        />
+      ) : (
+        <>
+          <rect x="2" y="7" width="13" height="20" rx="2" fill="#2d7a46" stroke="#182b1d" strokeWidth="1.6" transform="rotate(-14 8 17)" />
+          <rect x="9" y="5" width="13" height="20" rx="2" fill="#2563a6" stroke="#132540" strokeWidth="1.6" transform="rotate(-5 15 15)" />
+          <rect x="17" y="5" width="13" height="20" rx="2" fill="#c9881b" stroke="#452806" strokeWidth="1.6" transform="rotate(6 23 15)" />
+          <rect x="24" y="7" width="13" height="20" rx="2" fill="#6e3299" stroke="#2c1042" strokeWidth="1.6" transform="rotate(15 30 17)" />
+        </>
+      )}
       {count !== undefined && (
         <text
           x="20"

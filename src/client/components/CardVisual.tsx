@@ -530,7 +530,7 @@ export const EffectRowVisual: React.FC<{
               <span
                 key={idx}
                 className="inline-flex items-center gap-0.5 font-black text-[#3a2210] text-xs"
-                title="每張對應發展卡獲得獎勵（上限為本次行動點數）"
+                title="每張對應發展卡獲得獎勵（上限為本次行動點數 N）"
               >
                 <ResourceBundleIcons
                   bundle={eff.gain}
@@ -539,7 +539,9 @@ export const EffectRowVisual: React.FC<{
                 />
                 <span>/</span>
                 <TowerMiniIcon color={eff.targetColor} size={S(compact ? 24 : 26)} />
-                <span className="text-[10px] font-black text-[#7c2d12]">≤點</span>
+                <span className="px-1 py-0.5 rounded bg-[#e8d3a5] border border-[#8f6c3d] text-[9px] font-black text-[#5c3010] leading-none">
+                  上限 N
+                </span>
               </span>
             );
 
@@ -562,12 +564,14 @@ export const EffectRowVisual: React.FC<{
               <span
                 key={idx}
                 className="inline-flex items-center gap-0.5 font-black text-[#3a2210] text-xs"
-                title="依本次啟動點數，最多重複轉換該次數"
+                title="依本次啟動點數 N，最多重複轉換 N 次"
               >
                 <ResourceBundleIcons bundle={eff.cost} size={S(24)} compact />
                 <span className="text-xs font-black text-[#7c3f0c]">➔</span>
                 <ResourceBundleIcons bundle={eff.gain} size={S(25)} compact />
-                <span className="text-[10px] font-black text-[#7c2d12]">×點</span>
+                <span className="px-1 py-0.5 rounded bg-[#e8d3a5] border border-[#8f6c3d] text-[9px] font-black text-[#5c3010] leading-none">
+                  ×N
+                </span>
               </span>
             );
 
@@ -636,8 +640,19 @@ export const EffectRowVisual: React.FC<{
 
           case 'take_discarded_base_card_free':
             return (
-              <span key={idx} title="從基礎棄牌堆免費拿取 1 張發展卡">
-                <AllColorsCardIcon size={S(compact ? 28 : 30)} discarded />
+              <span
+                key={idx}
+                title={
+                  eff.onlyColor
+                    ? '從基礎棄牌堆免費拿取 1 張指定顏色發展卡'
+                    : '從基礎棄牌堆免費拿取 1 張發展卡'
+                }
+              >
+                <AllColorsCardIcon
+                  size={S(compact ? 28 : 30)}
+                  discarded
+                  onlyColor={eff.onlyColor}
+                />
               </span>
             );
         }
@@ -654,6 +669,11 @@ export const EndGameVpRuleVisual: React.FC<{
   return (
     <span className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs">
       <ResourceIcon type="vp" size={size} value={rule.vpPerUnit} isEndgame />
+      {'maxVp' in rule && (
+        <span className="px-1 py-0.5 rounded bg-[#fee2e2] border border-[#b91c1c]/60 text-[10px] font-black text-[#991b1b] leading-none">
+          ≤{rule.maxVp}
+        </span>
+      )}
       <span>/</span>
       {rule.kind === 'per_special_token' && <SpecialTokenIcon size={iconSz} />}
       {rule.kind === 'per_wood_stone_pair' && (
@@ -666,11 +686,6 @@ export const EndGameVpRuleVisual: React.FC<{
       {rule.kind === 'per_military_step' && (
         <ResourceIcon type="military" size={iconSz} value={rule.step} />
       )}
-      {'maxVp' in rule && (
-        <span className="text-[10px] font-black text-[#7c2d12]">
-          ≤{rule.maxVp}
-        </span>
-      )}
     </span>
   );
 };
@@ -679,7 +694,8 @@ export const CardCostVisual: React.FC<{
   card: CardDefinition;
   compact?: boolean;
   scale?: number;
-}> = ({ card, compact = true, scale = 1 }) => {
+  onDarkHeader?: boolean;
+}> = ({ card, compact = true, scale = 1, onDarkHeader = false }) => {
   const hasRes = Boolean(
     card.cost && Object.values(card.cost).some((v) => v && v > 0)
   );
@@ -702,6 +718,9 @@ export const CardCostVisual: React.FC<{
       : 33
     : 28;
   const sz = scale >= 1 ? baseSz : Math.max(16, Math.round(baseSz * scale));
+  const slashClass = onDarkHeader
+    ? 'text-sm font-black text-[#fff6df] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] px-0.5'
+    : 'text-sm font-black text-[#3a2210] px-0.5';
 
   return (
     <div
@@ -709,7 +728,7 @@ export const CardCostVisual: React.FC<{
     >
       {hasRes && <ResourceBundleIcons bundle={card.cost} size={sz} compact />}
       {hasRes && hasMil && card.ventureCostMode !== 'both' && (
-        <span className="text-xs font-black text-[#57227d]">/</span>
+        <span className={slashClass}>/</span>
       )}
       {hasMil && (
         <ResourceIcon
@@ -720,7 +739,7 @@ export const CardCostVisual: React.FC<{
         />
       )}
       {hasTokenCost && (hasRes || hasMil) && card.specialTokenCostMode === 'either' && (
-        <span className="text-xs font-black text-[#57227d]">/</span>
+        <span className={slashClass}>/</span>
       )}
       {hasTokenCost && (
         <SpecialTokenIcon
@@ -748,6 +767,17 @@ export const CardVisual: React.FC<{
 }) => {
   const st = CARD_STYLE[card.color];
   const artPath = getCardArtPath(card);
+  const isVariableActivation = card.permanentEffects.some(
+    (e) =>
+      e.kind === 'gain_per_card_capped_by_value' ||
+      e.kind === 'convert_up_to_activation_value'
+  );
+  const displayActivationValue: number | string | undefined =
+    card.activationValue !== undefined
+      ? isVariableActivation
+        ? 'N'
+        : card.activationValue
+      : undefined;
 
   if (variant === 'mini') {
     const miniScale = getMiniCardScale(card);
@@ -770,11 +800,11 @@ export const CardVisual: React.FC<{
             miniScale < 0.85 ? 'gap-0.5' : 'gap-1.5'
           }`}
         >
-          {card.activationValue !== undefined &&
+          {displayActivationValue !== undefined &&
             (card.color === 'territory' ? (
-              <HarvestIcon size={mS(32)} value={card.activationValue} />
+              <HarvestIcon size={mS(32)} value={displayActivationValue} />
             ) : (
-              <ProductionIcon size={mS(32)} value={card.activationValue} />
+              <ProductionIcon size={mS(32)} value={displayActivationValue} />
             ))}
           {card.permanentEffects.length > 0 ? (
             <EffectRowVisual
@@ -853,7 +883,7 @@ export const CardVisual: React.FC<{
             </div>
           </div>
           <div className="shrink-0">
-            <CardCostVisual card={card} compact={c} scale={c ? 0.8 : 1} />
+            <CardCostVisual card={card} compact={c} scale={c ? 0.8 : 1} onDarkHeader />
           </div>
         </div>
 
@@ -919,11 +949,11 @@ export const CardVisual: React.FC<{
                 c ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-2 gap-2.5'
               }`}
             >
-              {card.activationValue !== undefined &&
+              {displayActivationValue !== undefined &&
                 (card.color === 'territory' ? (
-                  <HarvestIcon size={c ? 32 : 42} value={card.activationValue} />
+                  <HarvestIcon size={c ? 32 : 42} value={displayActivationValue} />
                 ) : (
-                  <ProductionIcon size={c ? 32 : 42} value={card.activationValue} />
+                  <ProductionIcon size={c ? 32 : 42} value={displayActivationValue} />
                 ))}
               <EffectRowVisual
                 effects={card.permanentEffects}
@@ -960,10 +990,10 @@ export const CardVisual: React.FC<{
               }`}
             >
               <span
-                style={{ fontSize: '11px' }}
+                style={{ fontSize: '12px' }}
                 className="font-extrabold text-[#5c3917] shrink-0"
               >
-                終局計分
+                遊戲結束得分
               </span>
               <EndGameVpRuleVisual
                 rule={card.endGameVpRule}
@@ -1061,12 +1091,12 @@ export const CardVisual: React.FC<{
         </div>
 
         <div className="flex-1 px-2 flex items-center justify-center gap-2.5">
-          {card.activationValue !== undefined && (
+          {displayActivationValue !== undefined && (
             <>
               {card.color === 'territory' ? (
-                <HarvestIcon size={bS(44)} value={card.activationValue} />
+                <HarvestIcon size={bS(44)} value={displayActivationValue} />
               ) : (
-                <ProductionIcon size={bS(44)} value={card.activationValue} />
+                <ProductionIcon size={bS(44)} value={displayActivationValue} />
               )}
               <div className="w-[2px] h-10 bg-[#b89762] shrink-0" />
             </>
