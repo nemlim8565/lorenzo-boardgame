@@ -363,6 +363,46 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     })
   );
 
+  // 防呆：避免拖曳中斷（失焦、切頁、指標在視窗外放開或階段切換）導致 draggingPawn 卡死
+  useEffect(() => {
+    if (!draggingPawn) return;
+
+    let releaseTimer: number | null = null;
+    const clearDragState = () => {
+      setDraggingPawn(null);
+      setHoveredDropTarget(null);
+    };
+    const scheduleClearDragState = () => {
+      if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+      releaseTimer = window.setTimeout(clearDragState, 0);
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) clearDragState();
+    };
+
+    window.addEventListener('blur', clearDragState);
+    window.addEventListener('pointerup', scheduleClearDragState);
+    window.addEventListener('pointercancel', scheduleClearDragState);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+      window.removeEventListener('blur', clearDragState);
+      window.removeEventListener('pointerup', scheduleClearDragState);
+      window.removeEventListener('pointercancel', scheduleClearDragState);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [draggingPawn]);
+
+  useEffect(() => {
+    if (!draggingPawn) return;
+    const pawnAvailable = me ? me.availableWorkers.includes(draggingPawn) : false;
+    if (G.phase !== 'ACTION' || !pawnAvailable) {
+      setDraggingPawn(null);
+      setHoveredDropTarget(null);
+    }
+  }, [draggingPawn, G.phase, G.round, me]);
+
   useEffect(() => {
     if (isSpectator) return;
 

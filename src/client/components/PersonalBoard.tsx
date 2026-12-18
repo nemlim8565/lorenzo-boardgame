@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useDraggable } from '@dnd-kit/core';
+import { useDndContext, useDraggable } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -256,8 +256,11 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
     (l) => l.status === 'in_hand'
   ).length;
 
+  const { active: activeDndNode } = useDndContext();
+  const isEffectivelyDraggingPawn = isDraggingPawn && activeDndNode !== null;
+
   // 整板統一透明度（包含所有內部卡片與圖示一起透明，絕無模糊遮擋）
-  const targetOpacity = isDraggingPawn ? 0.14 : translucent ? 0.56 : 1;
+  const targetOpacity = isEffectivelyDraggingPawn ? 0.14 : translucent ? 0.56 : 1;
 
   return (
     <section
@@ -288,7 +291,9 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 exit={{ opacity: 0, y: 12, scale: 0.98 }}
                 transition={{ duration: 0.16 }}
                 className={`w-[min(1040px,100%)] ${
-                  isDraggingPawn ? 'pointer-events-none' : 'pointer-events-auto'
+                  isEffectivelyDraggingPawn
+                    ? 'pointer-events-none'
+                    : 'pointer-events-auto'
                 }`}
               >
                 <div className="wood-tray rounded-2xl p-1.5 shadow-[0_14px_34px_rgba(12,6,2,0.7)]">
