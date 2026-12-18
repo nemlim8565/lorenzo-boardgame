@@ -430,8 +430,8 @@ export const VictoryScorePanel: React.FC<{
   return (
     <section className="rounded-xl overflow-hidden shadow-xl border-2 border-[#7f1d1d]">
       {/* 紅金勝利盾標頭 */}
-      <div className="bg-gradient-to-b from-[#991b1b] to-[#741414] text-[#fff6df] px-2.5 py-1.5 border-b-2 border-[#2b170a] flex items-center gap-1.5">
-        <ResourceIcon type="vp" size={24} />
+      <div className="bg-gradient-to-b from-[#991b1b] to-[#741414] text-[#fff6df] px-2.5 py-1 border-b-2 border-[#2b170a] flex items-center gap-1.5">
+        <ResourceIcon type="vp" size={20} />
         <span className="text-xs font-black tracking-wide">勝利點數</span>
       </div>
 
@@ -517,7 +517,7 @@ export const SpecialTokenPoolPanel: React.FC<{ G: GameState }> = ({ G }) => {
       className="rounded-xl overflow-hidden shadow-xl border-2 border-[#3b2414]"
       title="特殊代幣公共供應池：牌庫抽空時會自動將棄置代幣重洗補回"
     >
-      <div className="bg-gradient-to-b from-[#3d3935] to-[#262320] text-[#fde68a] px-2.5 py-1 border-b border-[#1c1917] flex items-center justify-between">
+      <div className="bg-gradient-to-b from-[#3d3935] to-[#262320] text-[#fde68a] px-2.5 py-0.5 border-b border-[#1c1917] flex items-center justify-between">
         <span className="text-[11px] font-black tracking-wide">特殊代幣池</span>
         {discarded > 0 && (
           <span className="text-[10px] font-bold text-[#d6d3d1]">
@@ -540,7 +540,7 @@ export const SpecialTokenPoolPanel: React.FC<{ G: GameState }> = ({ G }) => {
 
 import { getFamilyTileById } from '../../engine/familyTiles';
 import { ColoredRuleText } from './ColoredRuleText';
-import { FamilyCrestIcon } from './icons/GameIcons';
+import { FamilyCrestIcon, LeaderCardMiniIcon } from './icons/GameIcons';
 
 const FamilyTileSidebarPanel: React.FC<{
   G: GameState;
@@ -553,43 +553,161 @@ const FamilyTileSidebarPanel: React.FC<{
   if (!player || !family) return null;
 
   return (
-    <section className="rounded-xl overflow-hidden shadow-xl border-2 border-[#3b2414] bg-[#f6e8c8]">
-      <div className="bg-gradient-to-b from-[#4a2e19] to-[#321e0f] text-[#fde68a] px-2.5 py-1 border-b border-[#241308] flex items-center justify-between gap-1.5">
+    <section className="flex-1 flex flex-col rounded-xl overflow-visible shadow-xl border-2 border-[#3b2414] bg-[#f6e8c8]">
+      <div className="rounded-t-[10px] bg-gradient-to-b from-[#4a2e19] to-[#321e0f] text-[#fde68a] px-2.5 py-1.5 border-b border-[#241308] flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <FamilyCrestIcon
             accentColor={family.accentColor}
             secondaryColor={family.secondaryColor}
-            size={16}
+            size={18}
           />
-          <span className="text-[11px] font-black tracking-wide truncate">
+          <span className="text-xs font-black tracking-wide truncate">
             {family.name}家族
           </span>
         </div>
         {family.id === 'orsini' && (
-          <span className="text-[10px] font-black text-[#fef08a] shrink-0">
+          <span className="text-[11px] font-black text-[#fef08a] shrink-0">
             {player.orsiniSetsClaimed ?? 0}/4
           </span>
         )}
       </div>
-      <div className="p-2 space-y-1.5 text-left">
-        <p className="text-[11px] leading-snug text-[#3d2511] font-semibold">
-          <ColoredRuleText text={family.description} />
+      <div className="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-2 text-left">
+        <p
+          className={`text-[#3d2511] font-bold ${
+            family.id === 'orsini' || family.description.length <= 52
+              ? 'text-[14px] leading-relaxed'
+              : 'text-[13px] leading-snug'
+          }`}
+        >
+          <ColoredRuleText
+            text={
+              family.id === 'orsini'
+                ? '每當你湊齊一組 4 種不同類型發展卡各 1 張時依組數領取獎勵：'
+                : family.description
+            }
+          />
         </p>
-        {family.id === 'da_montefeltro' && (
-          <div className="text-[10.5px] font-bold text-amber-900 bg-amber-100/90 border border-amber-400 rounded px-1.5 py-0.5">
-            累積：{player.montefeltroBank?.wood ?? 0} 木、{player.montefeltroBank?.stone ?? 0} 石
-          </div>
-        )}
-        {family.id === 'este' && onUseEsteExchange && (
-          <button
-            type="button"
-            disabled={!isMyTurn || player.resources.military < 1}
-            onClick={() => onUseEsteExchange()}
-            className="w-full py-1 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white text-[11px] font-black transition"
-          >
-            兌換：1 軍事 → 2 金錢
-          </button>
-        )}
+        <div className="space-y-1.5">
+          {family.id === 'orsini' && (
+            <div className="space-y-0.5 bg-[#f5e7c9] border border-[#c5a162] rounded-lg p-1.5 text-[11px]">
+              {[
+                { stage: 1, label: '第 1 組：抽 2 張領袖卡' },
+                { stage: 2, label: '第 2 組：無視條件打 1 領袖' },
+                { stage: 3, label: '第 3 組：+10 勝利點數' },
+                { stage: 4, label: '第 4 組：+15 勝利點數' },
+              ].map((item) => {
+                const done = (player.orsiniSetsClaimed ?? 0) >= item.stage;
+                return (
+                  <div
+                    key={item.stage}
+                    className={`flex items-center justify-between ${
+                      done
+                        ? 'text-emerald-800 font-black line-through opacity-70'
+                        : 'text-[#3d2511] font-bold'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {done && <span className="no-underline">✓</span>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {family.id === 'della_rovere' && (
+            <div className="space-y-1 bg-[#eef2ff] border border-indigo-300 rounded-lg p-1.5 text-[11px] text-[#1e1b4b]">
+              {[5, 10, 15].map((step) => {
+                const tile = G.specialFaithTiles?.find((t) => t.step === step);
+                const done = Boolean(tile?.claimedByPlayerId);
+                return (
+                  <div
+                    key={step}
+                    className={`group relative flex items-center justify-between gap-1 rounded px-0.5 hover:bg-indigo-100/80 ${
+                      done ? 'opacity-45 line-through' : ''
+                    }`}
+                  >
+                    <span className="font-black text-[#312e81] w-7 shrink-0">
+                      {step}格
+                    </span>
+                    <div className="flex items-center gap-0.5 flex-1">
+                      {step === 15 ? (
+                        <ResourceIcon type="vp" value={10} size={18} />
+                      ) : (
+                        <>
+                          <ResourceIcon type="wood" value={1} size={16} />
+                          <ResourceIcon type="stone" value={1} size={16} />
+                          <ResourceIcon
+                            type="coin"
+                            value={step === 10 ? 2 : 1}
+                            size={16}
+                          />
+                          <ResourceIcon type="servant" value={1} size={16} />
+                          <ResourceIcon type="military" value={1} size={16} />
+                          <LeaderCardMiniIcon
+                            size={18}
+                            mode={step === 5 ? 'draw' : 'free'}
+                            badge={step === 5 ? '2' : undefined}
+                          />
+                        </>
+                      )}
+                    </div>
+                    {done && <span className="text-emerald-700 font-black no-underline">✓</span>}
+                    {/* Hover 往右側浮出放大獎勵預覽卡 */}
+                    <div className="hidden group-hover:flex flex-col gap-1 absolute left-full top-1/2 -translate-y-1/2 ml-2 z-50 pointer-events-none w-max max-w-[240px] rounded-xl border-2 border-[#4338ca] bg-[#eef2ff] px-2.5 py-2 shadow-xl text-[#1e1b4b] no-underline">
+                      <div className="text-[11px] font-black text-[#312e81]">
+                        德拉羅維雷 · 第 {step} 格獎勵
+                      </div>
+                      {step === 15 ? (
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <ResourceIcon type="vp" value={10} size={24} />
+                          <span>+10 點勝利點數</span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1">
+                            <ResourceIcon type="wood" value={1} size={22} />
+                            <ResourceIcon type="stone" value={1} size={22} />
+                            <ResourceIcon
+                              type="coin"
+                              value={step === 10 ? 2 : 1}
+                              size={22}
+                            />
+                            <ResourceIcon type="servant" value={1} size={22} />
+                            <ResourceIcon type="military" value={1} size={22} />
+                            <LeaderCardMiniIcon
+                              size={24}
+                              mode={step === 5 ? 'draw' : 'free'}
+                              badge={step === 5 ? '2' : undefined}
+                            />
+                          </div>
+                          <div className="text-[11px] font-black text-[#78350f]">
+                            {step === 5
+                              ? '（抽 2 張領袖卡）'
+                              : '（免費打出 1 張領袖卡）'}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {family.id === 'da_montefeltro' && (
+            <div className="text-xs font-bold text-amber-900 bg-amber-100/90 border border-amber-400 rounded px-2 py-1">
+              累積：{player.montefeltroBank?.wood ?? 0} 木、{player.montefeltroBank?.stone ?? 0} 石
+            </div>
+          )}
+          {family.id === 'este' && onUseEsteExchange && (
+            <button
+              type="button"
+              disabled={!isMyTurn || player.resources.military < 1}
+              onClick={() => onUseEsteExchange()}
+              className="w-full py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white text-xs font-black transition"
+            >
+              兌換：1 軍事 → 2 金錢
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -613,7 +731,7 @@ export const LeftHudColumn: React.FC<{
   isMyTurn,
   onUseEsteExchange,
 }) => (
-  <aside className="flex flex-col gap-2 w-[216px] shrink-0">
+  <aside className="flex flex-col gap-1.5 w-[216px] shrink-0">
     <TurnOrderPanel
       G={G}
       myPlayerID={myPlayerID}
@@ -708,7 +826,7 @@ export const MilitaryTrack: React.FC<{
               key={step}
               onMouseEnter={() => occupants.length > 0 && setHoveredCell(step)}
               onMouseLeave={() => setHoveredCell(null)}
-              className={`relative flex-1 min-h-0 px-1.5 border-b last:border-b-0 border-[#b2c7b8] flex items-center justify-between transition-colors ${
+              className={`relative flex-1 min-h-0 px-1.5 border-b last:border-b-0 last:rounded-b-[10px] border-[#b2c7b8] flex items-center justify-between transition-colors ${
                 milestone
                   ? 'bg-[#c4e0cb] border-l-[3px] border-l-[#1e6f3d]'
                   : 'bg-[#ebf2ec]'

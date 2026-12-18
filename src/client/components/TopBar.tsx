@@ -161,12 +161,12 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             {(G.phase === 'ACTION' || G.phase === 'VATICAN_REPORT') && (
               <div
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e8d6b2] border border-[#8f6738]/80 shadow-inner"
+                className="flex items-center gap-1"
                 title={`本輪骰數：黑 ${G.dice.black} / 白 ${G.dice.white} / 橘 ${G.dice.orange}`}
               >
-                <Die3D color="black" value={G.dice.black} size={22} />
-                <Die3D color="white" value={G.dice.white} size={22} />
-                <Die3D color="orange" value={G.dice.orange} size={22} />
+                <Die3D color="black" value={G.dice.black} size={24} />
+                <Die3D color="white" value={G.dice.white} size={24} />
+                <Die3D color="orange" value={G.dice.orange} size={24} />
               </div>
             )}
 

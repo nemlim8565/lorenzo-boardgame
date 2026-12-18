@@ -34,6 +34,7 @@ import {
   FamilyPawn,
   HarvestIcon,
   ImmediateLightningIcon,
+  LeaderCardMiniIcon,
   PrivilegeIcon,
   ProductionIcon,
   ResourceBundleIcons,
@@ -679,7 +680,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
       </section>
 
       {/* ================= 2. 羊皮紙實體下半圖板（教廷信仰軌 ＋ 四大行動拱廊） ================= */}
-      <section className="parchment-scroll rounded-xl p-2.5 space-y-2 flex-1 flex flex-col justify-between">
+      <section className="parchment-scroll rounded-xl p-2.5 flex-1 flex flex-col gap-2">
         {/* 2A. 信仰軌與教廷開示（紅金哥德拱門簷飾 ＋ 彩繪玻璃大教堂底景 ＋ 階梯式大理石信仰軌） */}
         <div className="relative overflow-hidden rounded-lg border-2 border-[#7f1d1d] bg-[#f3e4d5] shadow-md">
           <ChurchBackdrop />
@@ -749,12 +750,20 @@ export const MainBoard: React.FC<MainBoardProps> = ({
             </div>
 
             {/* 完整 0~15 信仰軌（大理石階梯漸層 ＋ 當前時期紅金目標格） */}
-            <div className="overflow-x-auto pb-0.5">
-              <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] min-w-[740px] border-2 border-[#6e1c16] rounded-md overflow-hidden bg-[#f8efe0]/88 shadow-inner">
+            <div className="pb-0.5">
+              <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] min-w-[740px] border-2 border-[#6e1c16] rounded-md bg-[#f8efe0]/88 shadow-inner">
                 {FAITH_TRACK_VP.map((vp, faithIdx) => {
                   const isThreshold =
                     faithIdx === 3 || faithIdx === 4 || faithIdx === 5;
                   const isCurrentTarget = faithIdx === G.period + 2;
+                  const isMyDellaRovere =
+                    G.players[myPlayerID]?.familyTileId === 'della_rovere';
+                  const isDellaStep = faithIdx === 5 || faithIdx === 10 || faithIdx === 15;
+                  const dellaTileRecord = G.specialFaithTiles?.find(
+                    (t) => t.step === faithIdx
+                  );
+                  const dellaTile =
+                    isMyDellaRovere && isDellaStep && !dellaTileRecord?.claimedByPlayerId;
                   const playersHere = G.turnOrder
                     .map((pid) => G.players[pid])
                     .filter((p) =>
@@ -766,9 +775,11 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                   return (
                     <div
                       key={faithIdx}
-                      className={`border-r last:border-r-0 border-[#a67c56] p-1 flex flex-col items-center justify-between min-h-[48px] ${
+                      className={`group relative border-r last:border-r-0 first:rounded-l last:rounded-r border-[#a67c56] p-1 flex flex-col items-center justify-between min-h-[48px] ${
                         isCurrentTarget
                           ? 'bg-gradient-to-b from-[#f3c6b6] to-[#e9a996] border-t-2 border-t-[#991b1b]'
+                          : dellaTile
+                          ? 'bg-gradient-to-b from-[#e0e7ff]/95 to-[#c7d2fe]/90 border-t-2 border-t-[#4338ca]'
                           : 'bg-gradient-to-b from-[#faf4e8]/90 to-[#efe2c6]/90'
                       }`}
                     >
@@ -777,6 +788,8 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                           className={
                             isCurrentTarget
                               ? 'text-[#7f1d1d]'
+                              : dellaTile
+                              ? 'text-[#312e81]'
                               : 'text-[#5b3d22]'
                           }
                         >
@@ -795,6 +808,75 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                           </span>
                         )}
                       </div>
+
+                      {dellaTile && (
+                        <>
+                          <div className="w-full flex flex-wrap items-center justify-center gap-0.5">
+                            {faithIdx === 15 ? (
+                              <ResourceIcon type="vp" value={10} size={18} />
+                            ) : (
+                              <>
+                                <ResourceIcon type="wood" value={1} size={13} />
+                                <ResourceIcon type="stone" value={1} size={13} />
+                                <ResourceIcon
+                                  type="coin"
+                                  value={faithIdx === 10 ? 2 : 1}
+                                  size={13}
+                                />
+                                <ResourceIcon type="servant" value={1} size={13} />
+                                <ResourceIcon type="military" value={1} size={13} />
+                                <LeaderCardMiniIcon
+                                  size={15}
+                                  mode={faithIdx === 5 ? 'draw' : 'free'}
+                                  badge={faithIdx === 5 ? '2' : undefined}
+                                />
+                              </>
+                            )}
+                          </div>
+                          {/* Hover 浮出完整獎勵預覽卡 */}
+                          <div
+                            className={`hidden group-hover:flex flex-col gap-1 absolute bottom-full mb-1.5 z-50 pointer-events-none w-max max-w-[230px] rounded-xl border-2 border-[#4338ca] bg-[#eef2ff] px-2.5 py-2 shadow-xl text-[#1e1b4b] ${
+                              faithIdx === 15
+                                ? 'right-0'
+                                : 'left-1/2 -translate-x-1/2'
+                            }`}
+                          >
+                            <div className="text-[11px] font-black text-[#312e81]">
+                              德拉羅維雷 · 第 {faithIdx} 格獎勵
+                            </div>
+                            {faithIdx === 15 ? (
+                              <div className="flex items-center gap-1.5 text-xs font-bold">
+                                <ResourceIcon type="vp" value={10} size={22} />
+                                <span>+10 點勝利點數</span>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex items-center gap-1">
+                                  <ResourceIcon type="wood" value={1} size={20} />
+                                  <ResourceIcon type="stone" value={1} size={20} />
+                                  <ResourceIcon
+                                    type="coin"
+                                    value={faithIdx === 10 ? 2 : 1}
+                                    size={20}
+                                  />
+                                  <ResourceIcon type="servant" value={1} size={20} />
+                                  <ResourceIcon type="military" value={1} size={20} />
+                                  <LeaderCardMiniIcon
+                                    size={22}
+                                    mode={faithIdx === 5 ? 'draw' : 'free'}
+                                    badge={faithIdx === 5 ? '2' : undefined}
+                                  />
+                                </div>
+                                <div className="text-[11px] font-black text-[#78350f]">
+                                  {faithIdx === 5
+                                    ? '（抽 2 張領袖卡）'
+                                    : '（免費打出 1 張領袖卡）'}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </>
+                      )}
 
                       <div
                         className="flex items-center justify-center my-0.5 min-h-[22px]"
