@@ -7,6 +7,7 @@ import { checkLeaderRequirement, getLeaderById, getLeaderPool } from './leaders'
 import { HOR_LEADERS } from './leadersHor';
 import { calculateActionValue } from './modifiers';
 import {
+  activateLeader,
   calculateFinalScores,
   chooseCouncilPrivilege,
   createInitialState,
@@ -15,12 +16,15 @@ import {
   placeWorker,
   playLeader,
   redeemSpecialToken,
+  resolveBonusHarvest,
+  resolveBonusTowerAction,
   resolveFreePlayLeader,
   resolveGonzagaRoundEndTake,
   resolveHorPendingAction,
   selectPersonalBonusTile,
   slotSpecialTokenToCard,
   startRound,
+  undoMainAction,
   useEsteExchange,
 } from './reducers';
 import { SPECIAL_CARDS } from './specialCards';
@@ -647,5 +651,133 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     const chosenRes = resolveHorPendingAction(marketRes.state, '0', { choiceIndex: 1 }, rng);
     expect(chosenRes.ok).toBe(true);
     expect(chosenRes.state.players['0'].resources.stone).toBe(1);
+  });
+
+  it('連鎖反悔（Undo）完整回溯：特殊代幣高塔連鎖、代幣收成/生產、領袖啟動與貢扎加輪末拿卡', () => {
+    const rng = makeSeededRng(303);
+
+    // 1. 特殊代幣 st_28（角色高塔 0 點）→ 墊 1 僕買 1F「修道院院長」(c1_8) 觸發 4 點免費拿卡 → 按 Undo 應完整退還代幣、僕人、金錢與第一張卡
+    let s1 = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    s1.setupDraft = undefined;
+    s1 = startRound(s1, rng);
+    s1.players['0'].resources = { wood: 0, stone: 0, servant: 3, coin: 10, vp: 0, military: 0, faith: 0 };
+    s1.players['0'].specialTokens = ['st_28'];
+    s1.towers.character[0].cardId = 'c1_8'; // 修道院院長：立即 +1 信仰 + 4 點免費任意高塔拿卡
+
+    const step1 = redeemSpecialToken(s1, '0', 0, 0, rng);
+    expect(step1.ok).toBe(true);
+    expect(step1.state.players['0'].specialTokens).toEqual([]);
+    expect(step1.state.pendingActions[0]?.type).toBe('BONUS_TOWER_ACTION');
+    expect(step1.state.turnUndoSnapshot?.playerId).toBe('0');
+
+    // 第 1 步直接 Undo → 應退回特殊代幣
+    const undoStep1 = undoMainAction(step1.state, '0');
+    expect(undoStep1.ok).toBe(true);
+    expect(undoStep1.state.players['0'].specialTokens).toEqual(['st_28']);
+    expect(undoStep1.state.pendingActions).toHaveLength(0);
+
+    // 繼續第 1 步購買修道院院長 → 觸發第 2 步 4 點免費高塔拿卡
+    const step2 = resolveBonusTowerAction(
+      step1.state,
+      '0',
+      { color: 'character', floor: 1, servantsSpent: 1 },
+      rng
+    );
+    expect(step2.ok).toBe(true);
+    expect(step2.state.players['0'].cards.character).toContain('c1_8');
+    expect(step2.state.towers.character[0].cardId).toBeNull();
+    expect(step2.state.pendingActions[0]?.type).toBe('BONUS_TOWER_ACTION');
+    expect(step2.state.pendingActions[0]?.payload.baseValue).toBe(4);
+
+    // 在第 2 步按 Undo → 應完整還原到「尚未花費特殊代幣」的初始狀態
+    const undoStep2 = undoMainAction(step2.state, '0');
+    expect(undoStep2.ok).toBe(true);
+    expect(undoStep2.state.players['0'].specialTokens).toEqual(['st_28']);
+    expect(undoStep2.state.specialTokenDiscard).not.toContain('st_28');
+    expect(undoStep2.state.players['0'].cards.character).not.toContain('c1_8');
+    expect(undoStep2.state.towers.character[0].cardId).toBe('c1_8');
+    expect(undoStep2.state.players['0'].resources.servant).toBe(3);
+    expect(undoStep2.state.players['0'].resources.coin).toBe(10);
+    expect(undoStep2.state.players['0'].resources.faith).toBe(0);
+    expect(undoStep2.state.pendingActions).toHaveLength(0);
+
+    // 2. 特殊代幣 st_13（3 點收成）與 st_15（3 點生產）按 Undo 應完整退還代幣
+    let s2 = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    s2.setupDraft = undefined;
+    s2 = startRound(s2, rng);
+    s2.players['0'].specialTokens = ['st_13', 'st_15'];
+    const harvRedeem = redeemSpecialToken(s2, '0', 0, 0, rng);
+    expect(harvRedeem.ok).toBe(true);
+    expect(harvRedeem.state.pendingActions[0]?.type).toBe('BONUS_HARVEST');
+    const harvUndo = undoMainAction(harvRedeem.state, '0');
+    expect(harvUndo.ok).toBe(true);
+    expect(harvUndo.state.players['0'].specialTokens).toEqual(['st_13', 'st_15']);
+
+    // 3. 領袖啟動（貝阿特麗切、托爾克馬達、領袖收成連鎖鑲嵌代幣）按 Undo 應還原領袖未使用狀態與前期獎勵
+    let s3 = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    s3.setupDraft = undefined;
+    s3 = startRound(s3, rng);
+    s3.players['0'].specialTokens = ['st_01'];
+    s3.players['0'].leaders = [
+      { leaderId: 'ldr_hor_beatrice_deste', status: 'played', usedThisRound: false },
+      { leaderId: 'ldr_francesco_sforza', status: 'played', usedThisRound: false },
+    ];
+    const beatriceAct = activateLeader(s3, '0', 'ldr_hor_beatrice_deste');
+    expect(beatriceAct.ok).toBe(true);
+    expect(beatriceAct.state.pendingActions[0]?.type).toBe('BEATRICE_EXCHANGE_CHOICE');
+    const beatriceUndo = undoMainAction(beatriceAct.state, '0');
+    expect(beatriceUndo.ok).toBe(true);
+    expect(beatriceUndo.state.players['0'].leaders[0].usedThisRound).toBe(false);
+    expect(beatriceUndo.state.pendingActions).toHaveLength(0);
+
+    // 領袖免費收成觸發鑲嵌代幣二選一（第 2 步）→ 按 Undo 應連同領袖使用次數一併還原
+    s3.players['0'].cards.territory = ['st_116']; // 假設領地卡鑲嵌代幣
+    s3.players['0'].slottedSpecialTokens = { st_116: 'st_09' };
+    const sforzaAct = activateLeader(s3, '0', 'ldr_francesco_sforza');
+    expect(sforzaAct.ok).toBe(true);
+    expect(sforzaAct.state.turnUndoSnapshot?.playerId).toBe('0');
+    const sforzaHarv = resolveBonusHarvest(sforzaAct.state, '0', { servantsSpent: 0 }, rng);
+    expect(sforzaHarv.ok).toBe(true);
+    if (sforzaHarv.state.pendingActions.length > 0) {
+      const sforzaUndo = undoMainAction(sforzaHarv.state, '0');
+      expect(sforzaUndo.ok).toBe(true);
+      expect(sforzaUndo.state.players['0'].leaders[1].usedThisRound).toBe(false);
+    }
+
+    // 4. 貢扎加輪末花 7 僕拿取觸發連鎖的卡（c1_8）→ 按 Undo 應退還 7 僕、將卡放回高塔並回到 GONZAGA_ROUND_END_TAKE
+    let s4 = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    s4.setupDraft = undefined;
+    s4 = startRound(s4, rng);
+    s4.players['0'].familyTileId = 'gonzaga';
+    s4.players['0'].resources.servant = 7;
+    s4.towers.character[0].cardId = 'c1_8';
+    s4.pendingActions = [
+      { id: 'gon_test', playerId: '0', type: 'GONZAGA_ROUND_END_TAKE', payload: { round: 1 } },
+    ];
+    const gonTake = resolveGonzagaRoundEndTake(s4, '0', { color: 'character', floor: 1 }, rng);
+    expect(gonTake.ok).toBe(true);
+    expect(gonTake.state.players['0'].resources.servant).toBe(0);
+    expect(gonTake.state.pendingActions[0]?.type).toBe('BONUS_TOWER_ACTION');
+    const gonUndo = undoMainAction(gonTake.state, '0');
+    expect(gonUndo.ok).toBe(true);
+    expect(gonUndo.state.players['0'].resources.servant).toBe(7);
+    expect(gonUndo.state.towers.character[0].cardId).toBe('c1_8');
+    expect(gonUndo.state.pendingActions[0]?.type).toBe('GONZAGA_ROUND_END_TAKE');
   });
 });

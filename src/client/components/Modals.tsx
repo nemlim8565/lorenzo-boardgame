@@ -387,22 +387,34 @@ export const Modals: React.FC<ModalsProps> = ({
                       已選擇 {selectedPrivileges.length} / {count} 項
                     </span>
                     <div className="flex items-center gap-2">
-                      {(canCancelLeaderDiscard || canCancelLeaderActivate) && (
+                      {(canCancelLeaderDiscard ||
+                        canCancelLeaderActivate ||
+                        G.canUndoMainAction) && (
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedPrivileges([]);
-                            onDeclinePending();
+                            if (canCancelLeaderDiscard || canCancelLeaderActivate) {
+                              onDeclinePending();
+                            } else {
+                              onUndoMainAction();
+                            }
                           }}
                           title={
                             canCancelLeaderActivate
                               ? '取消本次領袖發動並保留使用次數'
-                              : '取消棄置領袖卡並收回手牌'
+                              : canCancelLeaderDiscard
+                                ? '取消棄置領袖卡並收回手牌'
+                                : '反悔並完整復原本次行動'
                           }
                           className="px-4 py-2 rounded-xl bg-[#e6d3ab] hover:bg-[#d8be89] border-2 border-[#7c5a34] text-[#3a2210] font-black text-sm inline-flex items-center gap-1 transition"
                         >
                           <Undo2 className="w-4 h-4" />
-                          {canCancelLeaderActivate ? '取消發動' : '取消'}
+                          {canCancelLeaderActivate
+                            ? '取消發動'
+                            : canCancelLeaderDiscard
+                              ? '取消'
+                              : '取消（復原）'}
                         </button>
                       )}
                       <button
@@ -1066,9 +1078,21 @@ export const Modals: React.FC<ModalsProps> = ({
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
-                <h3 className="text-sm font-black text-[#2b170a]">
-                  免費打出領袖卡（無視條件）
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    免費打出領袖卡（無視條件）
+                  </h3>
+                  {G.canUndoMainAction && (
+                    <button
+                      type="button"
+                      onClick={() => onUndoMainAction()}
+                      className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] inline-flex items-center gap-1"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      取消（復原）
+                    </button>
+                  )}
+                </div>
                 <div className="space-y-2">
                   {playableHand.map((inst) => {
                     const def = getLeaderById(inst.leaderId);
@@ -1156,9 +1180,21 @@ export const Modals: React.FC<ModalsProps> = ({
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
-                <h3 className="text-sm font-black text-[#2b170a]">
-                  布拉曼特專屬行動格（點數 {String(pending.payload.baseValue ?? 1)}）
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    布拉曼特專屬行動格（點數 {String(pending.payload.baseValue ?? 1)}）
+                  </h3>
+                  {G.canUndoMainAction && (
+                    <button
+                      type="button"
+                      onClick={() => onUndoMainAction()}
+                      className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] inline-flex items-center gap-1 shrink-0"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      取消（復原）
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1191,9 +1227,26 @@ export const Modals: React.FC<ModalsProps> = ({
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-black text-[#2b170a] text-center">
-                  貝阿特麗切：選擇棄置 1 個特殊代幣
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    貝阿特麗切：選擇棄置 1 個特殊代幣
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBeatriceTokenIdx(0);
+                      if (G.canUndoMainAction) {
+                        onUndoMainAction();
+                      } else {
+                        onDeclinePending();
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    取消發動
+                  </button>
+                </div>
                 {myTokens.length > 0 && (
                   <div className="space-y-1 max-h-40 overflow-y-auto">
                     {myTokens.map((tid, idx) => {
@@ -1453,9 +1506,21 @@ export const Modals: React.FC<ModalsProps> = ({
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
-                <h3 className="text-sm font-black text-[#2b170a]">
-                  鑲嵌特殊代幣二選一（{String(pending.payload.sourceName ?? '')}）
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    鑲嵌特殊代幣二選一（{String(pending.payload.sourceName ?? '')}）
+                  </h3>
+                  {G.canUndoMainAction && (
+                    <button
+                      type="button"
+                      onClick={() => onUndoMainAction()}
+                      className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] inline-flex items-center gap-1 shrink-0"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      取消（復原）
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {options.map((bundle, idx) => (
                     <button
@@ -1479,9 +1544,25 @@ export const Modals: React.FC<ModalsProps> = ({
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-black text-[#2b170a]">
-                  托爾克馬達：選擇棄置 1 張角色卡以獲得 3 信仰點數
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    托爾克馬達：選擇棄置 1 張角色卡以獲得 3 信仰點數
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (G.canUndoMainAction) {
+                        onUndoMainAction();
+                      } else {
+                        onDeclinePending();
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    取消發動
+                  </button>
+                </div>
                 <div className="space-y-1.5">
                   {me.cards.character.map((cid) => (
                     <button

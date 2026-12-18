@@ -2331,7 +2331,7 @@ export function undoMainAction(
   const player = restored.players[playerId];
   pushLog(
     restored,
-    `${player?.name ?? playerId} 反悔並復原了本次放置行動`,
+    `${player?.name ?? playerId} 反悔並復原了本次行動`,
     playerId
   );
   return { ok: true, state: restored };
@@ -2735,6 +2735,9 @@ export function declinePendingAction(
     }
     leaderInst.status = 'in_hand';
     state.pendingActions.shift();
+    if (state.pendingActions.length === 0) {
+      state.turnUndoSnapshot = null;
+    }
     pushLog(state, `${player.name} 取消棄置領袖卡並收回手牌`, playerId);
     return { ok: true, state };
   }
@@ -2754,6 +2757,9 @@ export function declinePendingAction(
     }
     leaderInst.usedThisRound = false;
     state.pendingActions.shift();
+    if (state.pendingActions.length === 0) {
+      state.turnUndoSnapshot = null;
+    }
     pushLog(
       state,
       `${player.name} 取消啟動領袖「${String(
@@ -3463,6 +3469,15 @@ export function playLeader(
     effDef?.effect.kind === 'immediate_free_play_leader' &&
     player.leaders.some((l) => l.status === 'in_hand')
   ) {
+    if (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId) {
+      const prePlaySnapshot = cloneState(inputState);
+      delete prePlaySnapshot.turnUndoSnapshot;
+      delete prePlaySnapshot.canUndoMainAction;
+      state.turnUndoSnapshot = {
+        playerId,
+        snapshot: prePlaySnapshot,
+      };
+    }
     state.pendingActions.unshift({
       id: makePendingId(state, 'ladislao', 0),
       playerId,
@@ -3528,6 +3543,10 @@ export function activateLeader(
       };
     }
   }
+
+  const preActivateSnapshot = cloneState(inputState);
+  delete preActivateSnapshot.turnUndoSnapshot;
+  delete preActivateSnapshot.canUndoMainAction;
 
   const state = cloneState(inputState);
   const player = state.players[playerId];
@@ -3670,6 +3689,18 @@ export function activateLeader(
       break;
   }
 
+  // 若啟動領袖進入連鎖待辦階段（排除費奇諾抽隱藏代幣以防偷看重抽），保存反悔快照供完整 Undo
+  if (
+    state.pendingActions.length > 0 &&
+    effDef.effect.kind !== 'once_draw_two_tokens_keep_one' &&
+    (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
+  ) {
+    state.turnUndoSnapshot = {
+      playerId,
+      snapshot: preActivateSnapshot,
+    };
+  }
+
   return { ok: true, state };
 }
 
@@ -3696,9 +3727,19 @@ export function discardLeader(
     return { ok: false, state: inputState, error: '你手中沒有這張可棄置的領袖卡' };
   }
 
+  const preDiscardSnapshot = cloneState(inputState);
+  delete preDiscardSnapshot.turnUndoSnapshot;
+  delete preDiscardSnapshot.canUndoMainAction;
+
   const state = cloneState(inputState);
   const player = state.players[playerId];
   player.leaders[instIdx].status = 'discarded';
+  if (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId) {
+    state.turnUndoSnapshot = {
+      playerId,
+      snapshot: preDiscardSnapshot,
+    };
+  }
   state.pendingActions.unshift({
     id: makePendingId(state, 'ldrdisc', instIdx),
     playerId,
@@ -4020,6 +4061,10 @@ export function redeemSpecialToken(
     return { ok: false, state: inputState, error: '無效的特殊代幣定義' };
   }
 
+  const preRedeemSnapshot = cloneState(inputState);
+  delete preRedeemSnapshot.turnUndoSnapshot;
+  delete preRedeemSnapshot.canUndoMainAction;
+
   const state = cloneState(inputState);
   const player = state.players[playerId];
   player.specialTokens!.splice(tokenIndex, 1);
@@ -4073,6 +4118,17 @@ export function redeemSpecialToken(
         sourceName: `特殊代幣（${def.description}）`,
       },
     });
+  }
+
+  // 若兌換特殊代幣觸發連鎖待辦（且先前無更高層的 Undo 快照），保存兌換前快照，取消時可完整退還代幣與連鎖狀態
+  if (
+    state.pendingActions.length > 0 &&
+    (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
+  ) {
+    state.turnUndoSnapshot = {
+      playerId,
+      snapshot: preRedeemSnapshot,
+    };
   }
 
   pushLog(state, `${player.name} 兌換特殊代幣（${def.description}）`, playerId);
@@ -4182,6 +4238,10 @@ export function resolveGonzagaRoundEndTake(
     return { ok: false, state: inputState, error: '目前沒有待處理的貢扎加輪末拿卡行動' };
   }
 
+  const preGonzagaSnapshot = cloneState(inputState);
+  delete preGonzagaSnapshot.turnUndoSnapshot;
+  delete preGonzagaSnapshot.canUndoMainAction;
+
   const state = cloneState(inputState);
   const player = state.players[playerId];
   state.pendingActions.shift();
@@ -4224,6 +4284,15 @@ export function resolveGonzagaRoundEndTake(
   }
 
   if (state.pendingActions.length > 0) {
+    if (
+      selection &&
+      (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
+    ) {
+      state.turnUndoSnapshot = {
+        playerId,
+        snapshot: preGonzagaSnapshot,
+      };
+    }
     return { ok: true, state };
   }
 
