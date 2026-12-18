@@ -142,6 +142,8 @@ export function getEffectiveBaseDieValue(
   workerColor?: DieColor
 ): number {
   if (!workerColor || workerColor === 'neutral') return 0;
+  // 科隆納棕色家族成員：點數固定為 3，不屬於有色亦不屬於中立
+  if (workerColor === 'brown') return 3;
   const played = getPlayedLeaderEntries(state, playerId);
   // 費德里科·達·蒙特費爾特羅本輪指定有色成員點數為 6
   if (played.some(({ instance }) => instance.boostedDieColor === workerColor)) {
@@ -156,16 +158,112 @@ export function getEffectiveBaseDieValue(
   return state.dice[workerColor];
 }
 
+export function getSpecialTokenGainPenalty(
+  state: GameState,
+  playerId: string
+): number {
+  let delta = 0;
+  for (const tile of getPlayerExcommunicationTiles(state, playerId)) {
+    if (tile.effect.kind === 'special_token_gain_penalty') {
+      delta += tile.effect.delta;
+    }
+  }
+  return delta;
+}
+
+export function hasForbidSpecialTower(
+  state: GameState,
+  playerId: string
+): boolean {
+  return getPlayerExcommunicationTiles(state, playerId).some(
+    (tile) => tile.effect.kind === 'forbid_special_tower'
+  );
+}
+
+export function hasNoSpecialTowerTax(
+  state: GameState,
+  playerId: string
+): boolean {
+  if (hasNoTowerTax(state, playerId)) return true;
+  const player = state.players[playerId];
+  if (!player) return false;
+  const allIds = [
+    ...player.cards.territory,
+    ...player.cards.character,
+    ...player.cards.building,
+    ...player.cards.venture,
+  ];
+  return allIds.some((id) =>
+    getCardById(id)?.permanentEffects.some(
+      (e) => e.kind === 'perm_no_special_tower_tax'
+    )
+  );
+}
+
+export function hasImmuneExcommunication(
+  state: GameState,
+  playerId: string
+): boolean {
+  return getPlayedLeaderEntries(state, playerId).some(
+    ({ definition }) => definition.effect.kind === 'perm_immune_excommunication'
+  );
+}
+
+export function hasParacelsoServants(
+  state: GameState,
+  playerId: string
+): boolean {
+  return getPlayedLeaderEntries(state, playerId).some(
+    ({ definition }) => definition.effect.kind === 'perm_servants_as_resources'
+  );
+}
+
+export function getIgnoreLeaderRequirementCount(
+  state: GameState,
+  playerId: string
+): number {
+  const player = state.players[playerId];
+  if (!player) return 0;
+  const allIds = [
+    ...player.cards.territory,
+    ...player.cards.character,
+    ...player.cards.building,
+    ...player.cards.venture,
+  ];
+  let count = 0;
+  for (const id of allIds) {
+    const card = getCardById(id);
+    if (!card) continue;
+    for (const e of card.permanentEffects) {
+      if (e.kind === 'perm_ignore_one_leader_requirement') count += 1;
+    }
+  }
+  return count;
+}
+
+export function getMaxCardsForColor(
+  state: GameState,
+  playerId: string,
+  color: CardColor
+): number {
+  const player = state.players[playerId];
+  if (color === 'character' && player?.familyTileId === 'medici') {
+    return 8;
+  }
+  return 6;
+}
+
 export function hasPlayableOrActivatableLeader(
   state: GameState,
   playerId: string
 ): boolean {
   const player = state.players[playerId];
   if (!player || player.leaders.length === 0) return false;
+  const ignoreCount = getIgnoreLeaderRequirementCount(state, playerId);
   for (const inst of player.leaders) {
     if (inst.status === 'in_hand') {
       const def = getLeaderById(inst.leaderId);
-      if (def && checkLeaderRequirement(player, def.requirement)) {
+      if (def && checkLeaderRequirement(player, def.requirement, ignoreCount)) {
         if (def.effect.kind === 'perm_copy_played_leader') {
           // 羅倫佐僅能複製「其他玩家」已打出的領袖卡
           const anyOtherPlayed = Object.values(state.players).some(
@@ -187,9 +285,31 @@ export function hasPlayableOrActivatableLeader(
       if (eff && eff.timing === 'once_per_round') {
         // 費德里科需手中尚有未派出的有色家族成員才可啟動
         if (eff.effect.kind === 'once_set_colored_die_to_six') {
-          if (player.availableWorkers.some((w) => w !== 'neutral')) {
+          if (
+            player.availableWorkers.some(
+              (w) => w !== 'neutral' && w !== 'brown'
+            )
+          ) {
             return true;
           }
+          continue;
+        }
+        // 托爾克馬達需持有至少 1 張角色卡
+        if (eff.effect.kind === 'once_discard_character_gain_faith') {
+          if (player.cards.character.length > 0) return true;
+          continue;
+        }
+        // 貝阿特麗切需持有至少 1 個特殊標記
+        if (eff.effect.kind === 'once_discard_token_choice_coins_or_vp') {
+          if ((player.specialTokens?.length ?? 0) > 0) return true;
+          continue;
+        }
+        // 教宗儒略二世需可支付 1木 1石 1金
+        if (eff.effect.kind === 'once_pay_resources_gain_resources') {
+          const canPay = Object.entries(eff.effect.cost).every(
+            ([k, v]) => !v || player.resources[k as ResourceType] >= v
+          );
+          if (canPay) return true;
           continue;
         }
         return true;
@@ -330,8 +450,28 @@ export function getRequiredValueForTarget(
   target: ActionTarget
 ): number {
   if (target.type === 'tower') {
+    if (target.color === 'special') {
+      const floorObj = state.specialTower?.[target.floor - 1];
+      return floorObj ? floorObj.requiredValue : 1;
+    }
+    if (
+      state.adaptationTile &&
+      state.adaptationTile.currentTower === target.color
+    ) {
+      return state.adaptationTile.floorValues[target.floor - 1] ?? 1;
+    }
     const floorObj = state.towers[target.color]?.[target.floor - 1];
     return floorObj ? floorObj.requiredValue : 1;
+  }
+  if (target.type === 'leader_space') {
+    const def = getLeaderById(target.leaderId);
+    if (def?.effect.kind === 'action_space_gain') {
+      return def.effect.minValue;
+    }
+    if (def?.effect.kind === 'action_space_harvest_or_production') {
+      return def.effect.minValue;
+    }
+    return 1;
   }
   return 1;
 }
@@ -356,8 +496,8 @@ export function calculateActionValue(
 
   const modifiers: { source: string; delta: number }[] = [];
 
-  // 0. 領袖卡永久點數修正（中立 +3 / 有色 +2）
-  if (!isBonusAction && workerColor) {
+  // 0. 領袖卡永久點數修正（中立 +3 / 有色 +2；科隆納棕色成員皆不受影響）
+  if (!isBonusAction && workerColor && workerColor !== 'brown') {
     for (const { definition } of getPlayedLeaderEntries(state, playerId)) {
       if (
         definition.effect.kind === 'perm_neutral_worker_bonus' &&
@@ -378,6 +518,17 @@ export function calculateActionValue(
       }
     }
   }
+
+  // 解析高塔目標之實際卡片顏色（第 5 座特殊高塔依該樓層卡片本身的顏色判定修正與懲罰）
+  const resolvedTowerCardColor: CardColor | null =
+    target.type === 'tower'
+      ? target.color === 'special'
+        ? (() => {
+            const cId = state.specialTower?.[target.floor - 1]?.cardId;
+            return cId ? (getCardById(cId)?.color ?? null) : null;
+          })()
+        : target.color
+      : null;
 
   // 1. 大行動格懲罰（-3）
   if (!isBonusAction && target.type === 'harvest' && target.isMulti) {
@@ -402,7 +553,8 @@ export function calculateActionValue(
       for (const effect of card.permanentEffects) {
         if (effect.kind !== 'permanent_action_modifier') continue;
         const matches =
-          (target.type === 'tower' && effect.scope === target.color) ||
+          (resolvedTowerCardColor !== null &&
+            effect.scope === resolvedTowerCardColor) ||
           (target.type === 'harvest' && effect.scope === 'harvest') ||
           (target.type === 'production' && effect.scope === 'production');
         if (matches) {
@@ -412,19 +564,21 @@ export function calculateActionValue(
     }
   }
 
-  // 3. 教會懲罰板塊修正（有色骰 -1、收成/生產 -3、特定高塔 -4）
+  // 3. 教會懲罰板塊修正（有色骰 -1、收成/生產 -3、特定高塔 -4；科隆納棕色成員不受有色骰 -1 影響）
   const excommTiles = getPlayerExcommunicationTiles(state, playerId);
   for (const tile of excommTiles) {
     if (
       tile.effect.kind === 'colored_dice_penalty' &&
       !isBonusAction &&
       workerColor &&
-      workerColor !== 'neutral'
+      workerColor !== 'neutral' &&
+      workerColor !== 'brown'
     ) {
       modifiers.push({ source: `懲罰：${tile.name}`, delta: tile.effect.delta });
     } else if (tile.effect.kind === 'action_value_penalty') {
       const matches =
-        (target.type === 'tower' && tile.effect.scope === target.color) ||
+        (resolvedTowerCardColor !== null &&
+          tile.effect.scope === resolvedTowerCardColor) ||
         (target.type === 'harvest' && tile.effect.scope === 'harvest') ||
         (target.type === 'production' && tile.effect.scope === 'production');
       if (matches) {

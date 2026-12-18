@@ -29,6 +29,11 @@ const DISC_THEME: Record<
     rim: '#713f12',
     dot: 'bg-[#eab308] border-[#713f12]',
   },
+  pink: {
+    top: 'from-[#f472b6] via-[#d9468f] to-[#be185d]',
+    rim: '#831843',
+    dot: 'bg-[#d9468f] border-[#831843]',
+  },
 };
 
 export interface TrackTokenItem {

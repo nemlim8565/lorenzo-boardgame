@@ -292,6 +292,21 @@ export function estimateExcommPenaltyEvp(
         player.resources.coin;
       return round === 6 ? currentBasic : Math.max(5, currentBasic * 0.7);
     }
+
+    case 'special_token_gain_penalty': {
+      return 2.0 * effRounds;
+    }
+
+    case 'forbid_special_tower': {
+      return 2.2 * effRounds;
+    }
+
+    case 'endgame_vp_loss_per_card_over_four': {
+      return 5.0;
+    }
+
+    default:
+      return 0;
   }
 }
 
@@ -1234,8 +1249,15 @@ function evaluateWorkerLookahead(
   // 若高塔內已有自己的有色棋子，使用中立棋子具備獨特戰術優勢
   if (draft.workerColor === 'neutral') {
     if (draft.target.type === 'tower') {
-      const towerHasOwnColored = state.towers[draft.target.color].some(
-        (f) => f.worker?.playerId === botId && f.worker.workerColor !== 'neutral'
+      const towerFloors =
+        draft.target.color === 'special'
+          ? (state.specialTower ?? [])
+          : state.towers[draft.target.color];
+      const towerHasOwnColored = towerFloors.some(
+        (f) =>
+          f.worker?.playerId === botId &&
+          f.worker.workerColor !== 'neutral' &&
+          f.worker.workerColor !== 'brown'
       );
       if (towerHasOwnColored) {
         bonus += 0.55;
@@ -1317,7 +1339,10 @@ function evaluateDenialValue(
       }
     }
   } else if (draft.target.type === 'tower') {
-    const towerFloors = state.towers[draft.target.color];
+    const towerFloors =
+      draft.target.color === 'special'
+        ? (state.specialTower ?? [])
+        : state.towers[draft.target.color];
     const floorObj = towerFloors[draft.target.floor - 1];
     const card = floorObj?.cardId ? getCardById(floorObj.cardId) : undefined;
     if (!card) return 0;
@@ -1410,13 +1435,18 @@ export function evaluateActionCandidate(
 
     // 2. ΔV_card（長遠價值，不含已於 Dry-Run 結算的即時資源與待辦項目）
     if (draft.target.type === 'tower') {
-      const floorObj = state.towers[draft.target.color][draft.target.floor - 1];
-      requiredValue = floorObj.requiredValue;
-      const card = floorObj.cardId ? getCardById(floorObj.cardId) : undefined;
-      if (card) {
-        cardLongTermEvp = evaluateCardValue(ctx, card, {
-          includeImmediate: false,
-        });
+      const floorObj =
+        draft.target.color === 'special'
+          ? state.specialTower?.[draft.target.floor - 1]
+          : state.towers[draft.target.color][draft.target.floor - 1];
+      if (floorObj) {
+        requiredValue = floorObj.requiredValue;
+        const card = floorObj.cardId ? getCardById(floorObj.cardId) : undefined;
+        if (card) {
+          cardLongTermEvp = evaluateCardValue(ctx, card, {
+            includeImmediate: false,
+          });
+        }
       }
     }
 
@@ -1470,12 +1500,15 @@ export function evaluateActionCandidate(
     resDeltaEvp = evaluateResourceDeltaEvp(ctx, negCost);
 
     if (draft.target.type === 'tower') {
-      const floorObj = state.towers[draft.target.color][draft.target.floor - 1];
-      const card = floorObj.cardId ? getCardById(floorObj.cardId) : undefined;
+      const floorObj =
+        draft.target.color === 'special'
+          ? state.specialTower?.[draft.target.floor - 1]
+          : state.towers[draft.target.color][draft.target.floor - 1];
+      const card = floorObj?.cardId ? getCardById(floorObj.cardId) : undefined;
       if (card) {
         cardLongTermEvp = evaluateCardValue(ctx, card, { includeImmediate: true });
       }
-      if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, botId)) {
+      if (floorObj?.floorBonus && !hasNoTowerFloorBonus(state, botId)) {
         resDeltaEvp += evaluateResourceDeltaEvp(
           ctx,
           applyResourceGainPenalties(state, botId, floorObj.floorBonus)
@@ -1682,6 +1715,10 @@ export function evaluateLeaderEffectValue(
       // 估算複製場上最強領袖的期望價值
       return 7.5 * (roundsLeft / 6);
     }
+
+    default: {
+      return 4.5 * Math.max(1, roundsLeft * 0.7);
+    }
   }
 }
 
@@ -1755,6 +1792,14 @@ export function estimateLeaderFeasibility(
       if (totalGap === 0) return 1.0;
       if (totalGap > roundsLeft * 2 + 1) return 0.06;
       return clamp((roundsLeft * 2 - totalGap + 2) / (roundsLeft * 2 + 3), 0.12, 0.92);
+    }
+
+    case 'max_resource':
+    case 'max_combined_resources':
+    case 'max_card_count':
+    case 'total_cards':
+    case 'special_token_count': {
+      return 0.55;
     }
 
     case 'combined': {

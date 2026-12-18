@@ -40,9 +40,23 @@ export const ADVANCED_PERSONAL_BONUS_TILES: PersonalBonusTile[] = [
   },
 ];
 
+// 《文藝復興家族》第 5 位玩家進階個人獎勵板塊（對齊 code_artifact.md §一.2：收穫 1木1石1金／生產 2僕1軍）
+export const HOR_EXTRA_PERSONAL_BONUS_TILE: PersonalBonusTile = {
+  id: 'adv_tile_5',
+  name: '總督侍從板塊',
+  isAdvanced: true,
+  harvestGain: { wood: 1, stone: 1, coin: 1 },
+  productionGain: { servant: 2, military: 1 },
+};
+
+export const HOR_ADVANCED_PERSONAL_BONUS_TILES: PersonalBonusTile[] = [
+  ...ADVANCED_PERSONAL_BONUS_TILES,
+  HOR_EXTRA_PERSONAL_BONUS_TILE,
+];
+
 export const ALL_PERSONAL_BONUS_TILES: PersonalBonusTile[] = [
   BASIC_PERSONAL_BONUS_TILE,
-  ...ADVANCED_PERSONAL_BONUS_TILES,
+  ...HOR_ADVANCED_PERSONAL_BONUS_TILES,
 ];
 
 export const PERSONAL_BONUS_TILE_BY_ID: Record<string, PersonalBonusTile> =

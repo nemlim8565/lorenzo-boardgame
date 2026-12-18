@@ -1,5 +1,7 @@
+import { HOR_LEADERS } from './leadersHor';
 import type {
   CardColor,
+  LeaderDeckMode,
   LeaderDefinition,
   LeaderEffect,
   LeaderInstance,
@@ -205,9 +207,20 @@ export const ALL_LEADERS: LeaderDefinition[] = [
   },
 ];
 
+export const ALL_LEADERS_COMBINED: LeaderDefinition[] = [
+  ...ALL_LEADERS,
+  ...HOR_LEADERS,
+];
+
 export const LEADER_BY_ID: Record<string, LeaderDefinition> = Object.fromEntries(
-  ALL_LEADERS.map((l) => [l.id, l])
+  ALL_LEADERS_COMBINED.map((l) => [l.id, l])
 );
+
+export function getLeaderPool(mode: LeaderDeckMode = 'base'): LeaderDefinition[] {
+  if (mode === 'hor') return HOR_LEADERS;
+  if (mode === 'mixed') return ALL_LEADERS_COMBINED;
+  return ALL_LEADERS;
+}
 
 export function getLeaderById(leaderId: string): LeaderDefinition | undefined {
   return LEADER_BY_ID[leaderId];
@@ -242,7 +255,8 @@ const ALL_CARD_COLORS: CardColor[] = [
 
 export function checkLeaderRequirement(
   player: PlayerState,
-  req: LeaderRequirement
+  req: LeaderRequirement,
+  ignoreOneCount = 0
 ): boolean {
   switch (req.kind) {
     case 'resources':
@@ -258,7 +272,47 @@ export function checkLeaderRequirement(
       return ALL_CARD_COLORS.every(
         (c) => player.cards[c].length >= req.countPerColor
       );
-    case 'combined':
-      return req.items.every((item) => checkLeaderRequirement(player, item));
+    case 'max_resource': {
+      const current =
+        req.resource === 'special_token'
+          ? (player.specialTokens?.length ?? 0)
+          : player.resources[req.resource];
+      return current <= req.max;
+    }
+    case 'max_combined_resources': {
+      const sum = req.resources.reduce((acc, r) => acc + player.resources[r], 0);
+      return sum <= req.max;
+    }
+    case 'total_cards': {
+      const total = ALL_CARD_COLORS.reduce(
+        (acc, c) => acc + player.cards[c].length,
+        0
+      );
+      if (total < req.count) return false;
+      if (req.maxOfColor && player.cards[req.maxOfColor.color].length > req.maxOfColor.max) {
+        return false;
+      }
+      if (req.maxDistinctColors !== undefined) {
+        const distinct = ALL_CARD_COLORS.filter((c) => player.cards[c].length > 0).length;
+        if (distinct > req.maxDistinctColors) return false;
+      }
+      return true;
+    }
+    case 'max_card_count':
+      return player.cards[req.color].length <= req.max;
+    case 'special_token_count':
+      return (player.specialTokens?.length ?? 0) >= req.count;
+    case 'combined': {
+      if (ignoreOneCount <= 0) {
+        return req.items.every((item) => checkLeaderRequirement(player, item, 0));
+      }
+      let failed = 0;
+      for (const item of req.items) {
+        if (!checkLeaderRequirement(player, item, 0)) {
+          failed += 1;
+        }
+      }
+      return failed <= ignoreOneCount;
+    }
   }
 }

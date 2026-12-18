@@ -222,6 +222,10 @@ const PLAYER_BAR_COLORS: Record<
     fill: 'linear-gradient(90deg, #b45309 0%, #f59e0b 100%)',
     border: '#78350f',
   },
+  pink: {
+    fill: 'linear-gradient(90deg, #9d174d 0%, #ec4899 100%)',
+    border: '#831843',
+  },
 };
 
 export const GameOverCeremony: React.FC<GameOverCeremonyProps> = ({

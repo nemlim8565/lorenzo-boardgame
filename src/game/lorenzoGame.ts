@@ -12,27 +12,37 @@ import {
   leaveLobbySeat,
   passUnplayableTurn,
   pickDraftLeader,
+  placeAuctionBid,
   placeWorker,
   playLeader,
+  redeemSpecialToken,
   registerBotProfile,
   releaseBotControl,
   resolveBonusHarvest,
   resolveBonusProduction,
   resolveBonusTowerAction,
+  resolveFreePlayLeader,
+  resolveGonzagaRoundEndTake,
+  resolveHorPendingAction,
   resolveVaticanDecision,
   selectPersonalBonusTile,
   setLobbyAdvancedRules,
+  setLobbyHousesOfRenaissance,
   startMatchFromLobby,
   undoMainAction,
   unregisterBotSeat,
   updatePlayerName,
+  useEsteExchange,
 } from '../engine/reducers';
 import type {
   ActionDraft,
   BotConfig,
+  CardColor,
   ColoredDie,
   CouncilPrivilegeOptionId,
+  FloorNumber,
   GameState,
+  LeaderDeckMode,
 } from '../engine/types';
 import type { BonusTowerSelection } from '../engine/validators';
 
@@ -41,7 +51,7 @@ export const LORENZO_GAME_NAME = 'lorenzo';
 export const LorenzoGame: Game<GameState> = {
   name: LORENZO_GAME_NAME,
   minPlayers: 2,
-  maxPlayers: 4,
+  maxPlayers: 5,
 
   setup: (
     { ctx, random },
@@ -49,6 +59,8 @@ export const LorenzoGame: Game<GameState> = {
       matchId?: string;
       playerNames?: Record<string, string>;
       useAdvancedRules?: boolean;
+      useHousesOfRenaissance?: boolean;
+      leaderDeckMode?: LeaderDeckMode;
       startInLobby?: boolean;
       randomizeTurnOrder?: boolean;
     }
@@ -63,6 +75,10 @@ export const LorenzoGame: Game<GameState> = {
       playerNames: setupData?.playerNames,
       settings: {
         useAdvancedRules: Boolean(setupData?.useAdvancedRules),
+        useHousesOfRenaissance: Boolean(
+          setupData?.useHousesOfRenaissance || ctx.numPlayers === 5
+        ),
+        leaderDeckMode: setupData?.leaderDeckMode,
       },
       startInLobby: Boolean(setupData?.startInLobby),
       randomizeTurnOrder: Boolean(setupData?.randomizeTurnOrder),
@@ -70,7 +86,7 @@ export const LorenzoGame: Game<GameState> = {
     });
   },
 
-  // 嚴格防作弊資訊隔離：對其他玩家遮罩未打出的領袖手牌與輪抽暫存卡包
+  // 嚴格防作弊資訊隔離：對其他玩家遮罩未打出的領袖手牌、輪抽暫存卡包、他家特殊標記正面內容與供應牌庫順序
   playerView: ({ G, playerID }) => {
     const maskedPlayers: GameState['players'] = {};
     for (const [pid, player] of Object.entries(G.players)) {
@@ -87,6 +103,9 @@ export const LorenzoGame: Game<GameState> = {
                   leaderId: '__hidden__',
                 }
           ),
+          ...(player.specialTokens
+            ? { specialTokens: player.specialTokens.map(() => '__hidden__') }
+            : {}),
         };
       }
     }
@@ -142,6 +161,12 @@ export const LorenzoGame: Game<GameState> = {
       players: maskedPlayers,
       setupDraft: maskedDraft,
       pendingActions: maskedPendingActions,
+      ...(G.specialTokenDeck
+        ? { specialTokenDeck: G.specialTokenDeck.map(() => '__hidden__') }
+        : {}),
+      ...(G.remainingLeaderDeck
+        ? { remainingLeaderDeck: G.remainingLeaderDeck.map(() => '__hidden__') }
+        : {}),
     };
   },
 
@@ -165,13 +190,15 @@ export const LorenzoGame: Game<GameState> = {
       client: false,
       move: (
         { G, playerID, random },
-        choices: CouncilPrivilegeOptionId[]
+        choices: CouncilPrivilegeOptionId[],
+        options?: { useMontefeltroBank?: boolean }
       ) => {
         const result = chooseCouncilPrivilege(
           G,
           playerID,
           choices,
-          () => random.Number()
+          () => random.Number(),
+          options
         );
         if (!result.ok) {
           return INVALID_MOVE;
@@ -484,6 +511,122 @@ export const LorenzoGame: Game<GameState> = {
           ...G,
           rematchMatchId: trimmed,
         };
+      },
+    },
+
+    // ================= 《文藝復興家族》擴充 Moves =================
+    setLobbyHousesOfRenaissance: {
+      client: false,
+      move: (
+        { G, playerID, random },
+        enabled: boolean,
+        leaderDeckMode?: LeaderDeckMode
+      ) => {
+        const result = setLobbyHousesOfRenaissance(
+          G,
+          playerID,
+          enabled,
+          leaderDeckMode ?? 'mixed',
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    placeAuctionBid: {
+      client: false,
+      move: ({ G, playerID, random }, slotIndex: number, rowIndex: number) => {
+        const result = placeAuctionBid(
+          G,
+          playerID,
+          slotIndex,
+          rowIndex,
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    redeemSpecialToken: {
+      client: false,
+      move: (
+        { G, playerID, random },
+        tokenIndex: number,
+        choiceIndex = 0
+      ) => {
+        const result = redeemSpecialToken(
+          G,
+          playerID,
+          tokenIndex,
+          choiceIndex,
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    useEsteExchange: {
+      client: false,
+      move: ({ G, playerID }) => {
+        const result = useEsteExchange(G, playerID);
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    resolveFreePlayLeader: {
+      client: false,
+      move: (
+        { G, playerID, random },
+        leaderId: string,
+        options?: { copiedLeaderId?: string }
+      ) => {
+        const result = resolveFreePlayLeader(
+          G,
+          playerID,
+          leaderId,
+          options,
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    resolveGonzagaRoundEndTake: {
+      client: false,
+      move: (
+        { G, playerID, random },
+        selection: { color: CardColor; floor: FloorNumber } | null
+      ) => {
+        const result = resolveGonzagaRoundEndTake(
+          G,
+          playerID,
+          selection,
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    resolveHorPendingAction: {
+      client: false,
+      move: (
+        { G, playerID, random },
+        payload: Record<string, unknown>
+      ) => {
+        const result = resolveHorPendingAction(
+          G,
+          playerID,
+          payload,
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
       },
     },
   },

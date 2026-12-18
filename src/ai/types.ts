@@ -35,7 +35,13 @@ export type BotMoveCommand =
   | { move: 'discardLeader'; args: [string] }
   | { move: 'placeWorker'; args: [ActionDraft] }
   | { move: 'passTurn'; args: [] }
-  | { move: 'endTurnAfterMainAction'; args: [] };
+  | { move: 'endTurnAfterMainAction'; args: [] }
+  | { move: 'placeAuctionBid'; args: [number, number] }
+  | { move: 'redeemSpecialToken'; args: [number, number?] }
+  | { move: 'useEsteExchange'; args: [] }
+  | { move: 'resolveFreePlayLeader'; args: [string, { copiedLeaderId?: string }?] }
+  | { move: 'resolveGonzagaRoundEndTake'; args: [{ color: CardColor; floor: import('../engine/types').FloorNumber } | null] }
+  | { move: 'resolveHorPendingAction'; args: [Record<string, unknown>] };
 
 export interface ArchetypeWeights {
   territory: number;

@@ -21,10 +21,13 @@ import type {
   ResourceType,
 } from '../../engine/types';
 import {
+  AllColorsCardIcon,
   HarvestIcon,
+  MaxLimitWrap,
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 import { WoodenTrackDisc } from './ScoreTracks';
@@ -70,6 +73,62 @@ export const LeaderRequirementVisual: React.FC<{ req: LeaderRequirement }> = ({
               />
             )
           )}
+        </span>
+      );
+    case 'max_resource':
+      return (
+        <MaxLimitWrap
+          maxValue={req.max}
+          title={`上限條件：最多 ${req.max}`}
+        >
+          {req.resource === 'special_token' ? (
+            <SpecialTokenIcon size={22} />
+          ) : (
+            <ResourceIcon type={req.resource} size={22} />
+          )}
+        </MaxLimitWrap>
+      );
+    case 'max_combined_resources':
+      return (
+        <MaxLimitWrap
+          maxValue={req.max}
+          title={`合計上限條件：最多 ${req.max}`}
+        >
+          {req.resources.map((res, idx) => (
+            <React.Fragment key={res}>
+              {idx > 0 && (
+                <span className="text-[10px] font-black text-[#991b1b]">+</span>
+              )}
+              <ResourceIcon type={res} size={20} />
+            </React.Fragment>
+          ))}
+        </MaxLimitWrap>
+      );
+    case 'max_card_count':
+      return (
+        <MaxLimitWrap
+          maxValue={req.max}
+          title={`發展卡上限：最多 ${req.max} 張`}
+        >
+          <TowerMiniIcon color={req.color} size={22} />
+        </MaxLimitWrap>
+      );
+    case 'total_cards':
+      return (
+        <span
+          className="inline-flex items-center"
+          title={`任意顏色發展卡合計至少 ${req.count} 張`}
+        >
+          <AllColorsCardIcon size={26} count={req.count} />
+        </span>
+      );
+    case 'special_token_count':
+      return (
+        <span
+          className="inline-flex items-center"
+          title={`持有至少 ${req.count} 個特殊標記`}
+        >
+          <SpecialTokenIcon size={26} count={req.count} />
         </span>
       );
     case 'combined':

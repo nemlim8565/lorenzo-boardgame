@@ -128,10 +128,16 @@ export function generateMainActionCandidates(
   const candidates: ActionDraft[] = [];
 
   for (const workerColor of player.availableWorkers) {
-    // 1. 四座高塔 1F–4F
-    for (const color of CARD_COLORS) {
+    // 1. 四座基礎高塔 1F–4F ＋（擴充）第 5 座特殊高塔 1F–4F
+    const towerKeys: (import('../engine/types').TowerKey)[] = state.specialTower
+      ? [...CARD_COLORS, 'special']
+      : CARD_COLORS;
+    for (const color of towerKeys) {
       for (const floor of [1, 2, 3, 4] as FloorNumber[]) {
-        const floorObj = state.towers[color][floor - 1];
+        const floorObj =
+          color === 'special'
+            ? state.specialTower?.[floor - 1]
+            : state.towers[color][floor - 1];
         if (!floorObj || !floorObj.cardId) continue;
         const card = getCardById(floorObj.cardId);
         if (!card) continue;

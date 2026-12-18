@@ -1,8 +1,8 @@
 import type {
   ActionTarget,
-  CardColor,
   DieColor,
   FloorNumber,
+  TowerKey,
 } from '../../engine/types';
 
 export function targetToDropId(target: ActionTarget): string {
@@ -17,6 +17,8 @@ export function targetToDropId(target: ActionTarget): string {
       return `market:${target.slotIndex}`;
     case 'council':
       return 'council';
+    case 'leader_space':
+      return `leader:${target.leaderId}`;
   }
 }
 
@@ -26,6 +28,11 @@ export function dropIdToTarget(id: string): ActionTarget | null {
   if (id === 'harvest:multi') return { type: 'harvest', isMulti: true };
   if (id === 'production:single') return { type: 'production', isMulti: false };
   if (id === 'production:multi') return { type: 'production', isMulti: true };
+
+  if (id.startsWith('leader:')) {
+    const leaderId = id.slice(7);
+    if (leaderId) return { type: 'leader_space', leaderId };
+  }
 
   if (id.startsWith('market:')) {
     const slotIndex = Number(id.split(':')[1]);
@@ -38,13 +45,13 @@ export function dropIdToTarget(id: string): ActionTarget | null {
     const [, color, floorStr] = id.split(':');
     const floor = Number(floorStr);
     if (
-      ['territory', 'character', 'building', 'venture'].includes(color) &&
+      ['territory', 'character', 'building', 'venture', 'special'].includes(color) &&
       floor >= 1 &&
       floor <= 4
     ) {
       return {
         type: 'tower',
-        color: color as CardColor,
+        color: color as TowerKey,
         floor: floor as FloorNumber,
       };
     }
@@ -60,7 +67,7 @@ export function pawnToDragId(color: DieColor): string {
 export function dragIdToPawn(id: string): DieColor | null {
   if (!id.startsWith('pawn:')) return null;
   const color = id.slice(5);
-  if (['black', 'white', 'orange', 'neutral'].includes(color)) {
+  if (['black', 'white', 'orange', 'neutral', 'brown'].includes(color)) {
     return color as DieColor;
   }
   return null;

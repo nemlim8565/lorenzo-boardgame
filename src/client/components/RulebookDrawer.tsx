@@ -19,9 +19,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ALL_CARDS } from '../../engine/cards';
-import { EXCOMMUNICATION_TILES } from '../../engine/excommunications';
-import { ALL_LEADERS } from '../../engine/leaders';
+import { ALL_CARDS_WITH_SPECIAL } from '../../engine/cards';
+import { ALL_EXCOMMUNICATION_TILES } from '../../engine/excommunications';
+import { FAMILY_TILES } from '../../engine/familyTiles';
+import { ALL_LEADERS_COMBINED } from '../../engine/leaders';
 import { ALL_PERSONAL_BONUS_TILES } from '../../engine/personalBonusTiles';
 import {
   CHARACTER_ENDGAME_VP,
@@ -32,20 +33,57 @@ import { TERRITORY_MILITARY_REQUIREMENTS } from '../../engine/validators';
 import type { CardColor, Period, ResourceType } from '../../engine/types';
 import { CardVisual } from './CardVisual';
 import {
+  AllColorsCardIcon,
   BonusTowerActionIcon,
   DifferentPrivilegesIcon,
+  FamilyCrestIcon,
   FamilyPawn,
   HarvestIcon,
   ImmediateLightningIcon,
+  LeaderCardMiniIcon,
+  MaxLimitWrap,
+  MilitaryFirstIcon,
   PrivilegeIcon,
   ProductionIcon,
   ResourceIcon,
+  SlottedTokenIcon,
+  SpecialTokenIcon,
+  SpecialTowerNoTaxIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 import { LeaderRequirementVisual } from './SetupDraftOverlay';
 
 export type RulebookTabId = 'icons' | 'rules' | 'compendium' | 'faq';
-type CompendiumCategory = 'dev' | 'leaders' | 'excomm' | 'tiles';
+type CompendiumCategory = 'dev' | 'leaders' | 'families' | 'excomm' | 'tiles';
+type CompendiumSourceFilter = 'all' | 'base' | 'hor';
+
+const CompendiumSectionDivider: React.FC<{
+  title: string;
+  count: number;
+  isHor?: boolean;
+}> = ({ title, count, isHor = false }) => (
+  <div className="flex items-center gap-2 py-1">
+    <div
+      className={`h-[1px] flex-1 ${
+        isHor ? 'bg-[#7c3aed]/50' : 'bg-[#bfa06e]'
+      }`}
+    />
+    <span
+      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shrink-0 ${
+        isHor
+          ? 'bg-[#581c87] border-[#2e1065] text-[#fef08a]'
+          : 'bg-[#efe0bd] border-[#9e7c4c] text-[#4a2e19]'
+      }`}
+    >
+      {title} · {count}
+    </span>
+    <div
+      className={`h-[1px] flex-1 ${
+        isHor ? 'bg-[#7c3aed]/50' : 'bg-[#bfa06e]'
+      }`}
+    />
+  </div>
+);
 
 interface RulebookDrawerProps {
   open: boolean;
@@ -70,10 +108,12 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 }) => {
   const [tab, setTab] = useState<RulebookTabId>(initialTab);
   const [category, setCategory] = useState<CompendiumCategory>('dev');
+  const [sourceFilter, setSourceFilter] =
+    useState<CompendiumSourceFilter>('all');
   const [devColor, setDevColor] = useState<'all' | CardColor>('all');
   const [periodFilter, setPeriodFilter] = useState<'all' | Period>('all');
   const [leaderTiming, setLeaderTiming] = useState<
-    'all' | 'permanent' | 'once_per_round'
+    'all' | 'permanent' | 'once_per_round' | 'action_space' | 'immediate'
   >('all');
   const [query, setQuery] = useState<string>('');
 
@@ -87,7 +127,10 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
   const trimmedQuery = query.trim().toLowerCase();
 
   const filteredDevCards = useMemo(() => {
-    return ALL_CARDS.filter((c) => {
+    return ALL_CARDS_WITH_SPECIAL.filter((c) => {
+      const isHor = Boolean(c.isSpecialCard);
+      if (sourceFilter === 'base' && isHor) return false;
+      if (sourceFilter === 'hor' && !isHor) return false;
       if (devColor !== 'all' && c.color !== devColor) return false;
       if (periodFilter !== 'all' && c.period !== periodFilter) return false;
       if (trimmedQuery) {
@@ -97,10 +140,13 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
       }
       return true;
     });
-  }, [devColor, periodFilter, trimmedQuery]);
+  }, [sourceFilter, devColor, periodFilter, trimmedQuery]);
 
   const filteredLeaders = useMemo(() => {
-    return ALL_LEADERS.filter((l) => {
+    return ALL_LEADERS_COMBINED.filter((l) => {
+      const isHor = Boolean(l.isHor);
+      if (sourceFilter === 'base' && isHor) return false;
+      if (sourceFilter === 'hor' && !isHor) return false;
       if (leaderTiming !== 'all' && l.timing !== leaderTiming) return false;
       if (trimmedQuery) {
         const hay = `${l.name} ${l.description}`.toLowerCase();
@@ -108,10 +154,23 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
       }
       return true;
     });
-  }, [leaderTiming, trimmedQuery]);
+  }, [sourceFilter, leaderTiming, trimmedQuery]);
+
+  const filteredFamilies = useMemo(() => {
+    return FAMILY_TILES.filter((f) => {
+      if (trimmedQuery) {
+        const hay = `${f.name} ${f.originalName} ${f.summary} ${f.description}`.toLowerCase();
+        if (!hay.includes(trimmedQuery)) return false;
+      }
+      return true;
+    });
+  }, [trimmedQuery]);
 
   const filteredExcomms = useMemo(() => {
-    return EXCOMMUNICATION_TILES.filter((t) => {
+    return ALL_EXCOMMUNICATION_TILES.filter((t) => {
+      const isHor = t.id.startsWith('ex_hor_');
+      if (sourceFilter === 'base' && isHor) return false;
+      if (sourceFilter === 'hor' && !isHor) return false;
       if (periodFilter !== 'all' && t.period !== periodFilter) return false;
       if (trimmedQuery) {
         const hay = `${t.name} ${t.description}`.toLowerCase();
@@ -119,7 +178,16 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
       }
       return true;
     });
-  }, [periodFilter, trimmedQuery]);
+  }, [sourceFilter, periodFilter, trimmedQuery]);
+
+  const filteredBonusTiles = useMemo(() => {
+    return ALL_PERSONAL_BONUS_TILES.filter((t) => {
+      const isHor = t.id === 'adv_tile_5';
+      if (sourceFilter === 'base' && isHor) return false;
+      if (sourceFilter === 'hor' && !isHor) return false;
+      return true;
+    });
+  }, [sourceFilter]);
 
   const ICON_ITEMS = [
     {
@@ -215,6 +283,50 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
       ),
       name: '家族成員棋子',
       desc: '木柱主色代表玩家家族，頂面圓盤代表對應骰子顏色與點數，無色中立棋子基礎點數恆為 0（不與己方有色成員衝突）',
+    },
+    {
+      icon: <SpecialTokenIcon size={36} count={2} />,
+      name: '特殊標記（擴充）',
+      desc: '《文藝復興家族》新增的私密圓幣標記，輪到自己回合時可隨時棄置兌換正面資源、議會特權、免費收成／生產或 0 點高塔行動',
+    },
+    {
+      icon: (
+        <div className="flex items-center gap-1">
+          <LeaderCardMiniIcon size={32} mode="draw" />
+          <LeaderCardMiniIcon size={32} mode="free" />
+        </div>
+      ),
+      name: '抽取／免費打出領袖卡（擴充）',
+      desc: '藍底「+」代表從剩餘領袖牌庫抽牌，綠底勾選代表無視所有打出條件直接免費打出 1 張手中領袖卡',
+    },
+    {
+      icon: (
+        <MaxLimitWrap maxValue={0}>
+          <ResourceIcon type="faith" size={24} />
+        </MaxLimitWrap>
+      ),
+      name: '上限條件（擴充領袖）',
+      desc: '紅框標示「0」或「≤N」代表打出該領袖卡時，對應資源或發展卡不可超過指定上限',
+    },
+    {
+      icon: <AllColorsCardIcon size={34} count={6} />,
+      name: '合計發展卡／棄牌堆拿卡（擴充）',
+      desc: '四色扇形卡代表不限顏色的發展卡總數，右下附迴轉箭頭時代表從基礎棄牌堆免費拿取 1 張發展卡',
+    },
+    {
+      icon: <SlottedTokenIcon size={30} variant="market" />,
+      name: '置放標記連動（擴充）',
+      desc: '虛線框特殊標記代表將 1 個標記長期置於此卡，每當啟動此卡或進入市集時額外觸發該標記獎勵',
+    },
+    {
+      icon: <SpecialTowerNoTaxIcon size={30} />,
+      name: '第 5 特殊高塔免塔稅（擴充）',
+      desc: '進入已有人佔據的第 5 座特殊高塔時免付 3 金錢塔稅',
+    },
+    {
+      icon: <MilitaryFirstIcon size={30} />,
+      name: '軍事軌躍升第 1 名（擴充）',
+      desc: '軍事點數立刻提升至與場上軍事最高者並列（若原已領先則不變）',
     },
   ];
 
@@ -971,65 +1083,102 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
 
                 {tab === 'compendium' && (
                   <div className="space-y-3">
-                    {/* 圖鑑分類切頁 */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[#efe0bd] border border-[#bfa06e] rounded-xl p-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(
-                          [
-                            {
-                              id: 'dev',
-                              label: `發展卡 · ${ALL_CARDS.length}`,
-                              icon: LayoutGrid,
-                            },
-                            {
-                              id: 'leaders',
-                              label: `領袖卡 · ${ALL_LEADERS.length}`,
-                              icon: Crown,
-                            },
-                            {
-                              id: 'excomm',
-                              label: `絕罰板塊 · ${EXCOMMUNICATION_TILES.length}`,
-                              icon: Church,
-                            },
-                            {
-                              id: 'tiles',
-                              label: `獎勵板塊 · ${ALL_PERSONAL_BONUS_TILES.length}`,
-                              icon: Sparkles,
-                            },
-                          ] as const
-                        ).map((cat) => {
-                          const Icon = cat.icon;
-                          const active = category === cat.id;
-                          return (
-                            <button
-                              key={cat.id}
-                              type="button"
-                              onClick={() => {
-                                setCategory(cat.id);
-                                setQuery('');
-                              }}
-                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-black inline-flex items-center gap-1 transition ${active
-                                ? 'bg-[#3b2414] border-[#241308] text-[#fde68a] shadow'
-                                : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#f2e2be]'
-                                }`}
-                            >
-                              <Icon className="w-3.5 h-3.5" />
-                              <span>{cat.label}</span>
-                            </button>
-                          );
-                        })}
+                    {/* 圖鑑分類切頁 ＋ 來源篩選（全部／基礎版／家族擴充） */}
+                    <div className="space-y-2 bg-[#efe0bd] border border-[#bfa06e] rounded-xl p-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              {
+                                id: 'dev',
+                                label: `發展卡 · ${ALL_CARDS_WITH_SPECIAL.length}`,
+                                icon: LayoutGrid,
+                              },
+                              {
+                                id: 'leaders',
+                                label: `領袖卡 · ${ALL_LEADERS_COMBINED.length}`,
+                                icon: Crown,
+                              },
+                              {
+                                id: 'families',
+                                label: `家族板塊 · ${FAMILY_TILES.length}`,
+                                icon: Shield,
+                              },
+                              {
+                                id: 'excomm',
+                                label: `絕罰板塊 · ${ALL_EXCOMMUNICATION_TILES.length}`,
+                                icon: Church,
+                              },
+                              {
+                                id: 'tiles',
+                                label: `獎勵板塊 · ${ALL_PERSONAL_BONUS_TILES.length}`,
+                                icon: Sparkles,
+                              },
+                            ] as const
+                          ).map((cat) => {
+                            const Icon = cat.icon;
+                            const active = category === cat.id;
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => {
+                                  setCategory(cat.id);
+                                  setQuery('');
+                                }}
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-black inline-flex items-center gap-1 transition ${active
+                                  ? 'bg-[#3b2414] border-[#241308] text-[#fde68a] shadow'
+                                  : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#f2e2be]'
+                                  }`}
+                              >
+                                <Icon className="w-3.5 h-3.5" />
+                                <span>{cat.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {category !== 'tiles' && (
+                          <div className="relative flex-1 min-w-[160px] max-w-[230px]">
+                            <Search className="w-3.5 h-3.5 text-[#7c5c39] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={query}
+                              onChange={(e) => setQuery(e.target.value)}
+                              placeholder="搜尋卡名、卡號或效果…"
+                              className="w-full pl-8 pr-2.5 py-1 rounded-lg bg-[#fbf3df] border border-[#9e7c4c] focus:border-[#3b2414] focus:outline-none text-xs font-bold text-[#2b170a]"
+                            />
+                          </div>
+                        )}
                       </div>
 
-                      {category !== 'tiles' && (
-                        <div className="relative flex-1 min-w-[170px] max-w-[240px]">
-                          <Search className="w-3.5 h-3.5 text-[#7c5c39] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder="搜尋卡名或效果…"
-                            className="w-full pl-8 pr-2.5 py-1 rounded-lg bg-[#fbf3df] border border-[#9e7c4c] focus:border-[#3b2414] focus:outline-none text-xs font-bold text-[#2b170a]"
-                          />
+                      {category !== 'families' && (
+                        <div className="flex items-center gap-1.5 pt-1 border-t border-[#d8be90]">
+                          <span className="text-[10px] font-black text-[#6d4c2a]">
+                            版本篩選：
+                          </span>
+                          {(
+                            [
+                              { id: 'all', label: '全部版本' },
+                              { id: 'base', label: '基礎版' },
+                              { id: 'hor', label: '文藝復興家族擴充' },
+                            ] as const
+                          ).map((src) => (
+                            <button
+                              key={src.id}
+                              type="button"
+                              onClick={() => setSourceFilter(src.id)}
+                              className={`px-2 py-0.5 rounded-md text-xs font-black border transition ${
+                                sourceFilter === src.id
+                                  ? src.id === 'hor'
+                                    ? 'bg-[#581c87] border-[#2e1065] text-[#fef08a]'
+                                    : 'bg-[#3b2414] border-[#241308] text-[#fde68a]'
+                                  : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#f2e2be]'
+                              }`}
+                            >
+                              {src.label}
+                            </button>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -1078,19 +1227,55 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                           <div className="rounded-xl bg-[#efe0bd] border border-dashed border-[#a68352] py-8 text-center font-bold text-[#6d4c2a]">
                             找不到符合條件的發展卡
                           </div>
-                        ) : (
-                          <div className="flex flex-wrap justify-center items-start gap-2.5">
-                            {filteredDevCards.map((card) => (
-                              <CardVisual
-                                key={card.id}
-                                card={card}
-                                variant="inspector"
-                                constrainHeight={false}
-                                compactInspector
-                              />
-                            ))}
-                          </div>
-                        )}
+                        ) : (() => {
+                          const baseCards = filteredDevCards.filter((c) => !c.isSpecialCard);
+                          const horCards = filteredDevCards.filter((c) => c.isSpecialCard);
+                          const showDividers = sourceFilter === 'all' && baseCards.length > 0 && horCards.length > 0;
+                          return (
+                            <div className="space-y-3">
+                              {baseCards.length > 0 && (
+                                <div className="space-y-2">
+                                  {showDividers && (
+                                    <CompendiumSectionDivider title="基礎版發展卡（#1–#96）" count={baseCards.length} />
+                                  )}
+                                  <div className="flex flex-wrap justify-center items-start gap-2.5">
+                                    {baseCards.map((card) => (
+                                      <CardVisual
+                                        key={card.id}
+                                        card={card}
+                                        variant="inspector"
+                                        constrainHeight={false}
+                                        compactInspector
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              {horCards.length > 0 && (
+                                <div className="space-y-2">
+                                  {showDividers && (
+                                    <CompendiumSectionDivider
+                                      title="《文藝復興家族》特殊發展卡（#97–#144）"
+                                      count={horCards.length}
+                                      isHor
+                                    />
+                                  )}
+                                  <div className="flex flex-wrap justify-center items-start gap-2.5">
+                                    {horCards.map((card) => (
+                                      <CardVisual
+                                        key={card.id}
+                                        card={card}
+                                        variant="inspector"
+                                        constrainHeight={false}
+                                        compactInspector
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
@@ -1098,12 +1283,14 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                     {category === 'leaders' && (
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {(
                               [
                                 { id: 'all', label: '全部領袖' },
                                 { id: 'permanent', label: '永久能力' },
                                 { id: 'once_per_round', label: '每輪一次' },
+                                { id: 'action_space', label: '專屬行動格' },
+                                { id: 'immediate', label: '立即觸發' },
                               ] as const
                             ).map((t) => (
                               <button
@@ -1124,11 +1311,27 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {filteredLeaders.map((leader) => {
+                        {(() => {
+                          const baseLeaders = filteredLeaders.filter((l) => !l.isHor);
+                          const horLeaders = filteredLeaders.filter((l) => l.isHor);
+                          const showDividers =
+                            sourceFilter === 'all' &&
+                            baseLeaders.length > 0 &&
+                            horLeaders.length > 0;
+                          const renderLeaderCard = (
+                            leader: (typeof ALL_LEADERS_COMBINED)[number]
+                          ) => {
                             const effectText =
                               leader.description.split(/\s*｜\s*/)[1] ??
                               leader.description;
+                            const timingMeta =
+                              leader.timing === 'permanent'
+                                ? { cls: 'bg-[#7c2d12] text-[#fde68a]', label: '永久' }
+                                : leader.timing === 'action_space'
+                                ? { cls: 'bg-[#581c87] text-[#fef08a]', label: '行動格' }
+                                : leader.timing === 'immediate'
+                                ? { cls: 'bg-[#0369a1] text-[#e0f2fe]', label: '立即' }
+                                : { cls: 'bg-[#1e6038] text-[#d9f99d]', label: '每輪一次' };
                             return (
                               <div
                                 key={leader.id}
@@ -1139,16 +1342,18 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                     <Crown className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
                                     {leader.name}
                                   </span>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${leader.timing === 'permanent'
-                                      ? 'bg-[#7c2d12] text-[#fde68a]'
-                                      : 'bg-[#1e6038] text-[#d9f99d]'
-                                      }`}
-                                  >
-                                    {leader.timing === 'permanent'
-                                      ? '永久'
-                                      : '每輪一次'}
-                                  </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {leader.isHor && (
+                                      <span className="px-1.5 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black">
+                                        擴充
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-black ${timingMeta.cls}`}
+                                    >
+                                      {timingMeta.label}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className="p-2.5 space-y-2 flex-1 flex flex-col justify-between">
                                   <div className="rounded-lg bg-[#efe0bd] border border-[#c5a673] px-2.5 py-1 flex items-center justify-between gap-2">
@@ -1165,7 +1370,74 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 </div>
                               </div>
                             );
-                          })}
+                          };
+                          return (
+                            <div className="space-y-3">
+                              {baseLeaders.length > 0 && (
+                                <div className="space-y-2">
+                                  {showDividers && (
+                                    <CompendiumSectionDivider
+                                      title="基礎版歷史領袖"
+                                      count={baseLeaders.length}
+                                    />
+                                  )}
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    {baseLeaders.map(renderLeaderCard)}
+                                  </div>
+                                </div>
+                              )}
+                              {horLeaders.length > 0 && (
+                                <div className="space-y-2">
+                                  {showDividers && (
+                                    <CompendiumSectionDivider
+                                      title="《文藝復興家族》新領袖"
+                                      count={horLeaders.length}
+                                      isHor
+                                    />
+                                  )}
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    {horLeaders.map(renderLeaderCard)}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+
+                    {/* 2b. 10 片家族板塊圖鑑（《文藝復興家族》擴充） */}
+                    {category === 'families' && (
+                      <div className="space-y-3">
+                        <CompendiumSectionDivider
+                          title="《文藝復興家族》10 大家族板塊"
+                          count={filteredFamilies.length}
+                          isHor
+                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {filteredFamilies.map((fam) => (
+                            <div
+                              key={fam.id}
+                              className="parchment-card rounded-xl overflow-hidden flex flex-col"
+                            >
+                              <div className="bg-gradient-to-r from-[#3b1c5a] via-[#581c87] to-[#3b1c5a] text-[#fff6df] px-3 py-1.5 border-b border-[#2b170a] flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 font-black text-sm truncate">
+                                  <FamilyCrestIcon
+                                    accentColor={fam.accentColor}
+                                    secondaryColor={fam.secondaryColor}
+                                    size={18}
+                                  />
+                                  {fam.name}
+                                </span>
+                                <span className="text-[10px] font-bold text-[#e9d5ff] shrink-0">
+                                  {fam.originalName}
+                                </span>
+                              </div>
+                              <p className="p-2.5 text-xs font-bold text-[#2b170a] leading-relaxed">
+                                {fam.description}
+                              </p>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
@@ -1217,10 +1489,10 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                       </div>
                     )}
 
-                    {/* 4. 5 組個人獎勵板塊圖鑑（1 基礎 + 4 進階） */}
+                    {/* 4. 個人獎勵板塊圖鑑（1 基礎 + 4 進階 + 1 擴充） */}
                     {category === 'tiles' && (
                       <div className="grid grid-cols-2 gap-2.5">
-                        {ALL_PERSONAL_BONUS_TILES.map((tile) => {
+                        {filteredBonusTiles.map((tile) => {
                           const harvestItems = Object.entries(
                             tile.harvestGain
                           ).filter(([, v]) => v && v > 0) as [

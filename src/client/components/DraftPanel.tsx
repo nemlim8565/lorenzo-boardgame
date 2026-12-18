@@ -44,15 +44,19 @@ const TOWER_NAME: Record<string, string> = {
   character: '角色高塔',
   building: '建築高塔',
   venture: '投資高塔',
+  special: '特殊高塔',
 };
 
 function getTargetTitle(G: GameState, draft: ActionDraft): string {
   const { target } = draft;
   switch (target.type) {
     case 'tower': {
-      const cardId = G.towers[target.color][target.floor - 1]?.cardId;
+      const cardId =
+        target.color === 'special'
+          ? G.specialTower?.[target.floor - 1]?.cardId
+          : G.towers[target.color][target.floor - 1]?.cardId;
       const card = cardId ? getCardById(cardId) : undefined;
-      return `${TOWER_NAME[target.color]} ${target.floor}F${
+      return `${TOWER_NAME[target.color] ?? '高塔'} ${target.floor}F${
         card ? ` · ${card.name}` : ''
       }`;
     }
@@ -64,6 +68,8 @@ function getTargetTitle(G: GameState, draft: ActionDraft): string {
       return `市集第 ${target.slotIndex + 1} 格`;
     case 'council':
       return '議會宮殿';
+    case 'leader_space':
+      return `領袖專屬行動格`;
   }
 }
 
@@ -162,13 +168,16 @@ export const DraftPanel: React.FC<DraftPanelProps> = ({
     draft.target.type === 'tower'
       ? (() => {
           const cid =
-            G.towers[draft.target.color][draft.target.floor - 1]?.cardId;
+            draft.target.color === 'special'
+              ? G.specialTower?.[draft.target.floor - 1]?.cardId
+              : G.towers[draft.target.color][draft.target.floor - 1]?.cardId;
           return cid ? getCardById(cid) : undefined;
         })()
       : undefined;
 
   const hasDualVentureCost = Boolean(
     targetCard &&
+      targetCard.ventureCostMode !== 'both' &&
       targetCard.cost &&
       Object.values(targetCard.cost).some((v) => v && v > 0) &&
       targetCard.militaryRequirement !== undefined &&

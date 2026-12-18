@@ -46,8 +46,10 @@ import {
   ProductionIcon,
   ResourceIcon,
   ResourcePileGraphic,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
+import { FamilyTileBadge } from './FamilyTileBadge';
 import { DIE_LABELS, RESOURCE_LABELS } from './uiHelpers';
 import { WoodenTrackDisc } from './ScoreTracks';
 
@@ -74,6 +76,8 @@ interface PersonalBoardProps {
   onSelectViewedPlayer?: (playerId: string) => void;
   onToggleAutoFollow?: () => void;
   onToggleLeaderTray?: () => void;
+  onOpenSpecialTokens?: () => void;
+  onUseEsteExchange?: () => void;
   onEndTurnAfterMain?: () => void;
   endTurnReminder?: boolean;
   onSelectWorker: (color: DieColor) => void;
@@ -166,6 +170,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   onSelectViewedPlayer,
   onToggleAutoFollow,
   onToggleLeaderTray,
+  onOpenSpecialTokens,
+  onUseEsteExchange,
   onEndTurnAfterMain,
   endTurnReminder = false,
   onSelectWorker,
@@ -716,6 +722,16 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
             )}
           </button>
 
+          {/* 家族板塊紋章拉耳（《文藝復興家族》擴充） */}
+          {me.familyTileId && (
+            <FamilyTileBadge
+              player={me}
+              density={density}
+              isMyTurn={isMyActionTurn}
+              onUseEsteExchange={!readOnly ? onUseEsteExchange : undefined}
+            />
+          )}
+
           {/* 領袖卡抽屜按鈕（進階模式持有或打出領袖時顯示） */}
           {me.leaders.length > 0 && onToggleLeaderTray && (
             <button
@@ -829,8 +845,29 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               : ''
           }`}
         >
-          {/* 左段：4 格實體資源凹槽 */}
+          {/* 左段：4 格實體資源凹槽 ＋（擴充）特殊標記凹槽 */}
           <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 shrink-0">
+            {G.settings.useHousesOfRenaissance && (
+              <button
+                type="button"
+                onClick={() => !readOnly && onOpenSpecialTokens?.()}
+                title="檢視與兌換我的特殊標記"
+                className={`wood-well relative rounded-lg flex items-center justify-between transition ${
+                  !readOnly ? 'hover:ring-1 hover:ring-amber-300 cursor-pointer' : 'cursor-default'
+                } ${
+                  density === 'comfortable'
+                    ? 'px-2 py-1 gap-1.5 min-w-[68px]'
+                    : density === 'ultra'
+                    ? 'px-1.5 py-0 gap-1 min-w-[52px]'
+                    : 'px-2 py-0.5 gap-1 min-w-[60px]'
+                }`}
+              >
+                <SpecialTokenIcon size={density === 'comfortable' ? 24 : 20} />
+                <span className="font-black text-[#fef3c7] tabular-nums text-sm">
+                  {me.specialTokens?.length ?? 0}
+                </span>
+              </button>
+            )}
             {PRIMARY_PILES.map((res) => {
               const delta = deltas[res];
               return (

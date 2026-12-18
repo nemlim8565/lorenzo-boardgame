@@ -59,6 +59,8 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = ({
       ? 0
       : selectedWorker === 'neutral'
       ? 0
+      : selectedWorker === 'brown'
+      ? 3
       : G.dice[selectedWorker];
 
   return (
@@ -121,7 +123,12 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = ({
                 <span className="text-xs text-stone-500">本輪成員已全數派遣</span>
               ) : (
                 me.availableWorkers.map((color) => {
-                  const baseVal = color === 'neutral' ? 0 : G.dice[color];
+                  const baseVal =
+                    color === 'neutral'
+                      ? 0
+                      : color === 'brown'
+                      ? 3
+                      : G.dice[color];
                   const active = selectedWorker === color;
                   return (
                     <button

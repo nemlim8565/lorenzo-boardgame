@@ -15,9 +15,11 @@ import { GameOverCeremony } from './GameOverCeremony';
 import { HarvestProductionPanel } from './HarvestProductionPanel';
 import { getCardById } from '../../engine/cards';
 import { getExcommunicationById } from '../../engine/excommunications';
+import { getLeaderById } from '../../engine/leaders';
 import { COUNCIL_PRIVILEGE_OPTIONS } from '../../engine/mockCards';
 import { getServantCostMultiplier } from '../../engine/modifiers';
 import { CARD_COLORS } from '../../engine/reducers';
+import { getSpecialTokenById } from '../../engine/specialTokens';
 import type {
   CardColor,
   CardDefinition,
@@ -37,6 +39,7 @@ import {
   PrivilegeIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 
@@ -45,12 +48,24 @@ interface ModalsProps {
   myPlayerID: string;
   isSpectator?: boolean;
   onChoosePrivilege: (choices: CouncilPrivilegeOptionId[]) => void;
+  onChoosePrivilegeWithOptions?: (
+    choices: CouncilPrivilegeOptionId[],
+    options?: { useMontefeltroBank?: boolean }
+  ) => void;
   onResolveBonusTower: (selection: BonusTowerSelection) => void;
   onResolveBonusHarvest: (selection: { servantsSpent: number }) => void;
   onResolveBonusProduction: (selection: {
     servantsSpent: number;
     productionChoices?: Record<string, number | null>;
   }) => void;
+  onResolveFreePlayLeader?: (
+    leaderId: string,
+    options?: { copiedLeaderId?: string }
+  ) => void;
+  onResolveGonzagaTake?: (
+    selection: { color: CardColor; floor: FloorNumber } | null
+  ) => void;
+  onResolveHorPending?: (payload: Record<string, unknown>) => void;
   onDeclinePending: () => void;
   onUndoMainAction: () => void;
   onVaticanDecision: (supportChurch: boolean) => void;
@@ -81,9 +96,13 @@ export const Modals: React.FC<ModalsProps> = ({
   myPlayerID,
   isSpectator = false,
   onChoosePrivilege,
+  onChoosePrivilegeWithOptions,
   onResolveBonusTower,
   onResolveBonusHarvest,
   onResolveBonusProduction,
+  onResolveFreePlayLeader,
+  onResolveGonzagaTake,
+  onResolveHorPending,
   onDeclinePending,
   onUndoMainAction,
   onVaticanDecision,
@@ -154,6 +173,17 @@ export const Modals: React.FC<ModalsProps> = ({
     BONUS_PRODUCTION: '免費生產待確認',
     PRODUCTION_CHOICE: '生產轉換待選擇',
     VATICAN_DECISION: `第 ${G.period} 時期教廷開示待抉擇`,
+    FREE_PLAY_LEADER: '免費打出領袖卡待選擇',
+    REDEEM_SPECIAL_TOKEN_CHOICE: '特殊標記二選一待決定',
+    MONTEFELTRO_PRIVILEGE_CHOICE: '蒙特費爾特羅板塊資源選擇',
+    GONZAGA_ROUND_END_TAKE: '貢扎加輪末免費拿卡',
+    PAY_SPECIAL_TOKENS_SELECT: '選擇支付之特殊標記',
+    SLOT_SPECIAL_TOKEN: '置放特殊標記於卡片',
+    TAKE_DISCARDED_BASE_CARD: '從基礎棄牌堆免費拿卡',
+    ACTIVATE_EXTRA_CARD_FREE: '額外免費啟動卡片',
+    TORQUEMADA_DISCARD_CHAR: '托爾克馬達棄置角色卡',
+    BRAMANTE_MODE_CHOICE: '布拉曼特選擇生產或收成',
+    BEATRICE_EXCHANGE_CHOICE: '貝阿特麗切特殊標記兌換',
   };
 
   // 觀戰模式下不以全屏彈窗遮擋主桌面，改以頂部輕量浮動狀態條提示目前等待對象
@@ -290,7 +320,13 @@ export const Modals: React.FC<ModalsProps> = ({
                       Object.keys(
                         COUNCIL_PRIVILEGE_OPTIONS
                       ) as CouncilPrivilegeOptionId[]
-                    ).map((optId) => {
+                    )
+                      .filter(
+                        (optId) =>
+                          optId !== 'special_token' ||
+                          Boolean(G.settings.useHousesOfRenaissance)
+                      )
+                      .map((optId) => {
                       const opt = COUNCIL_PRIVILEGE_OPTIONS[optId];
                       const picked = selectedPrivileges.includes(optId);
                       return (
@@ -305,11 +341,15 @@ export const Modals: React.FC<ModalsProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2">
-                            <ResourceBundleIcons
-                              bundle={opt.reward}
-                              size={32}
-                              compact
-                            />
+                            {optId === 'special_token' ? (
+                              <SpecialTokenIcon size={30} count={1} />
+                            ) : (
+                              <ResourceBundleIcons
+                                bundle={opt.reward}
+                                size={32}
+                                compact
+                              />
+                            )}
                             <span className="font-black text-xs text-[#2b170a]">
                               {opt.label}
                             </span>
@@ -321,6 +361,23 @@ export const Modals: React.FC<ModalsProps> = ({
                       );
                     })}
                   </div>
+
+                  {/* 蒙特費爾特羅家族：改領取板塊累積之全部木石以取代 1 個議會特權 */}
+                  {me?.familyTileId === 'da_montefeltro' &&
+                    ((me.montefeltroBank?.wood ?? 0) + (me.montefeltroBank?.stone ?? 0)) > 0 &&
+                    count === 1 &&
+                    onChoosePrivilegeWithOptions && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChoosePrivilegeWithOptions([], { useMontefeltroBank: true });
+                          setSelectedPrivileges([]);
+                        }}
+                        className="w-full py-2 px-3 rounded-xl border-2 border-amber-700 bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-black transition"
+                      >
+                        蒙特費爾特羅能力：改領取板塊全部資源（{me.montefeltroBank?.wood ?? 0} 木頭 ＋ {me.montefeltroBank?.stone ?? 0} 石頭）
+                      </button>
+                    )}
 
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="text-xs font-extrabold text-[#5c3917]">
@@ -991,6 +1048,339 @@ export const Modals: React.FC<ModalsProps> = ({
       </div>
       </>
     );
+  }
+
+  // 6. 《文藝復興家族》擴充連鎖彈窗（僅對本人顯示）
+  if (isMine && me) {
+    if (pending.type === 'FREE_PLAY_LEADER' && onResolveFreePlayLeader) {
+      const allowed = pending.payload.allowedLeaderIds as string[] | undefined;
+      const playableHand = me.leaders.filter(
+        (l) => l.status === 'in_hand' && (!allowed || allowed.includes(l.leaderId))
+      );
+      return (
+        <>
+          {floatingToggleBar}
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  免費打出領袖卡（無視條件）
+                </h3>
+                <div className="space-y-2">
+                  {playableHand.map((inst) => {
+                    const def = getLeaderById(inst.leaderId);
+                    return (
+                      <button
+                        key={inst.leaderId}
+                        type="button"
+                        onClick={() => onResolveFreePlayLeader(inst.leaderId)}
+                        className="w-full p-2.5 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left transition"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {def?.name ?? inst.leaderId}
+                        </div>
+                        <div className="text-[11px] text-[#5c3c1b] mt-0.5">
+                          {def?.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    if (pending.type === 'GONZAGA_ROUND_END_TAKE' && onResolveGonzagaTake) {
+      const options: { color: CardColor; floor: FloorNumber; cardId: string }[] = [];
+      for (const color of CARD_COLORS) {
+        for (const f of G.towers[color]) {
+          if (f.cardId) options.push({ color, floor: f.floor, cardId: f.cardId });
+        }
+      }
+      return (
+        <>
+          {floatingToggleBar}
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 backdrop-blur-sm flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    貢扎加輪末能力：花費 7 僕人免費拿取 1 張基礎高塔剩餘卡
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onResolveGonzagaTake(null)}
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] text-xs font-black text-[#3a2210]"
+                  >
+                    本輪放棄
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {options.map((opt) => {
+                    const card = getCardById(opt.cardId);
+                    return (
+                      <button
+                        key={`${opt.color}_${opt.floor}`}
+                        type="button"
+                        onClick={() =>
+                          onResolveGonzagaTake({ color: opt.color, floor: opt.floor })
+                        }
+                        className="p-2 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left transition"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {card?.name ?? opt.cardId}
+                        </div>
+                        <div className="text-[11px] text-[#5c3c1b]">
+                          {card?.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    if (onResolveHorPending) {
+      if (pending.type === 'BRAMANTE_MODE_CHOICE') {
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  布拉曼特專屬行動格（點數 {String(pending.payload.baseValue ?? 1)}）
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ mode: 'harvest' })}
+                    className="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black"
+                  >
+                    執行收成
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ mode: 'production' })}
+                    className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black"
+                  >
+                    執行生產
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'BEATRICE_EXCHANGE_CHOICE') {
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  貝阿特麗切：棄置 1 個特殊標記
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ choice: 'coins', tokenIndex: 0 })}
+                    className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black"
+                  >
+                    獲得 5 金錢
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ choice: 'vp', tokenIndex: 0 })}
+                    className="py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-black"
+                  >
+                    獲得 5 勝利點數
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'REDEEM_SPECIAL_TOKEN_CHOICE') {
+        const tokenIds = (pending.payload.tokenIds as string[]) ?? [];
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  馬爾西利奧·費奇諾：選擇 1 個特殊標記保留
+                </h3>
+                <div className="space-y-2">
+                  {tokenIds.map((tid, idx) => (
+                    <button
+                      key={`${tid}_${idx}`}
+                      type="button"
+                      onClick={() => onResolveHorPending({ keepIndex: idx })}
+                      className="w-full p-2.5 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-black text-[#2b170a]"
+                    >
+                      {getSpecialTokenById(tid)?.description ?? tid}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'SLOT_SPECIAL_TOKEN') {
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    選擇 1 個特殊標記置於「{String(pending.payload.cardName ?? '')}」
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ tokenIndex: -1 })}
+                    className="px-2 py-1 rounded bg-[#e8d5b0] text-xs font-black"
+                  >
+                    暫不置放
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {(me.specialTokens ?? []).map((tid, idx) => (
+                    <button
+                      key={`${tid}_${idx}`}
+                      type="button"
+                      onClick={() => onResolveHorPending({ tokenIndex: idx })}
+                      className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
+                    >
+                      {getSpecialTokenById(tid)?.description ?? tid}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'TAKE_DISCARDED_BASE_CARD') {
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[82dvh] overflow-y-auto">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    從基礎棄牌堆免費拿取 1 張發展卡
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ cardId: null })}
+                    className="px-2 py-1 rounded bg-[#e8d5b0] text-xs font-black"
+                  >
+                    放棄
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(G.discardedBaseCards ?? []).map((cid) => {
+                    const card = getCardById(cid);
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        onClick={() => onResolveHorPending({ cardId: cid })}
+                        className="p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {card?.name ?? cid}
+                        </div>
+                        <div className="text-[11px] text-[#5c3c1b]">
+                          {card?.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'ACTIVATE_EXTRA_CARD_FREE') {
+        const targetColor = pending.payload.targetColor as
+          | 'building'
+          | 'territory'
+          | 'building_or_territory';
+        const excludeId = pending.payload.excludeCardId as string | undefined;
+        const rawPool =
+          targetColor === 'building_or_territory'
+            ? [...me.cards.building, ...me.cards.territory]
+            : me.cards[targetColor];
+        const candidates = rawPool.filter((id) => id !== excludeId);
+        const targetLabel =
+          targetColor === 'building_or_territory'
+            ? '建築卡或領地卡'
+            : targetColor === 'building'
+              ? '建築卡'
+              : '領地卡';
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  選擇另 1 張{targetLabel}免費啟動
+                </h3>
+                <div className="space-y-1.5">
+                  {candidates.map((cid) => (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => onResolveHorPending({ cardId: cid })}
+                      className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
+                    >
+                      {getCardById(cid)?.name ?? cid}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'TORQUEMADA_DISCARD_CHAR') {
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  托爾克馬達：選擇棄置 1 張角色卡以獲得 3 信仰點數
+                </h3>
+                <div className="space-y-1.5">
+                  {me.cards.character.map((cid) => (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => onResolveHorPending({ cardId: cid })}
+                      className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
+                    >
+                      {getCardById(cid)?.name ?? cid}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
   }
 
   return null;
