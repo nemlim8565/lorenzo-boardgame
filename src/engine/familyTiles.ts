@@ -126,7 +126,7 @@ export function getFamilyTileById(
   return id ? FAMILY_TILE_BY_ID[id] : undefined;
 }
 
-// 德拉羅維雷 3 片官方特殊信仰板塊（對齊 code_artifact.md §四）
+// 德拉羅維雷 3 片官方特殊信仰板塊（對齊 houses_of_renaissance_values.md §四）
 export function createDellaRovereFaithTiles(): SpecialFaithTileState[] {
   return [
     {

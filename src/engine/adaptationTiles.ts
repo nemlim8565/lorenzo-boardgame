@@ -1,6 +1,6 @@
 import type { AdaptationTileState, CardColor, GameState } from './types';
 
-// 《文藝復興家族》調整板塊（對齊 code_artifact.md §二.2）
+// 《文藝復興家族》調整板塊（對齊 houses_of_renaissance_values.md §二.2）
 // 2–4 人局：[5, 6, 7, 8]；5 人局：[1, 2, 4, 6]；覆蓋之高塔 1～4 樓沒有立即獎勵
 export const ADAPTATION_VALUES_2_4: [number, number, number, number] = [5, 6, 7, 8];
 export const ADAPTATION_VALUES_5: [number, number, number, number] = [1, 2, 4, 6];

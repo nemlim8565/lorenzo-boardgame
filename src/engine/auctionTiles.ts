@@ -1,6 +1,6 @@
 import type { AuctionTileDefinition } from './types';
 
-// 《文藝復興家族》5 片官方競標板塊 A–E（對齊 code_artifact.md §三）
+// 《文藝復興家族》5 片官方競標板塊 A–E（對齊 houses_of_renaissance_values.md §三）
 // rowIndex 0 = 最底格（第 6 列，資源最豐厚） → rowIndex 5 = 最頂鎖定格（第 1 列，資源最少）
 export const AUCTION_TILES: AuctionTileDefinition[] = [
   {

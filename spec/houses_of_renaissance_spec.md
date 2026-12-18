@@ -3,7 +3,7 @@
 | 文件資訊 | 內容 |
 | :--- | :--- |
 | **目標擴充** | 《文藝復興家族》（*Lorenzo il Magnifico: Houses of Renaissance*，原版規則書第 15–20 頁） |
-| **規則依據** | [rules/lorenzo_complete_rules.md](./rules/lorenzo_complete_rules.md) 第三部（第 11–16 節）、[rules/code_artifact.md](./rules/code_artifact.md)（完整校準數值表）與 [Lorenzo il Magnifico-Rulebook.pdf](./Lorenzo%20il%20Magnifico-Rulebook.pdf) 第 15–20 頁 |
+| **規則依據** | [rules/lorenzo_complete_rules.md](./rules/lorenzo_complete_rules.md) 第三部（第 11–16 節）、[rules/houses_of_renaissance_values.md](./rules/houses_of_renaissance_values.md)（完整校準數值表）與 [Lorenzo il Magnifico-Rulebook.pdf](./Lorenzo%20il%20Magnifico-Rulebook.pdf) 第 15–20 頁 |
 | **技術與美術基準** | [engine_and_architecture_spec.md](./engine_and_architecture_spec.md)、[visual_board_spec.md](./visual_board_spec.md)（v1.5）、[advanced_rules_and_lobby_spec.md](./advanced_rules_and_lobby_spec.md)、[multiplayer_resilience_and_premove_spec.md](./multiplayer_resilience_and_premove_spec.md)、[ai_bot_spec.md](./ai_bot_spec.md)、[game_over_ceremony_spec.md](./game_over_ceremony_spec.md)、[spectator_mode_spec.md](./spectator_mode_spec.md) |
 | **核心目標** | 完整導入 **5 人對局（粉紅玩家）**、**10 大家族板塊與開局拍賣**、**第 5 座特殊高塔與 48 張特殊發展卡（#97–#144）**、**30 個特殊標記**、**適應板塊**、**20 位新歷史領袖（含行動格能力）** 與 **3 片新絕罰板塊**，並 100% 向下相容既有基礎版／進階版 |
 
@@ -459,7 +459,7 @@ export type LeaderRequirement =
 
 ## 7. v1.2 實作校準與 UI／UX 規格定案
 
-> 本節記錄實作階段對齊 [rules/code_artifact.md](./rules/code_artifact.md) 與實機體驗後定案的最終規則、用語與互動規範，皆已於程式碼中實作並通過 `npm run build` 與 69/69 項 Vitest 測試。
+> 本節記錄實作階段對齊 [rules/houses_of_renaissance_values.md](./rules/houses_of_renaissance_values.md) 與實機體驗後定案的最終規則、用語與互動規範，皆已於程式碼中實作並通過 `npm run build` 與 69/69 項 Vitest 測試。
 
 ### 7.1 統一用語與資料校準
 1. **統一稱呼「特殊代幣」**：全專案 UI、卡面、領袖、家族、絕罰、圖示字典、規則書與日誌一律稱呼為「**特殊代幣**」（取代原「特殊標記」）。
@@ -474,7 +474,7 @@ export type LeaderRequirement =
    - 標示移至「XX 高塔」標題後方（如 `領地高塔 [適應 5/6/7/8]`），不遮擋城垛。
    - 新增第 1 輪開局前翻牌揭曉儀式（`AdaptationRevealModal`），展示抽出的剩餘特殊發展卡（本局不會出現在第 5 特殊高塔）、起始覆蓋高塔、1F～4F 點數、副作用與每輪末右移輪換機制。
 5. **5 片拍賣板塊 A–E、德拉羅維雷信仰板塊（5/10/15）、30 枚特殊代幣與 `#114`/`#134`**：
-   - 拍賣板塊 A–E 與德拉羅維雷 3 片信仰板塊（5 格含抽 2 領袖、10 格含免費打 1 領袖、15 格 `+10 VP`）全數對齊 `code_artifact.md`。
+   - 拍賣板塊 A–E 與德拉羅維雷 3 片信仰板塊（5 格含抽 2 領袖、10 格含免費打 1 領袖、15 格 `+10 VP`）全數對齊 `houses_of_renaissance_values.md`。
    - 30 枚特殊代幣含「收成 3（2 枚）」「生產 3（2 枚）」「0 點四色高塔行動（各 1 枚）」，且棄置代幣入棄置池，供應池抽空時自動洗勻重組回供應池。
    - `#114` 支援額外啟動建築或領地卡；`#134` 為 `1 僕 + 1 金` 且 `2 軍` 雙必付；`#140`/`#144` 連續啟動 2 張卡自動排除已選卡片。
 6. **斯福爾扎開局時機**：拍賣結算完成後，立刻彈出 `FREE_PLAY_LEADER` 由斯福爾扎玩家從公開 2 張中選打 1 張，打出後才進入 `LEADERS` 私密輪抽（AI 同步支援）。
