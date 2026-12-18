@@ -1902,17 +1902,16 @@ function finishTurnIfReady(
   if (state.pendingActions.length > 0 || state.phase !== 'ACTION') {
     return state;
   }
-  // 若全場所有玩家皆已無可用家族成員（例如貢扎加輪末拿卡及其連鎖動作剛結算完畢），直接結束本輪
-  const anyWorkersLeft = state.turnOrder.some(
-    (id) => state.players[id].availableWorkers.length > 0
-  );
-  if (!anyWorkersLeft) {
-    state.turnMainActionDone = false;
-    return advanceTurnOrPhase(state, rng);
-  }
-  // 若玩家僅執行了主行動前的領袖動作，保留回合繼續放置家族成員並清除領袖反悔快照
+  // 若玩家僅執行了主行動前的領袖動作，或貢扎加輪末拿卡及其連鎖動作剛結算完畢
   if (!state.turnMainActionDone) {
     state.turnUndoSnapshot = null;
+    // 若全場皆已無可用家族成員（貢扎加輪末連鎖已清空），直接結束本輪進入教廷開示／下一輪
+    const anyWorkersLeft = state.turnOrder.some(
+      (id) => state.players[id].availableWorkers.length > 0
+    );
+    if (!anyWorkersLeft) {
+      return advanceTurnOrPhase(state, rng);
+    }
     return state;
   }
   // Bot 或顯式指定 autoEndTurn（如預先行動開啟自動結束）且無連鎖時直接推進回合
@@ -1920,7 +1919,7 @@ function finishTurnIfReady(
     state.turnMainActionDone = false;
     return advanceTurnOrPhase(state, rng);
   }
-  // 人類玩家統一等待主動點擊「結束回合」，期間保留 turnUndoSnapshot 供反悔
+  // 人類玩家（包含本輪最後一位玩家）統一等待主動點擊「結束回合」，期間可兌換特殊代幣、操作領袖或反悔
   return state;
 }
 

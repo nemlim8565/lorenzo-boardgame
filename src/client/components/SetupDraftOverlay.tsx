@@ -123,11 +123,21 @@ export const LeaderRequirementVisual: React.FC<{ req: LeaderRequirement }> = ({
       );
     case 'total_cards':
       return (
-        <span
-          className="inline-flex items-center"
-          title={`任意顏色發展卡合計至少 ${req.count} 張`}
-        >
-          <AllColorsCardIcon size={26} count={req.count} />
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="inline-flex items-center"
+            title={`任意顏色發展卡合計至少 ${req.count} 張`}
+          >
+            <AllColorsCardIcon size={26} count={req.count} />
+          </span>
+          {req.maxOfColor && (
+            <MaxLimitWrap
+              maxValue={req.maxOfColor.max}
+              title={`發展卡上限：最多 ${req.maxOfColor.max} 張`}
+            >
+              <TowerMiniIcon color={req.maxOfColor.color} size={22} />
+            </MaxLimitWrap>
+          )}
         </span>
       );
     case 'special_token_count':
