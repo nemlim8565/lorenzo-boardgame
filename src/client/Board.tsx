@@ -149,7 +149,6 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   const [activeDraft, setActiveDraft] = useState<ActionDraft | null>(null);
   const [errorReasons, setErrorReasons] = useState<string[]>([]);
   const [hoveredCard, setHoveredCard] = useState<CardDefinition | null>(null);
-  const [pinnedLogCard, setPinnedLogCard] = useState<CardDefinition | null>(null);
 
   useEffect(() => {
     if (errorReasons.length === 0) return;
@@ -160,6 +159,30 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
   }, [errorReasons]);
   const [hoveredExcomm, setHoveredExcomm] =
     useState<ExcommunicationTile | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [hoverAnchor, setHoverAnchor] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onMove);
+  }, []);
+
+  const hoveredKey = hoveredCard
+    ? `card:${hoveredCard.id}`
+    : hoveredExcomm
+    ? `excomm:${hoveredExcomm.id}`
+    : null;
+
+  useEffect(() => {
+    if (!hoveredKey) {
+      setHoverAnchor(null);
+      return;
+    }
+    setHoverAnchor({ ...lastPointerRef.current });
+  }, [hoveredKey]);
   const [showInfoDrawer, setShowInfoDrawer] = useState<boolean>(false);
   const [showSpecialTokens, setShowSpecialTokens] = useState<boolean>(false);
   const [adaptationRevealDismissed, setAdaptationRevealDismissed] =
@@ -193,18 +216,6 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
     });
   };
 
-  useEffect(() => {
-    if (!showInfoDrawer) setPinnedLogCard(null);
-  }, [showInfoDrawer]);
-
-  useEffect(() => {
-    if (!pinnedLogCard) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPinnedLogCard(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pinnedLogCard]);
   const [showRulebook, setShowRulebook] = useState<boolean>(false);
   const [showLeaderTray, setShowLeaderTray] = useState<boolean>(false);
   const [spectatorCount, setSpectatorCount] = useState<number>(
@@ -1629,63 +1640,50 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           placement={isPreGameOverlay ? 'lobby' : 'in-game'}
         />
 
-        {/* 右下浮動羊皮紙放大鏡（僅在滑鼠懸停卡牌或懲罰板塊時輕巧浮現，平時零遮擋） */}
+        {/* 智慧貼近游標羊皮紙放大鏡（進入卡牌當下鎖定位置不晃動，自動左右翻轉與邊界防溢出） */}
         <AnimatePresence>
-          {(hoveredCard || hoveredExcomm) && !draggingPawn && !showRulebook && (
-            <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.96 }}
-              transition={{ duration: 0.14 }}
-              style={{ bottom: 'calc(var(--tray-h, 80px) + 10px)' }}
-              className="fixed right-4 xl:right-28 z-[60] pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
-            >
-              {hoveredCard ? (
-                <CardVisual card={hoveredCard} variant="inspector" />
-              ) : hoveredExcomm ? (
-                <div className="parchment-card rounded-xl overflow-hidden w-[260px]">
-                  <div className="bg-gradient-to-r from-[#7f1d1d] to-[#991b1b] text-[#fff6df] px-3 py-1.5 border-b-2 border-[#2b170a] flex items-center gap-1.5 font-black text-xs">
-                    <Church className="w-4 h-4 text-[#fde68a] shrink-0" />
-                    <span>
-                      時期 {hoveredExcomm.period} 絕罰 · {hoveredExcomm.name}
-                    </span>
-                  </div>
-                  <p className="p-2.5 text-xs text-[#3a2210] leading-relaxed font-semibold">
-                    {hoveredExcomm.description}
-                  </p>
-                </div>
-              ) : null}
-            </motion.div>
-          )}
-        </AnimatePresence>
+          {(hoveredCard || hoveredExcomm) && hoverAnchor && !draggingPawn && !showRulebook && (() => {
+            const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+            const previewW = hoveredCard ? 276 : 260;
+            const previewH = hoveredCard ? 370 : 150;
+            const gap = 20;
+            const showOnRight = hoverAnchor.x + gap + previewW + 12 <= vw;
+            const rawLeft = showOnRight
+              ? hoverAnchor.x + gap
+              : hoverAnchor.x - previewW - gap;
+            const left = Math.max(12, Math.min(vw - previewW - 12, rawLeft));
+            const rawTop = hoverAnchor.y - previewH / 2;
+            const top = Math.max(52, Math.min(vh - previewH - 16, rawTop));
 
-        {/* 行動紀錄點擊後的固定卡片預覽（浮於勢力與紀錄抽屜左側，可點擊 × 或按 Esc 關閉） */}
-        <AnimatePresence>
-          {pinnedLogCard && showInfoDrawer && (
-            <motion.div
-              initial={{ opacity: 0, x: 14, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 14, scale: 0.96 }}
-              transition={{ duration: 0.15 }}
-              style={{
-                bottom: 'calc(var(--tray-h, 80px) + 10px)',
-                right: 'min(372px, max(16px, calc(100vw - 268px)))',
-              }}
-              className="fixed z-[65] drop-shadow-[0_16px_30px_rgba(0,0,0,0.72)]"
-            >
-              <div className="relative pt-2.5 pr-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPinnedLogCard(null)}
-                  title="關閉卡片預覽（Esc）"
-                  className="absolute top-0 right-0 z-20 w-6 h-6 rounded-full bg-[#3b2414] hover:bg-[#5c371d] border-2 border-[#f5d380] text-[#fff6df] flex items-center justify-center shadow-lg transition"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-                <CardVisual card={pinnedLogCard} variant="inspector" />
-              </div>
-            </motion.div>
-          )}
+            return (
+              <motion.div
+                key={hoveredKey}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.12 }}
+                style={{ left, top }}
+                className="fixed z-[70] pointer-events-none hidden md:block drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
+              >
+                {hoveredCard ? (
+                  <CardVisual card={hoveredCard} variant="inspector" />
+                ) : hoveredExcomm ? (
+                  <div className="parchment-card rounded-xl overflow-hidden w-[260px]">
+                    <div className="bg-gradient-to-r from-[#7f1d1d] to-[#991b1b] text-[#fff6df] px-3 py-1.5 border-b-2 border-[#2b170a] flex items-center gap-1.5 font-black text-xs">
+                      <Church className="w-4 h-4 text-[#fde68a] shrink-0" />
+                      <span>
+                        時期 {hoveredExcomm.period} 絕罰 · {hoveredExcomm.name}
+                      </span>
+                    </div>
+                    <p className="p-2.5 text-xs text-[#3a2210] leading-relaxed font-semibold">
+                      {hoveredExcomm.description}
+                    </p>
+                  </div>
+                ) : null}
+              </motion.div>
+            );
+          })()}
         </AnimatePresence>
 
         {/* 左側滑出可收合對手資訊面板（7 項資源、四色發展卡明細、已打出領袖卡） */}
@@ -1754,12 +1752,7 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
                             <span className="min-w-0 break-words">
                               <ActionLogMessage
                                 message={entry.message}
-                                activeCardId={pinnedLogCard?.id ?? null}
-                                onSelectCard={(card) =>
-                                  setPinnedLogCard((prev) =>
-                                    prev?.id === card.id ? null : card
-                                  )
-                                }
+                                onHoverCard={setHoveredCard}
                               />
                             </span>
                           </div>

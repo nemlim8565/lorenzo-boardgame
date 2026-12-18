@@ -31,28 +31,22 @@ function formatLogText(message: string): string {
 
 export const ActionLogMessage: React.FC<{
   message: string;
-  activeCardId?: string | null;
-  onSelectCard: (card: CardDefinition) => void;
-}> = ({ message, activeCardId, onSelectCard }) => {
+  onHoverCard: (card: CardDefinition | null) => void;
+}> = ({ message, onHoverCard }) => {
   const formatted = formatLogText(message);
 
   const renderCardButton = (card: CardDefinition, key: string) => {
-    const isActive = activeCardId === card.id;
     return (
-      <button
+      <span
         key={key}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelectCard(card);
-        }}
-        title={`點擊預覽「${card.name}」卡片效果`}
-        className={`inline font-extrabold underline decoration-2 underline-offset-2 cursor-pointer transition rounded-sm px-0.5 ${
+        onMouseEnter={() => onHoverCard(card)}
+        onMouseLeave={() => onHoverCard(null)}
+        className={`inline font-extrabold underline decoration-2 underline-offset-2 cursor-help transition rounded-sm px-0.5 hover:bg-[#f1dfba] ${
           CARD_LINK_COLOR[card.color]
-        } ${isActive ? 'bg-[#fde68a]/80 ring-1 ring-[#b45309]/50' : 'hover:bg-[#f1dfba]'}`}
+        }`}
       >
         {card.name}
-      </button>
+      </span>
     );
   };
 
