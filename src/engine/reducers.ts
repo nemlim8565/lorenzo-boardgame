@@ -8,9 +8,11 @@ import { getCardById, getCardsByColorAndPeriod } from './cards';
 import { getExcommunicationsByPeriod } from './excommunications';
 import {
   createDellaRovereFaithTiles,
-  FAMILY_TILES,
+  createViscontiTokens,
   getFamilyTileById,
+  getFamilyTilePool,
 } from './familyTiles';
+import { getKsCardsByColorAndPeriod } from './ksCards';
 import {
   checkLeaderRequirement,
   getEffectiveLeaderDefinition,
@@ -24,19 +26,24 @@ import {
 import {
   applyResourceGainPenalties,
   calculateActionValue,
+  getExtraCouncilPrivilegeCount,
   getIgnoreLeaderRequirementCount,
+  getMacchiavelliBonusVp,
   getMaxCardsForColor,
+  getOnExcommunicatedGainVp,
   getPlayedLeaderEntries,
   getPlayerExcommunicationTiles,
   getSpecialTokenGainPenalty,
   getVaticanSupportBonusVp,
   hasDoubleCardImmediateResources,
+  hasDoubleTowerBonuses,
   hasImmuneExcommunication,
   hasNoTowerFloorBonus,
   hasParacelsoServants,
   hasPlayableOrActivatableLeader,
   hasSkipFirstTurnPenalty,
 } from './modifiers';
+import { getPazziCardsByColorAndPeriod } from './pazziCards';
 import {
   ADVANCED_PERSONAL_BONUS_TILES,
   getEffectivePersonalBonusTile,
@@ -60,6 +67,9 @@ import type {
   FloorNumber,
   GameState,
   LeaderDeckMode,
+  OpponentResponseChoice,
+  OpponentResponseTask,
+  PazziDeckSetupMode,
   PendingAction,
   Period,
   PlayerColor,
@@ -183,6 +193,18 @@ function addResourcesRaw(
   }
 }
 
+function applyMacchiavelliBonusIfVpGained(
+  state: GameState,
+  player: PlayerState,
+  vpGained: number
+): void {
+  if (vpGained <= 0) return;
+  const bonus = getMacchiavelliBonusVp(state, player.id);
+  if (bonus > 0) {
+    player.resources.vp += bonus;
+  }
+}
+
 function grantResourcesWithPenalties(
   state: GameState,
   player: PlayerState,
@@ -191,10 +213,117 @@ function grantResourcesWithPenalties(
 ): ResourceBundle {
   const adjusted = applyResourceGainPenalties(state, player.id, bundle);
   addResourcesRaw(player.resources, adjusted);
+  if ((adjusted.vp ?? 0) > 0) {
+    applyMacchiavelliBonusIfVpGained(state, player, adjusted.vp!);
+  }
   if ((adjusted.faith ?? 0) > 0) {
     checkDellaRovereFaithTiles(state, player, rng);
   }
   return adjusted;
+}
+
+function computeEffectivePrivilegeCount(
+  state: GameState,
+  playerId: string,
+  baseCount: number,
+  mustBeDifferent: boolean
+): number {
+  const extra = getExtraCouncilPrivilegeCount(state, playerId);
+  const total = baseCount + extra;
+  if (!mustBeDifferent) return total;
+  const maxOptions =
+    (state.settings.useHousesOfRenaissance ? 6 : 5) -
+    (state.players[playerId]?.familyTileId === 'della_scala' ? 1 : 0);
+  return Math.min(total, Math.max(1, maxOptions));
+}
+
+function triggerViscontiOnPlayLeader(
+  state: GameState,
+  player: PlayerState,
+  rng: RngFn = Math.random
+): void {
+  if (player.familyTileId !== 'visconti' || !player.viscontiTokens) return;
+  const hasInactive = player.viscontiTokens.some((t) => !t.activated);
+  if (hasInactive) {
+    state.pendingActions.unshift({
+      id: makePendingId(state, 'visconti_tok', 0),
+      playerId: player.id,
+      type: 'VISCONTI_ACTIVATE_TOKEN',
+      payload: { sourceName: '維斯孔蒂家族能力' },
+    });
+  } else {
+    // 5 枚代幣皆已啟動（第 6 張起）：自動領取全部 5 枚獎勵總和
+    const total: ResourceBundle = {};
+    for (const tok of player.viscontiTokens) {
+      addToBundle(total, tok.reward);
+    }
+    grantResourcesWithPenalties(state, player, total, rng);
+    pushLog(
+      state,
+      `${player.name} 觸發維斯孔蒂全部 5 枚代幣獎勵`,
+      player.id
+    );
+  }
+}
+
+function enqueueOpponentResponses(
+  state: GameState,
+  sourcePlayerId: string,
+  tasks: OpponentResponseTask[]
+): void {
+  // 跨玩家互動會暴露對手選擇，立即鎖定 Undo
+  state.turnUndoSnapshot = null;
+
+  const actionable: OpponentResponseTask[] = [];
+  for (const task of tasks) {
+    const opp = state.players[task.targetPlayerId];
+    if (!opp) continue;
+    if (task.kind === 'DISCARD_CARD_CHOICE' && task.allowedColors) {
+      const [c1, c2] = task.allowedColors;
+      const total = opp.cards[c1].length + opp.cards[c2].length;
+      if (total === 0) {
+        pushLog(
+          state,
+          `${opp.name} 無符合類型發展卡，免除「${task.sourceCardName}」棄卡效果`,
+          opp.id
+        );
+        continue;
+      }
+    } else if (task.kind === 'GIVE_ANY_RESOURCE_BUNDLE') {
+      const sum =
+        opp.resources.wood +
+        opp.resources.stone +
+        opp.resources.coin +
+        opp.resources.servant;
+      if (sum === 0) {
+        pushLog(
+          state,
+          `${opp.name} 無任何基礎資源可繳納，免除「${task.sourceCardName}」貢賦`,
+          opp.id
+        );
+        continue;
+      }
+    }
+    actionable.push(task);
+  }
+
+  if (actionable.length === 0) return;
+
+  state.opponentResponseQueue = [
+    ...(state.opponentResponseQueue ?? []),
+    ...actionable,
+  ];
+  if (!state.pendingActions.some((p) => p.type === 'OPPONENT_INTERACTION_WAIT')) {
+    state.pendingActions.unshift({
+      id: makePendingId(state, 'oppwait', 0),
+      playerId: sourcePlayerId,
+      type: 'OPPONENT_INTERACTION_WAIT',
+      payload: {
+        sourceCardId: actionable[0].sourceCardId,
+        sourceCardName: actionable[0].sourceCardName,
+      },
+    });
+  }
 }
 
 function drawSpecialTokens(
@@ -355,7 +484,8 @@ function applySlottedTokenReward(
   player: PlayerState,
   tokenId: string,
   sourceName: string,
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  sourceCardId?: string
 ): void {
   const def = getSpecialTokenById(tokenId);
   if (!def) return;
@@ -391,6 +521,7 @@ function applySlottedTokenReward(
       payload: {
         baseValue: def.effect.baseValue,
         sourceName,
+        ...(sourceCardId ? { excludeCardIds: [sourceCardId] } : {}),
       },
     });
   } else if (def.effect.kind === 'bonus_production') {
@@ -401,6 +532,7 @@ function applySlottedTokenReward(
       payload: {
         baseValue: def.effect.baseValue,
         sourceName,
+        ...(sourceCardId ? { excludeCardIds: [sourceCardId] } : {}),
       },
     });
   } else if (def.effect.kind === 'bonus_tower_action') {
@@ -615,27 +747,50 @@ function createEmptyTowers(): Record<CardColor, TowerFloor[]> {
 }
 
 function buildPeriodDecks(
-  rng: RngFn
-): Record<CardColor, Record<Period, string[]>> {
-  // 完整 96 張發展卡：每色每時期 8 張洗牌（2 輪各翻 4 張，絕不重複）
+  rng: RngFn,
+  settings?: Partial<RoomSettings>
+): {
+  decks: Record<CardColor, Record<Period, string[]>>;
+  activeDeckCardIds?: string[];
+} {
+  const usePazzi = Boolean(settings?.usePazziConspiracy);
+  const useKs = Boolean(settings?.useKickstarterCards);
+  const isCustom = settings?.pazziDeckSetupMode === 'custom';
   const decks = {} as Record<CardColor, Record<Period, string[]>>;
+  const selectedAll: string[] = [];
+
   for (const color of CARD_COLORS) {
-    decks[color] = {
-      1: shuffle(
-        getCardsByColorAndPeriod(color, 1).map((c) => c.id),
-        rng
-      ),
-      2: shuffle(
-        getCardsByColorAndPeriod(color, 2).map((c) => c.id),
-        rng
-      ),
-      3: shuffle(
-        getCardsByColorAndPeriod(color, 3).map((c) => c.id),
-        rng
-      ),
-    };
+    decks[color] = { 1: [], 2: [], 3: [] };
+    for (const period of [1, 2, 3] as Period[]) {
+      const customIds = isCustom
+        ? settings?.customSelectedCardIds?.[color]?.[period]
+        : undefined;
+      let picked: string[];
+      if (customIds && customIds.length === 8) {
+        picked = shuffle(customIds, rng);
+      } else {
+        const pool = [
+          ...getCardsByColorAndPeriod(color, period).map((c) => c.id),
+          ...(usePazzi
+            ? getPazziCardsByColorAndPeriod(color, period).map((c) => c.id)
+            : []),
+          ...(useKs
+            ? getKsCardsByColorAndPeriod(color, period).map((c) => c.id)
+            : []),
+        ];
+        picked = shuffle(pool, rng).slice(0, 8);
+      }
+      decks[color][period] = picked;
+      selectedAll.push(...picked);
+    }
   }
-  return decks;
+
+  return {
+    decks,
+    ...(usePazzi || useKs
+      ? { activeDeckCardIds: [...selectedAll].sort() }
+      : {}),
+  };
 }
 
 function createEmptySpecialTower(): TowerFloor[] {
@@ -704,11 +859,12 @@ function randomizeInitialTurnOrder(state: GameState, rng: RngFn): void {
 function initializeAdvancedSetupDraft(state: GameState, rng: RngFn): GameState {
   const playerIds = state.turnOrder;
   const isHor = Boolean(state.settings.useHousesOfRenaissance);
+  const isPazzi = Boolean(state.settings.usePazziConspiracy);
   const leaderMode: LeaderDeckMode = isHor
     ? (state.settings.leaderDeckMode ?? 'mixed')
     : 'base';
   const shuffledLeaders = shuffle(
-    getLeaderPool(leaderMode).map((l) => l.id),
+    getLeaderPool(leaderMode, isPazzi).map((l) => l.id),
     rng
   );
 
@@ -716,11 +872,17 @@ function initializeAdvancedSetupDraft(state: GameState, rng: RngFn): GameState {
   let familyAuction: FamilyAuctionState | undefined;
 
   if (isHor) {
-    const pickedFamilies = shuffle(FAMILY_TILES, rng).slice(0, playerIds.length);
+    const pickedFamilies = shuffle(getFamilyTilePool(isPazzi), rng).slice(
+      0,
+      playerIds.length
+    );
     const pickedAuctions = shuffle(AUCTION_TILES, rng).slice(0, playerIds.length);
     const slots: AuctionSlotState[] = pickedFamilies.map((fam, idx) => {
       let sforzaPreviewLeaderIds: [string, string] | undefined;
-      if (fam.id === 'sforza' && shuffledLeaders.length >= cursor + 2) {
+      if (
+        (fam.id === 'sforza' || fam.id === 'visconti') &&
+        shuffledLeaders.length >= cursor + 2
+      ) {
         sforzaPreviewLeaderIds = [
           shuffledLeaders[cursor],
           shuffledLeaders[cursor + 1],
@@ -751,7 +913,7 @@ function initializeAdvancedSetupDraft(state: GameState, rng: RngFn): GameState {
     leaderPendingPicks[pid] = null;
   });
 
-  if (isHor) {
+  if (isHor || isPazzi || state.settings.useKickstarterCards) {
     state.remainingLeaderDeck = shuffledLeaders.slice(cursor);
   }
 
@@ -822,7 +984,8 @@ function resolveImmediateEffects(
   isCardImmediate = false,
   rng: RngFn = Math.random,
   actionValue?: number,
-  sourceCardId?: string
+  sourceCardId?: string,
+  excludeCardIds?: string[]
 ): void {
   const newlyQueued: PendingAction[] = [];
 
@@ -843,8 +1006,43 @@ function resolveImmediateEffects(
           isCardImmediate
         );
         addResourcesRaw(player.resources, effectiveBundle);
+        if ((effectiveBundle.vp ?? 0) > 0) {
+          applyMacchiavelliBonusIfVpGained(state, player, effectiveBundle.vp!);
+        }
         if ((effectiveBundle.faith ?? 0) > 0) {
           checkDellaRovereFaithTiles(state, player, rng);
+        }
+        break;
+      }
+      case 'lose_resources': {
+        for (const [k, amt] of Object.entries(effect.resources)) {
+          const res = k as ResourceType;
+          if (!amt || amt <= 0) continue;
+          player.resources[res] = Math.max(0, player.resources[res] - amt);
+        }
+        break;
+      }
+      case 'lose_all_servants': {
+        player.resources.servant = 0;
+        if (effect.gain) {
+          grantResourcesWithPenalties(state, player, effect.gain, rng);
+        }
+        break;
+      }
+      case 'opponents_lose_resource': {
+        for (const other of Object.values(state.players)) {
+          if (other.id === player.id) continue;
+          other.resources[effect.resource] = Math.max(
+            0,
+            other.resources[effect.resource] - effect.amount
+          );
+        }
+        break;
+      }
+      case 'gain_vp_per_four_vp': {
+        const gainVp = Math.floor(player.resources.vp / 4);
+        if (gainVp > 0) {
+          grantResourcesWithPenalties(state, player, { vp: gainVp }, rng);
         }
         break;
       }
@@ -881,7 +1079,8 @@ function resolveImmediateEffects(
             player,
             player.slottedSpecialTokens[sourceCardId],
             sourceName,
-            rng
+            rng,
+            sourceCardId
           );
         }
         break;
@@ -947,12 +1146,18 @@ function resolveImmediateEffects(
   effects.forEach((effect, idx) => {
     switch (effect.kind) {
       case 'council_privilege': {
+        const effCount = computeEffectivePrivilegeCount(
+          state,
+          player.id,
+          effect.count,
+          effect.mustBeDifferent
+        );
         newlyQueued.push({
           id: makePendingId(state, 'priv', idx),
           playerId: player.id,
           type: 'COUNCIL_PRIVILEGE',
           payload: {
-            count: effect.count,
+            count: effCount,
             mustBeDifferent: effect.mustBeDifferent,
             sourceName,
           },
@@ -1028,8 +1233,13 @@ function resolveImmediateEffects(
           effect.targetColor === 'building_or_territory'
             ? [...player.cards.building, ...player.cards.territory]
             : player.cards[effect.targetColor];
-        const candidates = pool.filter((cid) => cid !== sourceCardId);
+        const excludeSet = new Set<string>([
+          ...(excludeCardIds ?? []),
+          ...(sourceCardId ? [sourceCardId] : []),
+        ]);
+        const candidates = pool.filter((cid) => !excludeSet.has(cid));
         const repeatCount = Math.min(effect.count ?? 1, candidates.length);
+        const mergedExcludeIds = Array.from(excludeSet);
         for (let r = 0; r < repeatCount; r++) {
           newlyQueued.push({
             id: makePendingId(state, `actextra_${r}`, idx),
@@ -1038,8 +1248,132 @@ function resolveImmediateEffects(
             payload: {
               targetColor: effect.targetColor,
               excludeCardId: sourceCardId,
+              excludeCardIds: mergedExcludeIds,
               sourceName,
             },
+          });
+        }
+        break;
+      }
+      case 'borrow_opponent_action': {
+        const eligibleOpponents = state.turnOrder.filter((pid) => {
+          if (pid === player.id) return false;
+          const opp = state.players[pid];
+          return effect.mode === 'production'
+            ? opp.cards.building.length > 0
+            : opp.cards.territory.length > 0;
+        });
+        if (eligibleOpponents.length > 0) {
+          newlyQueued.push({
+            id: makePendingId(state, 'borrow', idx),
+            playerId: player.id,
+            type: 'BORROW_OPPONENT_ACTION',
+            payload: {
+              mode: effect.mode,
+              baseValue: effect.baseValue,
+              sourceName,
+            },
+          });
+        }
+        break;
+      }
+      case 'opponents_discard_card': {
+        const oppOrder = state.turnOrder.filter((pid) => pid !== player.id);
+        const tasks: OpponentResponseTask[] = oppOrder.map((oppId, tIdx) => ({
+          id: makePendingId(state, `oppdisc_${tIdx}`, idx),
+          sourcePlayerId: player.id,
+          targetPlayerId: oppId,
+          sourceCardId: sourceCardId ?? '',
+          sourceCardName: sourceName,
+          kind: 'DISCARD_CARD_CHOICE',
+          allowedColors: effect.allowedColors,
+        }));
+        enqueueOpponentResponses(state, player.id, tasks);
+        break;
+      }
+      case 'tribute_from_opponents': {
+        const oppOrder = state.turnOrder.filter((pid) => pid !== player.id);
+        const tasks: OpponentResponseTask[] = oppOrder.map((oppId, tIdx) => ({
+          id: makePendingId(state, `opptrib_${tIdx}`, idx),
+          sourcePlayerId: player.id,
+          targetPlayerId: oppId,
+          sourceCardId: sourceCardId ?? '',
+          sourceCardName: sourceName,
+          kind: 'GIVE_ANY_RESOURCE_BUNDLE',
+          tributeAmount: effect.amount,
+        }));
+        enqueueOpponentResponses(state, player.id, tasks);
+        break;
+      }
+      case 'copy_own_territory_harvest': {
+        const others = player.cards.territory.filter((cid) => cid !== sourceCardId);
+        if (others.length > 0) {
+          newlyQueued.push({
+            id: makePendingId(state, 'copyterr', idx),
+            playerId: player.id,
+            type: 'COPY_OWN_TERRITORY_HARVEST',
+            payload: { excludeCardId: sourceCardId, sourceName },
+          });
+        }
+        break;
+      }
+      case 'ks9_free_character_from_board': {
+        const charMax = getMaxCardsForColor(state, player.id, 'character');
+        const hasAnyCharOnBoard = state.towers.character.some(
+          (f) => f.cardId !== null
+        );
+        if (player.cards.character.length < charMax && hasAnyCharOnBoard) {
+          newlyQueued.push({
+            id: makePendingId(state, 'ks9char', idx),
+            playerId: player.id,
+            type: 'KS9_FREE_CHARACTER_FROM_BOARD',
+            payload: { sourceName },
+          });
+        }
+        break;
+      }
+      case 'copy_opponent_character_immediate': {
+        const copiedThisTurn = effect.oncePerTurnPerCard
+          ? (player.ks11CopiedCardIdsThisTurn ?? [])
+          : [];
+        const hasValidTarget = state.turnOrder.some((pid) => {
+          if (pid === player.id) return false;
+          return state.players[pid].cards.character.some((cid) => {
+            if (copiedThisTurn.includes(cid)) return false;
+            const c = getCardById(cid);
+            return (
+              c &&
+              c.immediateEffects.length > 0 &&
+              !c.immediateEffects.some(
+                (e) => e.kind === 'copy_opponent_character_immediate'
+              )
+            );
+          });
+        });
+        if (hasValidTarget) {
+          newlyQueued.push({
+            id: makePendingId(state, 'copyoppchar', idx),
+            playerId: player.id,
+            type: 'COPY_OPPONENT_CHAR_IMMEDIATE',
+            payload: {
+              oncePerTurnPerCard: Boolean(effect.oncePerTurnPerCard),
+              sourceName,
+            },
+          });
+        }
+        break;
+      }
+      case 'copy_own_venture_immediate': {
+        const hasValidVenture = player.cards.venture.some((cid) => {
+          const c = getCardById(cid);
+          return c && c.immediateEffects.length > 0;
+        });
+        if (hasValidVenture) {
+          newlyQueued.push({
+            id: makePendingId(state, 'copyvent', idx),
+            playerId: player.id,
+            type: 'COPY_OWN_VENTURE_IMMEDIATE',
+            payload: { sourceName },
           });
         }
         break;
@@ -1065,13 +1399,24 @@ function executeHarvestEffects(
   player: PlayerState,
   finalValue: number,
   rng: RngFn = Math.random,
-  maxCards?: number
+  maxCards?: number,
+  options?: {
+    harvestChoices?: Record<string, number>;
+    overrideTerritoryCardIds?: string[];
+    skipPersonalBonus?: boolean;
+    excludeCardIds?: string[];
+  }
 ): string[] {
-  const tile = getEffectivePersonalBonusTile(player);
-  grantResourcesWithPenalties(state, player, tile.harvestGain, rng);
+  if (!options?.skipPersonalBonus) {
+    const tile = getEffectivePersonalBonusTile(player);
+    grantResourcesWithPenalties(state, player, tile.harvestGain, rng);
+  }
 
+  const territoryList =
+    options?.overrideTerritoryCardIds ?? player.cards.territory;
   const triggeredNames: string[] = [];
-  for (const cardId of player.cards.territory) {
+  for (const cardId of territoryList) {
+    if (options?.excludeCardIds?.includes(cardId)) continue;
     if (maxCards !== undefined && triggeredNames.length >= maxCards) break;
     const card = getCardById(cardId);
     if (
@@ -1080,16 +1425,29 @@ function executeHarvestEffects(
       finalValue >= card.activationValue
     ) {
       triggeredNames.push(card.name);
-      resolveImmediateEffects(
-        state,
-        player,
-        card.permanentEffects,
-        card.name,
-        false,
-        rng,
-        finalValue,
-        card.id
-      );
+      // 處理收成二選一（#147/#148/#149）
+      const remainingEffects: CardEffect[] = [];
+      for (const eff of card.permanentEffects) {
+        if (eff.kind === 'choice_gain' && eff.options.length > 0) {
+          const chosenIdx = options?.harvestChoices?.[card.id] ?? 0;
+          const opt = eff.options[chosenIdx] ?? eff.options[0];
+          grantResourcesWithPenalties(state, player, opt.gain, rng);
+        } else {
+          remainingEffects.push(eff);
+        }
+      }
+      if (remainingEffects.length > 0) {
+        resolveImmediateEffects(
+          state,
+          player,
+          remainingEffects,
+          card.name,
+          false,
+          rng,
+          finalValue,
+          card.id
+        );
+      }
     }
   }
   return triggeredNames;
@@ -1102,24 +1460,33 @@ function executeProductionEffects(
   productionChoices?: Record<string, number | null>,
   rng: RngFn = Math.random,
   maxCards?: number,
-  productionTokenIndices?: Record<string, number[]>
+  productionTokenIndices?: Record<string, number[]>,
+  options?: {
+    overrideBuildingCardIds?: string[];
+    skipPersonalBonus?: boolean;
+    excludeCardIds?: string[];
+  }
 ): string[] {
   // 嚴格執行「生產暫存區（Production Buffer）」：
   // 建築 A 產出的資源先寫入暫存區，不可支付同一輪建築 B 的轉換費用，全部確認後才併入玩家資源庫
   const productionBuffer: ResourceBundle = {};
-  const tile = getEffectivePersonalBonusTile(player);
-  const personalGain = applyResourceGainPenalties(
-    state,
-    player.id,
-    tile.productionGain
-  );
-  addToBundle(productionBuffer, personalGain);
+  if (!options?.skipPersonalBonus) {
+    const tile = getEffectivePersonalBonusTile(player);
+    const personalGain = applyResourceGainPenalties(
+      state,
+      player.id,
+      tile.productionGain
+    );
+    addToBundle(productionBuffer, personalGain);
+  }
 
   const triggeredNames: string[] = [];
   const newlyQueued: PendingAction[] = [];
   let activatedCardCount = 0;
+  const buildingList = options?.overrideBuildingCardIds ?? player.cards.building;
 
-  player.cards.building.forEach((cardId, cardIdx) => {
+  buildingList.forEach((cardId, cardIdx) => {
+    if (options?.excludeCardIds?.includes(cardId)) return;
     if (maxCards !== undefined && activatedCardCount >= maxCards) return;
     const card = getCardById(cardId);
     if (
@@ -1161,7 +1528,8 @@ function executeProductionEffects(
             player,
             player.slottedSpecialTokens[card.id],
             card.name,
-            rng
+            rng,
+            card.id
           );
           triggeredNames.push(card.name);
           cardTriggered = true;
@@ -1312,12 +1680,18 @@ function executeProductionEffects(
             drawSpecialTokens(state, player, chosenOption.specialTokenGain, rng);
           }
           if (chosenOption.privilegeCount && chosenOption.privilegeCount > 0) {
+            const effPrivCount = computeEffectivePrivilegeCount(
+              state,
+              player.id,
+              chosenOption.privilegeCount,
+              true
+            );
             newlyQueued.push({
               id: makePendingId(state, 'prodpriv', cardIdx),
               playerId: player.id,
               type: 'COUNCIL_PRIVILEGE',
               payload: {
-                count: chosenOption.privilegeCount,
+                count: effPrivCount,
                 mustBeDifferent: true,
                 sourceName: card.name,
               },
@@ -1326,6 +1700,92 @@ function executeProductionEffects(
           triggeredNames.push(`${card.name}(${chosenOption.label})`);
           cardTriggered = true;
         }
+      } else if (effect.kind === 'extort_opponents') {
+        if (explicitChoice === null) continue;
+        const oppOrder = state.turnOrder.filter((pid) => pid !== player.id);
+        const totalNeed = effect.costPerOpponent * oppOrder.length;
+        if (player.resources[effect.costResource] >= totalNeed && oppOrder.length > 0) {
+          player.resources[effect.costResource] -= totalNeed;
+          const tasks: OpponentResponseTask[] = oppOrder.map((oppId, tIdx) => ({
+            id: makePendingId(state, `extort_${tIdx}`, cardIdx),
+            sourcePlayerId: player.id,
+            targetPlayerId: oppId,
+            sourceCardId: card.id,
+            sourceCardName: card.name,
+            kind: 'PAY_RESOURCE_OR_VP',
+            resourceOption: effect.opponentResourceOption,
+            vpFallbackAmount: effect.opponentVpFallback,
+          }));
+          enqueueOpponentResponses(state, player.id, tasks);
+          triggeredNames.push(card.name);
+          cardTriggered = true;
+        }
+      } else if (effect.kind === 'discard_own_card_for_vp') {
+        if (explicitChoice === null) continue;
+        const hasTarget =
+          effect.target === 'character'
+            ? player.cards.character.length > 0
+            : player.leaders.some((l) => l.status === 'played');
+        if (hasTarget) {
+          newlyQueued.push({
+            id: makePendingId(state, 'discvp', cardIdx),
+            playerId: player.id,
+            type: 'DISCARD_OWN_CARD_FOR_VP',
+            payload: {
+              target: effect.target,
+              vp: effect.vp,
+              sourceName: card.name,
+            },
+          });
+          triggeredNames.push(card.name);
+          cardTriggered = true;
+        }
+      } else if (effect.kind === 'empty_market_or_privilege') {
+        if (explicitChoice === null) continue;
+        newlyQueued.push({
+          id: makePendingId(state, 'emptymkt', cardIdx),
+          playerId: player.id,
+          type: 'EMPTY_MARKET_OR_PRIVILEGE',
+          payload: { sourceName: card.name },
+        });
+        triggeredNames.push(card.name);
+        cardTriggered = true;
+      } else if (effect.kind === 'convert_servant_to_leader') {
+        if (explicitChoice === null) continue;
+        if (
+          player.resources.servant >= effect.servants &&
+          state.remainingLeaderDeck &&
+          state.remainingLeaderDeck.length > 0
+        ) {
+          player.resources.servant -= effect.servants;
+          const nextLeader = state.remainingLeaderDeck.shift();
+          if (nextLeader) {
+            player.leaders.push({
+              leaderId: nextLeader,
+              status: 'in_hand',
+              usedThisRound: false,
+            });
+          }
+          triggeredNames.push(`${card.name}(抽領袖)`);
+          cardTriggered = true;
+        }
+      } else if (
+        effect.kind === 'copy_opponent_character_immediate' ||
+        effect.kind === 'copy_own_venture_immediate'
+      ) {
+        if (explicitChoice === null) continue;
+        resolveImmediateEffects(
+          state,
+          player,
+          [effect],
+          card.name,
+          false,
+          rng,
+          finalValue,
+          card.id
+        );
+        triggeredNames.push(card.name);
+        cardTriggered = true;
       }
     }
     if (cardTriggered) activatedCardCount += 1;
@@ -1333,6 +1793,9 @@ function executeProductionEffects(
 
   // 全部建築確認完畢後才統一合併暫存區進入玩家資源庫
   addResourcesRaw(player.resources, productionBuffer);
+  if ((productionBuffer.vp ?? 0) > 0) {
+    applyMacchiavelliBonusIfVpGained(state, player, productionBuffer.vp!);
+  }
   if ((productionBuffer.faith ?? 0) > 0) {
     checkDellaRovereFaithTiles(state, player, rng);
   }
@@ -1412,6 +1875,8 @@ export function createInitialState(
   });
 
   const horInit = isHor ? buildSpecialDeckAndAdaptationTower(rng) : null;
+  const drawnExcomm = excommunicationTiles ?? drawExcommunicationTiles(rng, isHor);
+  const builtDecks = buildPeriodDecks(rng, settings);
 
   const baseState: GameState = {
     matchId,
@@ -1424,16 +1889,29 @@ export function createInitialState(
     dice: { black: 1, white: 1, orange: 1 },
     towers: createEmptyTowers(),
     boardSpaces: createEmptyBoardSpaces(),
-    excommunicationTiles:
-      excommunicationTiles ?? drawExcommunicationTiles(rng, isHor),
+    excommunicationTiles: drawnExcomm,
     pendingActions: [],
     players,
     actionLog: [],
-    decks: buildPeriodDecks(rng),
+    decks: builtDecks.decks,
+    ...(builtDecks.activeDeckCardIds
+      ? { activeDeckCardIds: builtDecks.activeDeckCardIds }
+      : {}),
     vaticanResolvedPlayers: [],
     joinedPlayerIds: startInLobby ? [playerIds[0]] : [...playerIds],
     hostPlayerId: playerIds[0],
     turnMainActionDone: false,
+    ...(isHor || settings.usePazziConspiracy || settings.useKickstarterCards
+      ? {
+          remainingLeaderDeck: shuffle(
+            getLeaderPool(
+              isHor ? (settings.leaderDeckMode ?? 'mixed') : 'base',
+              Boolean(settings.usePazziConspiracy)
+            ).map((l) => l.id),
+            rng
+          ),
+        }
+      : {}),
     ...(isHor && horInit
       ? {
           specialTower: createEmptySpecialTower(),
@@ -1624,6 +2102,15 @@ export function calculateFinalScores(state: GameState): PlayerScoreBreakdown[] {
             vp += Math.min(rule.maxVp, player.resources.servant * rule.vpPerUnit);
           } else if (rule.kind === 'per_military_step') {
             vp += Math.floor(player.resources.military / rule.step) * rule.vpPerUnit;
+          } else if (rule.kind === 'per_played_leader') {
+            const playedLeaders = player.leaders.filter((l) => l.status === 'played').length;
+            vp += playedLeaders * rule.vpPerUnit;
+          } else if (rule.kind === 'per_card_color') {
+            vp += player.cards[rule.color].length * rule.vpPerUnit;
+          } else if (rule.kind === 'if_never_excommunicated') {
+            if (!player.everExcommunicated && player.excommunicatedPeriods.length === 0) {
+              vp += rule.vp;
+            }
           }
         }
         return sum + vp;
@@ -1641,7 +2128,17 @@ export function calculateFinalScores(state: GameState): PlayerScoreBreakdown[] {
         player.resources.stone +
         player.resources.servant +
         player.resources.coin;
-      const resourceVp = Math.floor(totalBasicResources / 5);
+      let resourceVp = Math.floor(totalBasicResources / 5);
+
+      // 尼可洛·馬基維利：終局每一獨立得分項目（> 0）皆額外 +1 勝利點數
+      const macchiBonus = getMacchiavelliBonusVp(state, playerId);
+      if (macchiBonus > 0) {
+        if (territoryVp > 0) territoryVp += macchiBonus;
+        if (characterVp > 0) characterVp += macchiBonus;
+        if (ventureVp > 0) ventureVp += macchiBonus;
+        if (militaryVp > 0) militaryVp += macchiBonus;
+        if (resourceVp > 0) resourceVp += macchiBonus;
+      }
 
       let excommunicationPenaltyVp = 0;
       const excommunicatedCategories: NonNullable<
@@ -1824,8 +2321,13 @@ function beginVaticanReport(state: GameState, rng: RngFn): GameState {
       const immune = hasImmuneExcommunication(state, playerId);
       if (!immune && !player.excommunicatedPeriods.includes(state.period)) {
         player.excommunicatedPeriods.push(state.period);
+        player.everExcommunicated = true;
         if (player.familyTileId === 'della_rovere') {
           player.resources.vp = Math.max(0, player.resources.vp - 5);
+        }
+        const excommGainVp = getOnExcommunicatedGainVp(state, playerId);
+        if (excommGainVp > 0) {
+          grantResourcesWithPenalties(state, player, { vp: excommGainVp }, rng);
         }
       }
       state.vaticanResolvedPlayers.push(playerId);
@@ -1902,6 +2404,11 @@ function finishTurnIfReady(
 
 function advanceTurnOrPhase(state: GameState, rng: RngFn): GameState {
   state.turnMainActionDone = false;
+  for (const p of Object.values(state.players)) {
+    if (p.ks11CopiedCardIdsThisTurn && p.ks11CopiedCardIdsThisTurn.length > 0) {
+      p.ks11CopiedCardIdsThisTurn = [];
+    }
+  }
   state.turnUndoSnapshot = null;
   const totalPlayers = state.turnOrder.length;
   const anyWorkersLeft = state.turnOrder.some(
@@ -2047,13 +2554,22 @@ export function placeWorker(
         payResourcesWithParacelso(state, player, { coin: validation.towerTax });
       }
 
-      // 領取 3/4 樓圖板格獎勵（若擁有苦行傳教士 c1_7 或該塔正被適應板塊覆蓋則無法領取）
+      // 領取 3/4 樓圖板格獎勵（若擁有苦行傳教士 c1_7 或該塔正被適應板塊覆蓋則無法領取；KS2 高塔監察官使獎勵加倍）
       const adaptationBlocked = isTowerCoveredByAdaptation(state, target.color);
+      const doubleTowerBonus = hasDoubleTowerBonuses(state, playerId);
       if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked) {
-        grantResourcesWithPenalties(state, player, floorObj.floorBonus, rng);
+        const effFloorBonus = doubleTowerBonus
+          ? scaleBundle(floorObj.floorBonus, 2)
+          : floorObj.floorBonus;
+        grantResourcesWithPenalties(state, player, effFloorBonus, rng);
       }
       if (floorObj.specialTokenBonus && !hasNoTowerFloorBonus(state, playerId)) {
-        drawSpecialTokens(state, player, floorObj.specialTokenBonus, rng);
+        drawSpecialTokens(
+          state,
+          player,
+          floorObj.specialTokenBonus * (doubleTowerBonus ? 2 : 1),
+          rng
+        );
       }
 
       const cardOnlyCost: ResourceBundle = { ...validation.totalCost };
@@ -2061,6 +2577,16 @@ export function placeWorker(
         cardOnlyCost.coin = Math.max(0, cardOnlyCost.coin - validation.towerTax);
       }
       const actualPaid = payResourcesWithParacelso(state, player, cardOnlyCost);
+      // KS7 / KS9：棄置 1 張己方對應顏色發展卡作為拿取費用
+      if (card.discardOwnedCardColor) {
+        const ownedList = player.cards[card.discardOwnedCardColor];
+        const discardIdx = draft.discardCardIdForCost
+          ? ownedList.indexOf(draft.discardCardIdForCost)
+          : 0;
+        if (discardIdx >= 0 && ownedList.length > 0) {
+          ownedList.splice(discardIdx, 1);
+        }
+      }
       const shouldConsumeTokens =
         Boolean(card.specialTokenCost && card.specialTokenCost > 0) &&
         (card.specialTokenCostMode !== 'either' ||
@@ -2109,7 +2635,14 @@ export function placeWorker(
         ];
       }
 
-      const triggeredNames = executeHarvestEffects(state, player, finalValue);
+      const triggeredNames = executeHarvestEffects(
+        state,
+        player,
+        finalValue,
+        rng,
+        undefined,
+        { harvestChoices: draft.harvestChoices }
+      );
       pushLog(
         state,
         `${player.name} 執行收成（點數 ${finalValue}）${
@@ -2177,15 +2710,16 @@ export function placeWorker(
           playerId
         );
       } else if (target.slotIndex === 3) {
+        const effCount = computeEffectivePrivilegeCount(state, playerId, 2, true);
         state.pendingActions.unshift({
           id: makePendingId(state, 'market4', 0),
           playerId,
           type: 'COUNCIL_PRIVILEGE',
-          payload: { count: 2, mustBeDifferent: true, sourceName: '市場格 4' },
+          payload: { count: effCount, mustBeDifferent: true, sourceName: '市場格 4' },
         });
         pushLog(
           state,
-          `${player.name} 進入市場格 4，獲得 2 個不同種類的議會特權`,
+          `${player.name} 進入市場格 4，獲得 ${effCount} 個不同種類的議會特權`,
           playerId
         );
       }
@@ -2211,11 +2745,12 @@ export function placeWorker(
     case 'council': {
       state.boardSpaces.councilPalace.push(placedWorker);
       grantResourcesWithPenalties(state, player, { coin: 1 }, rng);
+      const effCount = computeEffectivePrivilegeCount(state, playerId, 1, true);
       state.pendingActions.unshift({
         id: makePendingId(state, 'council', 0),
         playerId,
         type: 'COUNCIL_PRIVILEGE',
-        payload: { count: 1, mustBeDifferent: true, sourceName: '議會宮殿' },
+        payload: { count: effCount, mustBeDifferent: true, sourceName: '議會宮殿' },
       });
       pushLog(
         state,
@@ -2291,6 +2826,11 @@ export function placeWorker(
       ok: true,
       state: finishTurnIfReady(state, playerId, rng),
     };
+  }
+
+  if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    state.turnUndoSnapshot = null;
+    return { ok: true, state };
   }
 
   state.turnUndoSnapshot = {
@@ -2395,6 +2935,16 @@ export function chooseCouncilPrivilege(
         error: '基礎版未啟用特殊代幣議會特權',
       };
     }
+    if (
+      choice === 'faith' &&
+      inputState.players[playerId]?.familyTileId === 'della_scala'
+    ) {
+      return {
+        ok: false,
+        state: inputState,
+        error: '德拉·斯卡拉家族不可於議會特權選擇信仰點數（會自動額外獲得信仰）',
+      };
+    }
   }
 
   if (mustBeDifferent && new Set(choices).size !== choices.length) {
@@ -2423,6 +2973,10 @@ export function chooseCouncilPrivilege(
       drawSpecialTokens(state, player, 1, rng);
     } else {
       grantResourcesWithPenalties(state, player, option.reward, rng);
+    }
+    // 德拉·斯卡拉家族：每次議會特權額外獲得 1 信仰點數
+    if (player.familyTileId === 'della_scala') {
+      grantResourcesWithPenalties(state, player, { faith: 1 }, rng);
     }
     labels.push(option.label);
   }
@@ -2466,6 +3020,10 @@ export function resolveBonusTowerAction(
     allowedColors: (pending.payload.allowedColors as CardColor[]) ?? [],
     baseValue: Number(pending.payload.baseValue ?? 1),
     discount: pending.payload.discount as CostDiscount | undefined,
+    allowSpecialTower:
+      typeof pending.payload.allowSpecialTower === 'boolean'
+        ? pending.payload.allowSpecialTower
+        : undefined,
   };
 
   const validation = validateBonusTowerAction(
@@ -2507,11 +3065,20 @@ export function resolveBonusTowerAction(
   }
 
   const adaptationBlocked = isTowerCoveredByAdaptation(state, selection.color);
+  const doubleTowerBonus = hasDoubleTowerBonuses(state, playerId);
   if (floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked) {
-    grantResourcesWithPenalties(state, player, floorObj.floorBonus, rng);
+    const effFloorBonus = doubleTowerBonus
+      ? scaleBundle(floorObj.floorBonus, 2)
+      : floorObj.floorBonus;
+    grantResourcesWithPenalties(state, player, effFloorBonus, rng);
   }
   if (floorObj.specialTokenBonus && !hasNoTowerFloorBonus(state, playerId)) {
-    drawSpecialTokens(state, player, floorObj.specialTokenBonus, rng);
+    drawSpecialTokens(
+      state,
+      player,
+      floorObj.specialTokenBonus * (doubleTowerBonus ? 2 : 1),
+      rng
+    );
   }
 
   const cardOnlyCost: ResourceBundle = { ...validation.totalCost };
@@ -2519,6 +3086,15 @@ export function resolveBonusTowerAction(
     cardOnlyCost.coin = Math.max(0, cardOnlyCost.coin - validation.towerTax);
   }
   const actualPaid = payResourcesWithParacelso(state, player, cardOnlyCost);
+  if (card.discardOwnedCardColor) {
+    const ownedList = player.cards[card.discardOwnedCardColor];
+    const discardIdx = selection.discardCardIdForCost
+      ? ownedList.indexOf(selection.discardCardIdForCost)
+      : 0;
+    if (discardIdx >= 0 && ownedList.length > 0) {
+      ownedList.splice(discardIdx, 1);
+    }
+  }
   const shouldConsumeTokens =
     Boolean(card.specialTokenCost && card.specialTokenCost > 0) &&
     (card.specialTokenCostMode !== 'either' ||
@@ -2609,12 +3185,16 @@ export function resolveBonusHarvest(
     typeof pending.payload.maxCards === 'number'
       ? pending.payload.maxCards
       : undefined;
+  const excludeCardIds = Array.isArray(pending.payload.excludeCardIds)
+    ? (pending.payload.excludeCardIds as string[])
+    : undefined;
   const triggeredNames = executeHarvestEffects(
     state,
     player,
     breakdown.finalValue,
     rng,
-    maxCards
+    maxCards,
+    excludeCardIds ? { excludeCardIds } : undefined
   );
   pushLog(
     state,
@@ -2685,13 +3265,18 @@ export function resolveBonusProduction(
     typeof pending.payload.maxCards === 'number'
       ? pending.payload.maxCards
       : undefined;
+  const excludeCardIds = Array.isArray(pending.payload.excludeCardIds)
+    ? (pending.payload.excludeCardIds as string[])
+    : undefined;
   const triggeredNames = executeProductionEffects(
     state,
     player,
     breakdown.finalValue,
     selection.productionChoices,
     rng,
-    maxCards
+    maxCards,
+    undefined,
+    excludeCardIds ? { excludeCardIds } : undefined
   );
   pushLog(
     state,
@@ -2831,6 +3416,7 @@ export function resolveVaticanDecision(
     const vpGain = baseVp + leaderBonusVp;
     const spentFaith = player.resources.faith;
     player.resources.vp += vpGain;
+    applyMacchiavelliBonusIfVpGained(state, player, vpGain);
     player.resources.faith = 0;
     if (period === 3) {
       player.period3FaithVp = vpGain;
@@ -2846,14 +3432,20 @@ export function resolveVaticanDecision(
     const immune = hasImmuneExcommunication(state, playerId);
     if (!immune && !player.excommunicatedPeriods.includes(period)) {
       player.excommunicatedPeriods.push(period);
+      player.everExcommunicated = true;
       if (player.familyTileId === 'della_rovere') {
         player.resources.vp = Math.max(0, player.resources.vp - 5);
+      }
+      const excommGainVp = getOnExcommunicatedGainVp(state, playerId);
+      if (excommGainVp > 0) {
+        grantResourcesWithPenalties(state, player, { vp: excommGainVp }, rng);
       }
     }
     if (period === 3) {
       const spentFaith = player.resources.faith;
       const vpGain = getFaithTrackVp(spentFaith);
       player.resources.vp += vpGain;
+      applyMacchiavelliBonusIfVpGained(state, player, vpGain);
       player.resources.faith = 0;
       player.period3FaithVp = vpGain;
       pushLog(
@@ -3473,7 +4065,12 @@ export function playLeader(
       const prePlaySnapshot = cloneState(inputState);
       delete prePlaySnapshot.turnUndoSnapshot;
       delete prePlaySnapshot.canUndoMainAction;
-      state.turnUndoSnapshot = {
+      if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    state.turnUndoSnapshot = null;
+    return { ok: true, state };
+  }
+
+  state.turnUndoSnapshot = {
         playerId,
         snapshot: prePlaySnapshot,
       };
@@ -3485,6 +4082,9 @@ export function playLeader(
       payload: { sourceName: def.name },
     });
   }
+
+  // 維斯孔蒂家族：每當打出 1 張領袖卡時啟動 1 枚代幣並累進領獎
+  triggerViscontiOnPlayLeader(state, player);
 
   pushLog(
     state,
@@ -3560,12 +4160,18 @@ export function activateLeader(
       break;
     }
     case 'once_council_privilege': {
+      const effCount = computeEffectivePrivilegeCount(
+        state,
+        playerId,
+        effDef.effect.count,
+        effDef.effect.mustBeDifferent
+      );
       state.pendingActions.unshift({
         id: makePendingId(state, 'ldrpriv', instIdx),
         playerId,
         type: 'COUNCIL_PRIVILEGE',
         payload: {
-          count: effDef.effect.count,
+          count: effCount,
           mustBeDifferent: effDef.effect.mustBeDifferent,
           sourceName: `領袖：${displayName}`,
           activatedLeaderId: leaderId,
@@ -3576,6 +4182,26 @@ export function activateLeader(
         `${player.name} 啟動領袖「${displayName}」獲得議會特權`,
         playerId
       );
+      break;
+    }
+    case 'once_raffaello_exchange': {
+      if (player.resources.vp < 1 && player.resources.coin < 1) {
+        return {
+          ok: false,
+          state: inputState,
+          error: '拉斐爾需要至少 1 勝利點數或 1 金錢才可啟動',
+        };
+      }
+      state.pendingActions.unshift({
+        id: makePendingId(state, 'raffaello', instIdx),
+        playerId,
+        type: 'RAFFAELLO_EXCHANGE_CHOICE',
+        payload: {
+          sourceName: `領袖：${displayName}`,
+          activatedLeaderId: leaderId,
+        },
+      });
+      pushLog(state, `${player.name} 啟動領袖「${displayName}」進行兌換`, playerId);
       break;
     }
     case 'once_bonus_harvest': {
@@ -3695,7 +4321,12 @@ export function activateLeader(
     effDef.effect.kind !== 'once_draw_two_tokens_keep_one' &&
     (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
   ) {
-    state.turnUndoSnapshot = {
+    if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    state.turnUndoSnapshot = null;
+    return { ok: true, state };
+  }
+
+  state.turnUndoSnapshot = {
       playerId,
       snapshot: preActivateSnapshot,
     };
@@ -3735,7 +4366,12 @@ export function discardLeader(
   const player = state.players[playerId];
   player.leaders[instIdx].status = 'discarded';
   if (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId) {
-    state.turnUndoSnapshot = {
+    if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    state.turnUndoSnapshot = null;
+    return { ok: true, state };
+  }
+
+  state.turnUndoSnapshot = {
       playerId,
       snapshot: preDiscardSnapshot,
     };
@@ -3953,6 +4589,19 @@ export function placeAuctionBid(
     if (s.familyTileId === 'della_rovere') {
       state.specialFaithTiles = createDellaRovereFaithTiles();
     }
+    // 維斯孔蒂：獲得旁側 2 張領袖卡（加入手牌）與 5 枚未啟動代幣
+    if (s.familyTileId === 'visconti') {
+      if (s.sforzaPreviewLeaderIds) {
+        for (const lid of s.sforzaPreviewLeaderIds) {
+          p.leaders.push({
+            leaderId: lid,
+            status: 'in_hand',
+            usedThisRound: false,
+          });
+        }
+      }
+      p.viscontiTokens = createViscontiTokens();
+    }
     // 斯福爾扎：獲得旁側 2 張領袖卡，拍賣結束後立刻無視條件打出其中 1 張（再進入領袖輪抽）
     if (s.familyTileId === 'sforza' && s.sforzaPreviewLeaderIds) {
       for (const lid of s.sforzaPreviewLeaderIds) {
@@ -4125,7 +4774,12 @@ export function redeemSpecialToken(
     state.pendingActions.length > 0 &&
     (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
   ) {
-    state.turnUndoSnapshot = {
+    if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    state.turnUndoSnapshot = null;
+    return { ok: true, state };
+  }
+
+  state.turnUndoSnapshot = {
       playerId,
       snapshot: preRedeemSnapshot,
     };
@@ -4205,6 +4859,9 @@ export function resolveFreePlayLeader(
     `${player.name} 無視條件免費打出領袖卡「${def.name}」`,
     playerId
   );
+
+  // 維斯孔蒂家族：免費打出領袖同樣觸發代幣啟動
+  triggerViscontiOnPlayLeader(state, player, rng);
 
   // 斯福爾扎拍賣結算後立即免費打 1 張領袖，打完即進入領袖卡私密輪抽
   if (
@@ -4288,7 +4945,12 @@ export function resolveGonzagaRoundEndTake(
       selection &&
       (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
     ) {
-      state.turnUndoSnapshot = {
+      if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    state.turnUndoSnapshot = null;
+    return { ok: true, state };
+  }
+
+  state.turnUndoSnapshot = {
         playerId,
         snapshot: preGonzagaSnapshot,
       };
@@ -4419,7 +5081,18 @@ export function resolveHorPendingAction(
               }
             }
           } else {
-            resolveImmediateEffects(state, player, card.permanentEffects, card.name, false, rng, 99, card.id);
+            const chainExcludes = Array.from(new Set([...excludeList, cardId]));
+            resolveImmediateEffects(
+              state,
+              player,
+              card.permanentEffects,
+              card.name,
+              false,
+              rng,
+              99,
+              card.id,
+              chainExcludes
+            );
           }
           pushLog(state, `${player.name} 額外免費啟動「${card.name}」`, playerId);
         }
@@ -4513,6 +5186,350 @@ export function resolveHorPendingAction(
       break;
     }
 
+    // ================= 《帕齊陰謀》與 KS 單人連鎖待辦 =================
+    case 'BORROW_OPPONENT_ACTION': {
+      const targetPlayerId = String(payload.targetPlayerId ?? '');
+      const mode = pending.payload.mode === 'harvest' ? 'harvest' : 'production';
+      const baseValue = Number(pending.payload.baseValue ?? 2);
+      const servantsSpent = Math.max(0, Math.floor(Number(payload.servantsSpent ?? 0)));
+      const targetOpp = state.players[targetPlayerId];
+      if (!targetOpp || targetPlayerId === playerId) {
+        return { ok: false, state: inputState, error: '請指定 1 位有效的對手' };
+      }
+      if (servantsSpent > player.resources.servant) {
+        return { ok: false, state: inputState, error: '僕人數量不足' };
+      }
+      const breakdown = calculateActionValue(inputState, playerId, {
+        overrideBaseValue: baseValue,
+        target: { type: mode, isMulti: false },
+        servantsSpent,
+      });
+      state.pendingActions.shift();
+      if (servantsSpent > 0) {
+        player.resources.servant -= servantsSpent;
+      }
+      if (mode === 'production') {
+        const productionChoices = payload.productionChoices as
+          | Record<string, number | null>
+          | undefined;
+        const triggered = executeProductionEffects(
+          state,
+          player,
+          breakdown.finalValue,
+          productionChoices,
+          rng,
+          undefined,
+          undefined,
+          {
+            overrideBuildingCardIds: targetOpp.cards.building,
+            skipPersonalBonus: true,
+          }
+        );
+        pushLog(
+          state,
+          `${player.name} 借用 ${targetOpp.name} 的建築執行點數 ${breakdown.finalValue} 生產${
+            triggered.length > 0 ? `（${triggered.join('、')}）` : ''
+          }`,
+          playerId
+        );
+      } else {
+        const harvestChoices = payload.harvestChoices as
+          | Record<string, number>
+          | undefined;
+        const triggered = executeHarvestEffects(
+          state,
+          player,
+          breakdown.finalValue,
+          rng,
+          undefined,
+          {
+            harvestChoices,
+            overrideTerritoryCardIds: targetOpp.cards.territory,
+            skipPersonalBonus: true,
+          }
+        );
+        pushLog(
+          state,
+          `${player.name} 借用 ${targetOpp.name} 的領地執行點數 ${breakdown.finalValue} 收成${
+            triggered.length > 0 ? `（${triggered.join('、')}）` : ''
+          }`,
+          playerId
+        );
+      }
+      break;
+    }
+
+    case 'DISCARD_OWN_CARD_FOR_VP': {
+      const targetKind = pending.payload.target as 'character' | 'played_leader';
+      const vpGain = Number(pending.payload.vp ?? 6);
+      const skip = Boolean(payload.skip);
+      state.pendingActions.shift();
+      if (skip) {
+        pushLog(state, `${player.name} 選擇不棄置卡片`, playerId);
+        break;
+      }
+      if (targetKind === 'character') {
+        const cardId = String(payload.cardId ?? player.cards.character[0] ?? '');
+        const idx = player.cards.character.indexOf(cardId);
+        if (idx === -1) {
+          return { ok: false, state: inputState, error: '找不到要棄置的角色卡' };
+        }
+        const [removedId] = player.cards.character.splice(idx, 1);
+        grantResourcesWithPenalties(state, player, { vp: vpGain }, rng);
+        pushLog(
+          state,
+          `${player.name} 棄置角色卡「${getCardById(removedId)?.name ?? removedId}」獲得 ${vpGain} 勝利點數`,
+          playerId
+        );
+      } else {
+        const leaderId = String(
+          payload.leaderId ??
+            player.leaders.find((l) => l.status === 'played')?.leaderId ??
+            ''
+        );
+        const inst = player.leaders.find(
+          (l) => l.leaderId === leaderId && l.status === 'played'
+        );
+        if (!inst) {
+          return { ok: false, state: inputState, error: '找不到要棄置的已打出領袖卡' };
+        }
+        inst.status = 'discarded';
+        grantResourcesWithPenalties(state, player, { vp: vpGain }, rng);
+        pushLog(
+          state,
+          `${player.name} 棄置已打出領袖「${getLeaderById(leaderId)?.name ?? leaderId}」獲得 ${vpGain} 勝利點數`,
+          playerId
+        );
+      }
+      break;
+    }
+
+    case 'EMPTY_MARKET_OR_PRIVILEGE': {
+      const choice = String(payload.choice ?? 'privilege');
+      state.pendingActions.shift();
+      if (choice.startsWith('market_')) {
+        const slotIdx = Number(choice.replace('market_', ''));
+        const maxSlots = state.turnOrder.length >= 4 ? 4 : 2;
+        if (
+          slotIdx < 0 ||
+          slotIdx >= maxSlots ||
+          state.boardSpaces.market[slotIdx] !== null
+        ) {
+          return { ok: false, state: inputState, error: '指定的市集格並非開放空位' };
+        }
+        if (slotIdx === 0) {
+          grantResourcesWithPenalties(state, player, { coin: 5 }, rng);
+        } else if (slotIdx === 1) {
+          grantResourcesWithPenalties(state, player, { servant: 5 }, rng);
+        } else if (slotIdx === 2) {
+          grantResourcesWithPenalties(state, player, { military: 3, coin: 2 }, rng);
+        } else if (slotIdx === 3) {
+          const effCount = computeEffectivePrivilegeCount(state, playerId, 2, true);
+          state.pendingActions.unshift({
+            id: makePendingId(state, 'emptymkt4', 0),
+            playerId,
+            type: 'COUNCIL_PRIVILEGE',
+            payload: { count: effCount, mustBeDifferent: true, sourceName: '黑市商行（市集格 4）' },
+          });
+        }
+        pushLog(
+          state,
+          `${player.name} 透過「${String(pending.payload.sourceName ?? '黑市商行')}」領取空市集格 ${slotIdx + 1} 獎勵`,
+          playerId
+        );
+      } else {
+        const effCount = computeEffectivePrivilegeCount(state, playerId, 1, true);
+        state.pendingActions.unshift({
+          id: makePendingId(state, 'emptymktpriv', 0),
+          playerId,
+          type: 'COUNCIL_PRIVILEGE',
+          payload: { count: effCount, mustBeDifferent: true, sourceName: String(pending.payload.sourceName ?? '黑市商行') },
+        });
+        pushLog(state, `${player.name} 透過黑市商行改領議會特權`, playerId);
+      }
+      break;
+    }
+
+    case 'COPY_OWN_TERRITORY_HARVEST': {
+      const excludeId = pending.payload.excludeCardId as string | undefined;
+      const candidates = player.cards.territory.filter((cid) => cid !== excludeId);
+      const cardId = String(payload.cardId ?? candidates[0] ?? '');
+      state.pendingActions.shift();
+      if (cardId && candidates.includes(cardId)) {
+        const card = getCardById(cardId);
+        if (card) {
+          resolveImmediateEffects(
+            state,
+            player,
+            card.permanentEffects,
+            card.name,
+            false,
+            rng,
+            99,
+            card.id
+          );
+          pushLog(state, `${player.name} 複製領地「${card.name}」的收成效果`, playerId);
+        }
+      }
+      break;
+    }
+
+    case 'KS9_FREE_CHARACTER_FROM_BOARD': {
+      const floor = Number(payload.floor ?? -1);
+      state.pendingActions.shift();
+      const targetFloor =
+        floor >= 1 && floor <= 4
+          ? state.towers.character[floor - 1]
+          : state.towers.character.find((f) => f.cardId !== null);
+      if (targetFloor && targetFloor.cardId) {
+        const charMax = getMaxCardsForColor(state, playerId, 'character');
+        if (player.cards.character.length < charMax) {
+          const cardId = targetFloor.cardId;
+          const card = getCardById(cardId);
+          targetFloor.cardId = null;
+          if (card) {
+            const adaptationBlocked = isTowerCoveredByAdaptation(state, 'character');
+            const doubleTowerBonus = hasDoubleTowerBonuses(state, playerId);
+            if (targetFloor.floorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked) {
+              const effFloorBonus = doubleTowerBonus
+                ? scaleBundle(targetFloor.floorBonus, 2)
+                : targetFloor.floorBonus;
+              grantResourcesWithPenalties(state, player, effFloorBonus, rng);
+            }
+            player.cards.character.push(cardId);
+            resolveImmediateEffects(state, player, card.immediateEffects, card.name, true, rng, 7, card.id);
+            onCardAcquiredHooks(state, player, card, {}, rng);
+            pushLog(state, `${player.name} 透過狂熱者小鎮免費拿取角色卡「${card.name}」（免塔稅）`, playerId);
+          }
+        }
+      }
+      break;
+    }
+
+    case 'COPY_OPPONENT_CHAR_IMMEDIATE': {
+      const oncePerTurnPerCard = Boolean(pending.payload.oncePerTurnPerCard);
+      const copiedSoFar = oncePerTurnPerCard
+        ? (player.ks11CopiedCardIdsThisTurn ?? [])
+        : [];
+      const cardId = String(payload.cardId ?? '');
+      const validIds: string[] = [];
+      for (const pid of state.turnOrder) {
+        if (pid === playerId) continue;
+        for (const cid of state.players[pid].cards.character) {
+          if (copiedSoFar.includes(cid)) continue;
+          const c = getCardById(cid);
+          if (
+            c &&
+            c.immediateEffects.length > 0 &&
+            !c.immediateEffects.some(
+              (e) => e.kind === 'copy_opponent_character_immediate'
+            )
+          ) {
+            validIds.push(cid);
+          }
+        }
+      }
+      const chosenId = validIds.includes(cardId) ? cardId : validIds[0];
+      state.pendingActions.shift();
+      if (chosenId) {
+        const card = getCardById(chosenId);
+        if (card) {
+          if (oncePerTurnPerCard) {
+            player.ks11CopiedCardIdsThisTurn = [
+              ...(player.ks11CopiedCardIdsThisTurn ?? []),
+              chosenId,
+            ];
+          }
+          resolveImmediateEffects(
+            state,
+            player,
+            card.immediateEffects,
+            `${String(pending.payload.sourceName ?? '複製')}→${card.name}`,
+            true,
+            rng,
+            7,
+            card.id
+          );
+          pushLog(state, `${player.name} 複製對手角色卡「${card.name}」的立即效果`, playerId);
+        }
+      }
+      break;
+    }
+
+    case 'COPY_OWN_VENTURE_IMMEDIATE': {
+      const validIds = player.cards.venture.filter(
+        (cid) => (getCardById(cid)?.immediateEffects.length ?? 0) > 0
+      );
+      const cardId = String(payload.cardId ?? '');
+      const chosenId = validIds.includes(cardId) ? cardId : validIds[0];
+      state.pendingActions.shift();
+      if (chosenId) {
+        const card = getCardById(chosenId);
+        if (card) {
+          resolveImmediateEffects(
+            state,
+            player,
+            card.immediateEffects,
+            `遠征紀念堂→${card.name}`,
+            true,
+            rng,
+            6,
+            card.id
+          );
+          pushLog(state, `${player.name} 複製己方投資卡「${card.name}」的立即效果`, playerId);
+        }
+      }
+      break;
+    }
+
+    case 'VISCONTI_ACTIVATE_TOKEN': {
+      const tokenId = String(payload.tokenId ?? '');
+      const tokens = player.viscontiTokens ?? [];
+      const target =
+        tokens.find((t) => t.id === tokenId && !t.activated) ??
+        tokens.find((t) => !t.activated);
+      state.pendingActions.shift();
+      if (target) {
+        target.activated = true;
+        const totalReward: ResourceBundle = {};
+        let activatedCount = 0;
+        for (const tok of tokens) {
+          if (tok.activated) {
+            addToBundle(totalReward, tok.reward);
+            activatedCount += 1;
+          }
+        }
+        grantResourcesWithPenalties(state, player, totalReward, rng);
+        pushLog(
+          state,
+          `${player.name} 啟動維斯孔蒂代幣（累計 ${activatedCount}/5 枚同時觸發）`,
+          playerId
+        );
+      }
+      break;
+    }
+
+    case 'RAFFAELLO_EXCHANGE_CHOICE': {
+      const mode = payload.mode === 'vp_to_coins' ? 'vp_to_coins' : 'coin_to_vp';
+      if (mode === 'vp_to_coins' && player.resources.vp < 1) {
+        return { ok: false, state: inputState, error: '勝利點數不足（需至少 1 分）' };
+      }
+      if (mode === 'coin_to_vp' && player.resources.coin < 1) {
+        return { ok: false, state: inputState, error: '金錢不足（需至少 1 金）' };
+      }
+      state.pendingActions.shift();
+      if (mode === 'vp_to_coins') {
+        player.resources.vp -= 1;
+        grantResourcesWithPenalties(state, player, { coin: 3 }, rng);
+        pushLog(state, `${player.name} 透過拉斐爾以 1 勝利點數換取 3 金錢`, playerId);
+      } else {
+        player.resources.coin -= 1;
+        grantResourcesWithPenalties(state, player, { vp: 3 }, rng);
+        pushLog(state, `${player.name} 透過拉斐爾以 1 金錢換取 3 勝利點數`, playerId);
+      }
+      break;
+    }
+
     default:
       return { ok: false, state: inputState, error: `不支援的擴充連鎖類型：${pending.type}` };
   }
@@ -4520,5 +5537,226 @@ export function resolveHorPendingAction(
   if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
     return { ok: true, state: finishTurnIfReady(state, playerId, rng) };
   }
+  return { ok: true, state };
+}
+
+/**
+ * 德拉·斯卡拉家族回合內自由能力：1 信仰點數換 1 金錢 + 1 僕人 + 1 軍事點數（次數不限）
+ */
+export function useDellaScalaExchange(
+  inputState: GameState,
+  playerId: string
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '僅能在自己回合內使用德拉·斯卡拉家族能力' };
+  }
+  const origPlayer = inputState.players[playerId];
+  if (origPlayer?.familyTileId !== 'della_scala') {
+    return { ok: false, state: inputState, error: '你並非德拉·斯卡拉家族' };
+  }
+  if (origPlayer.resources.faith < 1) {
+    return { ok: false, state: inputState, error: '信仰點數不足（至少需 1 點）' };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  player.resources.faith -= 1;
+  grantResourcesWithPenalties(state, player, { coin: 1, servant: 1, military: 1 });
+  pushLog(
+    state,
+    `${player.name} 使用德拉·斯卡拉家族能力：1 信仰點數換 1 金錢、1 僕人、1 軍事點數`,
+    playerId
+  );
+  return { ok: true, state };
+}
+
+/**
+ * 大廳設定《帕齊陰謀》與 Kickstarter 促銷卡開關（僅房主於 LOBBY 可調）
+ */
+export function setLobbyPazziOptions(
+  inputState: GameState,
+  playerId: string,
+  options: {
+    usePazziConspiracy?: boolean;
+    useKickstarterCards?: boolean;
+    pazziDeckSetupMode?: PazziDeckSetupMode;
+    customSelectedCardIds?: Record<CardColor, Record<Period, string[]>>;
+  },
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  if (inputState.phase !== 'LOBBY') {
+    return { ok: false, state: inputState, error: '遊戲已開始，無法變更擴充設定' };
+  }
+  if (playerId !== getHostPlayerId(inputState)) {
+    return { ok: false, state: inputState, error: '僅房主可調整擴充設定' };
+  }
+
+  const state = cloneState(inputState);
+  if (options.usePazziConspiracy !== undefined) {
+    state.settings.usePazziConspiracy = options.usePazziConspiracy;
+  }
+  if (options.useKickstarterCards !== undefined) {
+    state.settings.useKickstarterCards = options.useKickstarterCards;
+  }
+  if (options.pazziDeckSetupMode !== undefined) {
+    state.settings.pazziDeckSetupMode = options.pazziDeckSetupMode;
+  }
+  if (options.customSelectedCardIds !== undefined) {
+    state.settings.customSelectedCardIds = options.customSelectedCardIds;
+  }
+
+  const rebuilt = buildPeriodDecks(rng, state.settings);
+  state.decks = rebuilt.decks;
+  state.activeDeckCardIds = rebuilt.activeDeckCardIds;
+
+  if (
+    state.settings.useHousesOfRenaissance ||
+    state.settings.usePazziConspiracy ||
+    state.settings.useKickstarterCards
+  ) {
+    state.remainingLeaderDeck = shuffle(
+      getLeaderPool(
+        state.settings.useHousesOfRenaissance
+          ? (state.settings.leaderDeckMode ?? 'mixed')
+          : 'base',
+        Boolean(state.settings.usePazziConspiracy)
+      ).map((l) => l.id),
+      rng
+    );
+  }
+  return { ok: true, state };
+}
+
+/**
+ * 跨玩家互動回應（#155/#156 棄卡、#158/#160 繳金/僕或 3 勝、#163/#165/#167 繳資源）
+ */
+export function resolveOpponentResponse(
+  inputState: GameState,
+  playerId: string,
+  choice: OpponentResponseChoice,
+  rng: RngFn = Math.random
+): ActionExecutionResult {
+  const queue = inputState.opponentResponseQueue;
+  if (!queue || queue.length === 0) {
+    return { ok: false, state: inputState, error: '目前沒有待回應的對手互動項目' };
+  }
+  const task = queue[0];
+  if (task.targetPlayerId !== playerId) {
+    return { ok: false, state: inputState, error: '目前尚未輪到你回應此互動效果' };
+  }
+
+  const state = cloneState(inputState);
+  const opp = state.players[playerId];
+  const sourcePlayer = state.players[task.sourcePlayerId];
+
+  if (task.kind === 'DISCARD_CARD_CHOICE') {
+    if (choice.kind !== 'discard_card' || !task.allowedColors) {
+      return { ok: false, state: inputState, error: '請選擇 1 張符合類型的卡片棄置' };
+    }
+    const [c1, c2] = task.allowedColors;
+    const targetColor = opp.cards[c1].includes(choice.cardId)
+      ? c1
+      : opp.cards[c2].includes(choice.cardId)
+        ? c2
+        : null;
+    if (!targetColor) {
+      return { ok: false, state: inputState, error: '指定的卡片無效或不屬於可棄類型' };
+    }
+    const idx = opp.cards[targetColor].indexOf(choice.cardId);
+    opp.cards[targetColor].splice(idx, 1);
+    pushLog(
+      state,
+      `${opp.name} 因「${task.sourceCardName}」棄置發展卡「${getCardById(choice.cardId)?.name ?? choice.cardId}」`,
+      opp.id
+    );
+  } else if (task.kind === 'PAY_RESOURCE_OR_VP') {
+    const resOpt = task.resourceOption!;
+    const vpFallback = task.vpFallbackAmount ?? 3;
+    if (choice.kind === 'pay_resource') {
+      if (opp.resources[resOpt.resource] < resOpt.amount) {
+        return {
+          ok: false,
+          state: inputState,
+          error: `資源不足 ${resOpt.amount}，必須改為支付 ${vpFallback} 勝利點數`,
+        };
+      }
+      opp.resources[resOpt.resource] -= resOpt.amount;
+      if (sourcePlayer) {
+        grantResourcesWithPenalties(
+          state,
+          sourcePlayer,
+          { [resOpt.resource]: resOpt.amount },
+          rng
+        );
+      }
+      pushLog(
+        state,
+        `${opp.name} 向 ${sourcePlayer?.name ?? ''} 繳納 ${resOpt.amount} ${resOpt.resource === 'coin' ? '金錢' : '僕人'}`,
+        opp.id
+      );
+    } else if (choice.kind === 'pay_vp') {
+      opp.resources.vp = Math.max(0, opp.resources.vp - vpFallback);
+      if (sourcePlayer) {
+        grantResourcesWithPenalties(state, sourcePlayer, { vp: vpFallback }, rng);
+      }
+      pushLog(
+        state,
+        `${opp.name} 向 ${sourcePlayer?.name ?? ''} 支付 ${vpFallback} 勝利點數`,
+        opp.id
+      );
+    } else {
+      return { ok: false, state: inputState, error: '無效的繳納選項' };
+    }
+  } else if (task.kind === 'GIVE_ANY_RESOURCE_BUNDLE') {
+    if (choice.kind !== 'give_resource') {
+      return { ok: false, state: inputState, error: '請選擇要繳納的資源種類' };
+    }
+    const amount = task.tributeAmount ?? 1;
+    const basicTypes = ['wood', 'stone', 'coin', 'servant'] as const;
+    const anyFull = basicTypes.some((r) => opp.resources[r] >= amount);
+    if (anyFull && opp.resources[choice.resource] < amount) {
+      return {
+        ok: false,
+        state: inputState,
+        error: `該資源不足 ${amount}，請選擇持有量達 ${amount} 以上的資源`,
+      };
+    }
+    const actualGive = Math.min(opp.resources[choice.resource], amount);
+    opp.resources[choice.resource] -= actualGive;
+    if (sourcePlayer && actualGive > 0) {
+      grantResourcesWithPenalties(
+        state,
+        sourcePlayer,
+        { [choice.resource]: actualGive },
+        rng
+      );
+    }
+    pushLog(
+      state,
+      `${opp.name} 向 ${sourcePlayer?.name ?? ''} 進貢 ${actualGive} ${choice.resource}`,
+      opp.id
+    );
+  }
+
+  state.opponentResponseQueue!.shift();
+  if (state.opponentResponseQueue!.length === 0) {
+    state.opponentResponseQueue = undefined;
+    const waitIdx = state.pendingActions.findIndex(
+      (p) => p.type === 'OPPONENT_INTERACTION_WAIT'
+    );
+    if (waitIdx !== -1) {
+      state.pendingActions.splice(waitIdx, 1);
+    }
+    if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
+      return {
+        ok: true,
+        state: finishTurnIfReady(state, task.sourcePlayerId, rng),
+      };
+    }
+  }
+
   return { ok: true, state };
 }
