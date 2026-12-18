@@ -4,6 +4,9 @@
  * - 峰值增益控制在 0.07 以內，並提供靜音偏好持久化
  */
 
+/** 輪到你木棋提示音峰值音量（原為 0.065，提高約 50% 至 0.10；可依需求微調此數值） */
+export const WOOD_TAP_PEAK_GAIN = 0.1;
+
 const MUTE_STORAGE_KEY = 'lorenzo_sound_muted_v1';
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -66,7 +69,7 @@ export function playSoftWoodTap(): void {
     filter.frequency.setValueAtTime(720, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.065, now + 0.006);
+    gain.gain.linearRampToValueAtTime(WOOD_TAP_PEAK_GAIN, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
 
     osc.connect(filter);

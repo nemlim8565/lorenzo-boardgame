@@ -479,11 +479,26 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = isMyTurnToActNow
-      ? '【輪到你！】輝煌的羅倫佐'
-      : '輝煌的羅倫佐 · Lorenzo il Magnifico';
+    const defaultTitle = '輝煌的羅倫佐 · Lorenzo il Magnifico';
+    if (!isMyTurnToActNow) {
+      document.title = defaultTitle;
+      return;
+    }
+
+    const frames = [
+      '🔔【輪到你！】輝煌的羅倫佐',
+      '⚡【請行動！】輝煌的羅倫佐',
+    ];
+    let frameIdx = 0;
+    document.title = frames[0];
+    const timer = window.setInterval(() => {
+      frameIdx = (frameIdx + 1) % frames.length;
+      document.title = frames[frameIdx];
+    }, 850);
+
     return () => {
-      document.title = '輝煌的羅倫佐 · Lorenzo il Magnifico';
+      window.clearInterval(timer);
+      document.title = defaultTitle;
     };
   }, [isMyTurnToActNow]);
 
