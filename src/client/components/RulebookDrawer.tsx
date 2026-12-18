@@ -32,6 +32,7 @@ import {
 import { TERRITORY_MILITARY_REQUIREMENTS } from '../../engine/validators';
 import type { CardColor, Period, ResourceType } from '../../engine/types';
 import { CardVisual } from './CardVisual';
+import { ColoredRuleText } from './ColoredRuleText';
 import {
   AllColorsCardIcon,
   BonusTowerActionIcon,
@@ -286,7 +287,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
     },
     {
       icon: <SpecialTokenIcon size={36} count={2} />,
-      name: '特殊標記（擴充）',
+      name: '特殊代幣（擴充）',
       desc: '《文藝復興家族》新增的私密圓幣標記，輪到自己回合時可隨時棄置兌換正面資源、議會特權、免費收成／生產或 0 點高塔行動',
     },
     {
@@ -316,7 +317,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
     {
       icon: <SlottedTokenIcon size={30} variant="market" />,
       name: '置放標記連動（擴充）',
-      desc: '虛線框特殊標記代表將 1 個標記長期置於此卡，每當啟動此卡或進入市集時額外觸發該標記獎勵',
+      desc: '虛線框特殊代幣代表將 1 個標記長期置於此卡，每當啟動此卡或進入市集時額外觸發該標記獎勵',
     },
     {
       icon: <SpecialTowerNoTaxIcon size={30} />,
@@ -441,7 +442,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             {item.name}
                           </div>
                           <p className="text-xs font-medium text-[#5c3f21] leading-relaxed">
-                            {item.desc}
+                            <ColoredRuleText text={item.desc} />
                           </p>
                         </div>
                       </div>
@@ -1365,7 +1366,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                     />
                                   </div>
                                   <p className="text-xs font-bold text-[#2b170a] leading-relaxed">
-                                    {effectText}
+                                    <ColoredRuleText text={effectText} />
                                   </p>
                                 </div>
                               </div>
@@ -1434,7 +1435,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 </span>
                               </div>
                               <p className="p-2.5 text-xs font-bold text-[#2b170a] leading-relaxed">
-                                {fam.description}
+                                <ColoredRuleText text={fam.description} />
                               </p>
                             </div>
                           ))}
@@ -1481,7 +1482,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 </span>
                               </div>
                               <p className="p-2.5 text-xs font-bold text-[#3a2210] leading-relaxed">
-                                {tile.description}
+                                <ColoredRuleText text={tile.description} />
                               </p>
                             </div>
                           ))}

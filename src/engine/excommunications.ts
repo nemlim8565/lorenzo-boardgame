@@ -166,7 +166,7 @@ export const HOR_EXCOMMUNICATION_TILES: ExcommunicationTile[] = [
     id: 'ex_hor_1',
     period: 1,
     name: '徽記沒收',
-    description: '每當你獲得特殊標記時，少獲得 1 個特殊標記',
+    description: '每當你獲得特殊代幣時，少獲得 1 個特殊代幣',
     effect: { kind: 'special_token_gain_penalty', delta: -1 },
   },
   {

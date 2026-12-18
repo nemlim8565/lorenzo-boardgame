@@ -254,7 +254,8 @@ const TOWER_PALETTE: Record<
 const TowerBattlementCrown: React.FC<{
   color: CardColor;
   hasTax: boolean;
-}> = ({ color, hasTax }) => {
+  adaptationTile?: GameState['adaptationTile'] | null;
+}> = ({ color, hasTax, adaptationTile }) => {
   const pal = TOWER_PALETTE[color];
   return (
     <div className="relative">
@@ -271,23 +272,37 @@ const TowerBattlementCrown: React.FC<{
       </div>
 
       {/* 橫樑與中央族徽盾牌 */}
-      <div className="bg-gradient-to-b from-[#e4d8be] to-[#c2b191] border-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-1.5">
+      <div className="bg-gradient-to-b from-[#e4d8be] to-[#c2b191] border-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between gap-1 shadow-md">
+        <div className="flex items-center gap-1.5 min-w-0">
           <div
             style={{ backgroundColor: pal.crest }}
-            className="w-6 h-6 rounded-sm border-2 border-[#f3dfa8] flex items-center justify-center shadow"
+            className="w-6 h-6 rounded-sm border-2 border-[#f3dfa8] flex items-center justify-center shadow shrink-0"
           >
             <TowerMiniIcon color={color} size={15} />
           </div>
-          <span className="font-extrabold text-xs text-[#2b170a] tracking-wide">
+          <span className="font-extrabold text-xs text-[#2b170a] tracking-wide shrink-0">
             {pal.title}
           </span>
+          {adaptationTile && (
+            <span
+              title={`適應板塊（${
+                adaptationTile.mode === '5_players' ? '5 人 1/2/4/6' : '2–4 人 5/6/7/8'
+              }）：覆蓋本塔各樓層最低點數，且本輪 3F/4F 樓層獎勵失效；每輪末向右輪換至下一座基礎高塔`}
+              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-black border shadow-sm shrink-0 leading-none ${
+                adaptationTile.mode === '5_players'
+                  ? 'bg-emerald-700 border-emerald-200 text-emerald-50'
+                  : 'bg-slate-800 border-amber-300 text-amber-200'
+              }`}
+            >
+              適應 {adaptationTile.floorValues.join('/')}
+            </span>
+          )}
         </div>
 
         {hasTax ? (
           <span
             title="此高塔已有家族成員，再進入需額外支付 3 金錢"
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow"
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow shrink-0"
           >
             <span>塔稅 3</span>
             <ResourceIcon type="coin" size={12} />
@@ -372,19 +387,11 @@ export const MainBoard: React.FC<MainBoardProps> = ({
           return (
             <div key={color} className="flex flex-col drop-shadow-[0_10px_14px_rgba(22,11,4,0.65)]">
               <div className="relative">
-                <TowerBattlementCrown color={color} hasTax={hasAnyWorker} />
-                {isAdaptedHere && G.adaptationTile && (
-                  <span
-                    title={`適應板塊（${G.adaptationTile.mode === '5_players' ? '5 人寬鬆' : '2–4 人提升'}）：覆蓋本塔各樓層最低行動點數`}
-                    className={`absolute -top-2 right-1 z-20 px-1.5 py-0.5 rounded text-[9px] font-black border shadow ${
-                      G.adaptationTile.mode === '5_players'
-                        ? 'bg-emerald-700 border-emerald-200 text-emerald-50'
-                        : 'bg-slate-800 border-amber-300 text-amber-200'
-                    }`}
-                  >
-                    適應 {G.adaptationTile.mode === '5_players' ? '5P' : '2-4P'}
-                  </span>
-                )}
+                <TowerBattlementCrown
+                  color={color}
+                  hasTax={hasAnyWorker}
+                  adaptationTile={isAdaptedHere ? G.adaptationTile : null}
+                />
               </div>
 
               {/* 塔身：左右石磚柱 ＋ 中央絲質色底 */}
@@ -546,23 +553,29 @@ export const MainBoard: React.FC<MainBoardProps> = ({
           return (
             <div className="flex flex-col drop-shadow-[0_10px_14px_rgba(22,11,4,0.65)]">
               <div className="relative">
-                <div className="grid grid-cols-7 gap-1 px-1">
-                  {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-                    <div
-                      key={i}
-                      className="h-2.5 bg-gradient-to-b from-[#f8f5ee] to-[#d6cbb7] border-t-2 border-x-2 border-[#4a3a28] rounded-t-[2px]"
-                    />
-                  ))}
+                {/* 與前四座高塔完全等高的城垛石磚頂冠（h-3 / h-2.5） */}
+                <div className="flex items-end justify-between px-1">
+                  <div className="flex gap-1">
+                    <div className="w-4 h-3 bg-[#e7dfd1] border-2 border-b-0 border-[#3b2818]" />
+                    <div className="w-4 h-2.5 bg-[#d6cbb7] border-2 border-b-0 border-[#3b2818]" />
+                  </div>
+                  <div className="flex gap-1">
+                    <div className="w-4 h-2.5 bg-[#d6cbb7] border-2 border-b-0 border-[#3b2818]" />
+                    <div className="w-4 h-3 bg-[#e7dfd1] border-2 border-b-0 border-[#3b2818]" />
+                  </div>
                 </div>
-                <div className="bg-gradient-to-b from-[#f3ede0] to-[#d9ccb4] border-2 border-[#4a3a28] px-2 py-1 flex items-center justify-between gap-1 shadow-md">
+                {/* 與前四座高塔完全等高的橫樑與紋章框（px-2.5 py-1.5 + w-6 h-6） */}
+                <div className="bg-gradient-to-b from-[#f3ede0] to-[#d9ccb4] border-2 border-[#3b2818] px-2.5 py-1.5 flex items-center justify-between gap-1 shadow-md">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <SpecialTokenIcon size={18} />
+                    <div className="w-6 h-6 rounded-sm border-2 border-[#f3dfa8] bg-[#44403c] flex items-center justify-center shadow shrink-0">
+                      <SpecialTokenIcon size={16} />
+                    </div>
                     <span className="font-extrabold text-xs text-[#2b170a] tracking-wide truncate">
                       特殊高塔
                     </span>
                   </div>
                   {hasAnyWorker && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#991b1b] border border-[#f5d380] text-[#fff3c4] text-[10px] font-extrabold shadow shrink-0">
                       <span>塔稅 3</span>
                       <ResourceIcon type="coin" size={12} />
                     </span>
@@ -617,7 +630,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                                 {floorObj.specialTokenBonus ? (
                                   <span
                                     className="inline-flex items-center justify-center gap-0.5"
-                                    title={`立即獲得 ${floorObj.specialTokenBonus} 個特殊標記`}
+                                    title={`立即獲得 ${floorObj.specialTokenBonus} 個特殊代幣`}
                                   >
                                     <ImmediateLightningIcon size={15} />
                                     <SpecialTokenIcon
@@ -1130,7 +1143,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                 {G.settings.useHousesOfRenaissance && (
                   <>
                     <div className="w-[1px] h-5 bg-[#c2ab82]" />
-                    <span title="1 個特殊標記">
+                    <span title="1 個特殊代幣">
                       <SpecialTokenIcon size={21} count={1} />
                     </span>
                   </>

@@ -259,56 +259,79 @@ export function checkLeaderRequirement(
   ignoreOneCount = 0
 ): boolean {
   switch (req.kind) {
-    case 'resources':
-      return Object.entries(req.resources).every(([k, need]) => {
-        if (!need || need <= 0) return true;
-        return player.resources[k as ResourceType] >= need;
-      });
-    case 'card_count':
-      return player.cards[req.color].length >= req.count;
-    case 'any_color_card_count':
-      return ALL_CARD_COLORS.some((c) => player.cards[c].length >= req.count);
-    case 'all_colors_card_count':
-      return ALL_CARD_COLORS.every(
-        (c) => player.cards[c].length >= req.countPerColor
+    case 'resources': {
+      const entries = Object.entries(req.resources).filter(
+        ([, need]) => typeof need === 'number' && need > 0
       );
+      if (ignoreOneCount <= 0) {
+        return entries.every(
+          ([k, need]) => player.resources[k as ResourceType] >= (need as number)
+        );
+      }
+      let failed = 0;
+      for (const [k, need] of entries) {
+        if (player.resources[k as ResourceType] < (need as number)) {
+          failed += 1;
+        }
+      }
+      return failed <= ignoreOneCount;
+    }
+    case 'card_count':
+      return ignoreOneCount > 0 || player.cards[req.color].length >= req.count;
+    case 'any_color_card_count':
+      return (
+        ignoreOneCount > 0 ||
+        ALL_CARD_COLORS.some((c) => player.cards[c].length >= req.count)
+      );
+    case 'all_colors_card_count': {
+      const failed = ALL_CARD_COLORS.filter(
+        (c) => player.cards[c].length < req.countPerColor
+      ).length;
+      return failed <= ignoreOneCount;
+    }
     case 'max_resource': {
       const current =
         req.resource === 'special_token'
           ? (player.specialTokens?.length ?? 0)
           : player.resources[req.resource];
-      return current <= req.max;
+      return ignoreOneCount > 0 || current <= req.max;
     }
     case 'max_combined_resources': {
       const sum = req.resources.reduce((acc, r) => acc + player.resources[r], 0);
-      return sum <= req.max;
+      return ignoreOneCount > 0 || sum <= req.max;
     }
     case 'total_cards': {
+      let failed = 0;
       const total = ALL_CARD_COLORS.reduce(
         (acc, c) => acc + player.cards[c].length,
         0
       );
-      if (total < req.count) return false;
+      if (total < req.count) failed += 1;
       if (req.maxOfColor && player.cards[req.maxOfColor.color].length > req.maxOfColor.max) {
-        return false;
+        failed += 1;
       }
       if (req.maxDistinctColors !== undefined) {
         const distinct = ALL_CARD_COLORS.filter((c) => player.cards[c].length > 0).length;
-        if (distinct > req.maxDistinctColors) return false;
+        if (distinct > req.maxDistinctColors) failed += 1;
       }
-      return true;
+      return failed <= ignoreOneCount;
     }
     case 'max_card_count':
-      return player.cards[req.color].length <= req.max;
+      return ignoreOneCount > 0 || player.cards[req.color].length <= req.max;
     case 'special_token_count':
-      return (player.specialTokens?.length ?? 0) >= req.count;
+      return ignoreOneCount > 0 || (player.specialTokens?.length ?? 0) >= req.count;
     case 'combined': {
       if (ignoreOneCount <= 0) {
         return req.items.every((item) => checkLeaderRequirement(player, item, 0));
       }
       let failed = 0;
       for (const item of req.items) {
-        if (!checkLeaderRequirement(player, item, 0)) {
+        if (item.kind === 'resources') {
+          for (const [k, need] of Object.entries(item.resources)) {
+            if (!need || need <= 0) continue;
+            if (player.resources[k as ResourceType] < need) failed += 1;
+          }
+        } else if (!checkLeaderRequirement(player, item, 0)) {
           failed += 1;
         }
       }

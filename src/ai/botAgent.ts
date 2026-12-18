@@ -421,6 +421,9 @@ export function isBotsTurnToAct(state: GameState, botId: string): boolean {
       );
     }
     if (state.setupDraft.stage === 'FAMILY_AUCTION') {
+      if (state.pendingActions.length > 0) {
+        return state.pendingActions[0].playerId === botId;
+      }
       return state.setupDraft.familyAuction?.activeBidderId === botId;
     }
     if (state.setupDraft.stage === 'LEADERS') {
@@ -476,11 +479,28 @@ export function decideNextBotMove(
     return { move: 'selectPersonalBonusTile', args: [picked] };
   }
 
+  // 優先級 2b：斯福爾扎拍賣完畢立刻免費打出 1 張領袖（須於進入 LEADERS 輪抽前處理）
+  if (
+    state.phase === 'SETUP_DRAFT' &&
+    state.setupDraft?.stage === 'FAMILY_AUCTION' &&
+    state.pendingActions[0]?.type === 'FREE_PLAY_LEADER' &&
+    state.pendingActions[0].playerId === botId
+  ) {
+    const allowed = state.pendingActions[0].payload.allowedLeaderIds as string[] | undefined;
+    const pick = ctx.player.leaders.find(
+      (l) => l.status === 'in_hand' && (!allowed || allowed.includes(l.leaderId))
+    );
+    if (pick) {
+      return { move: 'resolveFreePlayLeader', args: [pick.leaderId] };
+    }
+  }
+
   // 優先級 2b：文藝復興家族 - 家族板塊開局拍賣
   if (
     state.phase === 'SETUP_DRAFT' &&
     state.setupDraft?.stage === 'FAMILY_AUCTION' &&
-    state.setupDraft.familyAuction
+    state.setupDraft.familyAuction &&
+    state.pendingActions.length === 0
   ) {
     const slots = state.setupDraft.familyAuction.slots;
     const emptyIdx = slots.findIndex((s) => s.bidderPlayerId === null);
@@ -619,6 +639,10 @@ export function decideNextBotMove(
         return { move: 'resolveHorPendingAction', args: [{ keepIndex: 0 }] };
       }
 
+      case 'SLOTTED_TOKEN_CHOICE': {
+        return { move: 'resolveHorPendingAction', args: [{ choiceIndex: 0 }] };
+      }
+
       default:
         return { move: 'declinePendingAction', args: [] };
     }
@@ -635,7 +659,7 @@ export function decideNextBotMove(
     return { move: 'endTurnAfterMainAction', args: [] };
   }
 
-  // 優先級 6：行動階段主回合（第 6 輪末兌換剩餘特殊標記 -> 落子前領袖 -> 最佳主行動 -> 無合法步 passTurn）
+  // 優先級 6：行動階段主回合（第 6 輪末兌換剩餘特殊代幣 -> 落子前領袖 -> 最佳主行動 -> 無合法步 passTurn）
   if (state.phase === 'ACTION') {
     if (
       state.round === 6 &&

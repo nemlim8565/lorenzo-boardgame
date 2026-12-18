@@ -1197,7 +1197,7 @@ export const FamilyPawn: React.FC<{
 };
 
 /**
- * 《文藝復興家族》特殊標記原創 SVG 圖示（深炭灰金屬圓幣 ＋ 銀灰鑰匙孔紋章，對應 PDF 第 15/17 頁）
+ * 《文藝復興家族》特殊代幣原創 SVG 圖示（深炭灰金屬圓幣 ＋ 銀灰鑰匙孔紋章，對應 PDF 第 15/17 頁）
  */
 export const SpecialTokenIcon: React.FC<{
   size?: number;

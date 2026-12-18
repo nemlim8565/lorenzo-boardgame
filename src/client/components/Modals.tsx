@@ -33,6 +33,7 @@ import {
   validateBonusTowerAction,
 } from '../../engine/validators';
 import { CardVisual } from './CardVisual';
+import { ColoredRuleText } from './ColoredRuleText';
 import {
   DifferentPrivilegesIcon,
   ImmediateLightningIcon,
@@ -130,6 +131,7 @@ export const Modals: React.FC<ModalsProps> = ({
   const [minimized, setMinimized] = useState<boolean>(false);
   const [confirmDeclineTower, setConfirmDeclineTower] =
     useState<boolean>(false);
+  const [beatriceTokenIdx, setBeatriceTokenIdx] = useState<number>(0);
 
   const activePendingId = G.pendingActions[0]?.id ?? null;
 
@@ -174,16 +176,17 @@ export const Modals: React.FC<ModalsProps> = ({
     PRODUCTION_CHOICE: '生產轉換待選擇',
     VATICAN_DECISION: `第 ${G.period} 時期教廷開示待抉擇`,
     FREE_PLAY_LEADER: '免費打出領袖卡待選擇',
-    REDEEM_SPECIAL_TOKEN_CHOICE: '特殊標記二選一待決定',
+    REDEEM_SPECIAL_TOKEN_CHOICE: '特殊代幣二選一待決定',
     MONTEFELTRO_PRIVILEGE_CHOICE: '蒙特費爾特羅板塊資源選擇',
     GONZAGA_ROUND_END_TAKE: '貢扎加輪末免費拿卡',
-    PAY_SPECIAL_TOKENS_SELECT: '選擇支付之特殊標記',
-    SLOT_SPECIAL_TOKEN: '置放特殊標記於卡片',
+    PAY_SPECIAL_TOKENS_SELECT: '選擇支付之特殊代幣',
+    SLOT_SPECIAL_TOKEN: '置放特殊代幣於卡片',
     TAKE_DISCARDED_BASE_CARD: '從基礎棄牌堆免費拿卡',
     ACTIVATE_EXTRA_CARD_FREE: '額外免費啟動卡片',
     TORQUEMADA_DISCARD_CHAR: '托爾克馬達棄置角色卡',
     BRAMANTE_MODE_CHOICE: '布拉曼特選擇生產或收成',
-    BEATRICE_EXCHANGE_CHOICE: '貝阿特麗切特殊標記兌換',
+    BEATRICE_EXCHANGE_CHOICE: '貝阿特麗切特殊代幣兌換',
+    SLOTTED_TOKEN_CHOICE: '鑲嵌特殊代幣二選一',
   };
 
   // 觀戰模式下不以全屏彈窗遮擋主桌面，改以頂部輕量浮動狀態條提示目前等待對象
@@ -1080,7 +1083,7 @@ export const Modals: React.FC<ModalsProps> = ({
                           {def?.name ?? inst.leaderId}
                         </div>
                         <div className="text-[11px] text-[#5c3c1b] mt-0.5">
-                          {def?.description}
+                          <ColoredRuleText text={def?.description ?? ''} />
                         </div>
                       </button>
                     );
@@ -1179,24 +1182,57 @@ export const Modals: React.FC<ModalsProps> = ({
       }
 
       if (pending.type === 'BEATRICE_EXCHANGE_CHOICE') {
+        const myTokens = me.specialTokens ?? [];
+        const safeIdx =
+          beatriceTokenIdx >= 0 && beatriceTokenIdx < myTokens.length
+            ? beatriceTokenIdx
+            : 0;
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
-                <h3 className="text-sm font-black text-[#2b170a]">
-                  貝阿特麗切：棄置 1 個特殊標記
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a] text-center">
+                  貝阿特麗切：選擇棄置 1 個特殊代幣
                 </h3>
+                {myTokens.length > 0 && (
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                    {myTokens.map((tid, idx) => {
+                      const def = getSpecialTokenById(tid);
+                      const active = idx === safeIdx;
+                      return (
+                        <button
+                          key={`${tid}_${idx}`}
+                          type="button"
+                          onClick={() => setBeatriceTokenIdx(idx)}
+                          className={`w-full px-2.5 py-1.5 rounded-lg border text-left text-xs font-bold transition ${
+                            active
+                              ? 'bg-[#7c2d12] border-[#fde047] text-white'
+                              : 'bg-[#fbf1da] border-[#a67c3d] text-[#2b170a] hover:bg-[#f2dfba]'
+                          }`}
+                        >
+                          {def?.description ?? tid}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => onResolveHorPending({ choice: 'coins', tokenIndex: 0 })}
+                    onClick={() => {
+                      onResolveHorPending({ choice: 'coins', tokenIndex: safeIdx });
+                      setBeatriceTokenIdx(0);
+                    }}
                     className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black"
                   >
                     獲得 5 金錢
                   </button>
                   <button
                     type="button"
-                    onClick={() => onResolveHorPending({ choice: 'vp', tokenIndex: 0 })}
+                    onClick={() => {
+                      onResolveHorPending({ choice: 'vp', tokenIndex: safeIdx });
+                      setBeatriceTokenIdx(0);
+                    }}
                     className="py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-black"
                   >
                     獲得 5 勝利點數
@@ -1215,7 +1251,7 @@ export const Modals: React.FC<ModalsProps> = ({
             <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3">
                 <h3 className="text-sm font-black text-[#2b170a]">
-                  馬爾西利奧·費奇諾：選擇 1 個特殊標記保留
+                  馬爾西利奧·費奇諾：選擇 1 個特殊代幣保留
                 </h3>
                 <div className="space-y-2">
                   {tokenIds.map((tid, idx) => (
@@ -1242,7 +1278,7 @@ export const Modals: React.FC<ModalsProps> = ({
               <div className="parchment-scroll rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black text-[#2b170a]">
-                    選擇 1 個特殊標記置於「{String(pending.payload.cardName ?? '')}」
+                    選擇 1 個特殊代幣置於「{String(pending.payload.cardName ?? '')}」
                   </h3>
                   <button
                     type="button"
@@ -1271,13 +1307,19 @@ export const Modals: React.FC<ModalsProps> = ({
       }
 
       if (pending.type === 'TAKE_DISCARDED_BASE_CARD') {
+        const onlyColor = pending.payload.onlyColor as CardColor | undefined;
+        const filteredDiscards = (G.discardedBaseCards ?? []).filter((cid) => {
+          const card = getCardById(cid);
+          return card && (!onlyColor || card.color === onlyColor);
+        });
+        const colorName = onlyColor ? TOWER_TITLE[onlyColor].replace('高塔', '卡') : '發展卡';
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[82dvh] overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black text-[#2b170a]">
-                    從基礎棄牌堆免費拿取 1 張發展卡
+                    從基礎棄牌堆免費拿取 1 張{colorName}
                   </h3>
                   <button
                     type="button"
@@ -1287,26 +1329,37 @@ export const Modals: React.FC<ModalsProps> = ({
                     放棄
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(G.discardedBaseCards ?? []).map((cid) => {
-                    const card = getCardById(cid);
-                    return (
-                      <button
-                        key={cid}
-                        type="button"
-                        onClick={() => onResolveHorPending({ cardId: cid })}
-                        className="p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left"
-                      >
-                        <div className="text-xs font-black text-[#2b170a]">
-                          {card?.name ?? cid}
-                        </div>
-                        <div className="text-[11px] text-[#5c3c1b]">
-                          {card?.description}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                {filteredDiscards.length === 0 ? (
+                  <div className="text-xs text-[#6b451c] text-center py-4">
+                    基礎棄牌堆目前沒有符合條件的{colorName}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {filteredDiscards.map((cid) => {
+                      const card = getCardById(cid);
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onMouseEnter={() => card && onHoverCard?.(card)}
+                          onMouseLeave={() => onHoverCard?.(null)}
+                          onClick={() => {
+                            onHoverCard?.(null);
+                            onResolveHorPending({ cardId: cid });
+                          }}
+                          className="p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left"
+                        >
+                          <div className="text-xs font-black text-[#2b170a]">
+                            {card?.name ?? cid}
+                          </div>
+                          <div className="text-[11px] text-[#5c3c1b]">
+                            <ColoredRuleText text={card?.description ?? ''} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1318,12 +1371,19 @@ export const Modals: React.FC<ModalsProps> = ({
           | 'building'
           | 'territory'
           | 'building_or_territory';
-        const excludeId = pending.payload.excludeCardId as string | undefined;
+        const excludeSet = new Set<string>([
+          ...(typeof pending.payload.excludeCardId === 'string'
+            ? [pending.payload.excludeCardId]
+            : []),
+          ...(Array.isArray(pending.payload.excludeCardIds)
+            ? (pending.payload.excludeCardIds as string[])
+            : []),
+        ]);
         const rawPool =
           targetColor === 'building_or_territory'
             ? [...me.cards.building, ...me.cards.territory]
             : me.cards[targetColor];
-        const candidates = rawPool.filter((id) => id !== excludeId);
+        const candidates = rawPool.filter((id) => !excludeSet.has(id));
         const targetLabel =
           targetColor === 'building_or_territory'
             ? '建築卡或領地卡'
@@ -1334,18 +1394,69 @@ export const Modals: React.FC<ModalsProps> = ({
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
             <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
               <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    選擇另 1 張{targetLabel}免費啟動
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ cardId: null })}
+                    className="px-2 py-1 rounded bg-[#e8d5b0] text-xs font-black"
+                  >
+                    略過
+                  </button>
+                </div>
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {candidates.map((cid) => {
+                    const card = getCardById(cid);
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        onMouseEnter={() => card && onHoverCard?.(card)}
+                        onMouseLeave={() => onHoverCard?.(null)}
+                        onClick={() => {
+                          onHoverCard?.(null);
+                          onResolveHorPending({ cardId: cid });
+                        }}
+                        className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left space-y-0.5"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {card?.name ?? cid}
+                        </div>
+                        {card?.description && (
+                          <div className="text-[11px] text-[#5c3c1b] leading-snug">
+                            <ColoredRuleText text={card.description} />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'SLOTTED_TOKEN_CHOICE') {
+        const options = (pending.payload.options as Record<string, number>[]) ?? [];
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
                 <h3 className="text-sm font-black text-[#2b170a]">
-                  選擇另 1 張{targetLabel}免費啟動
+                  鑲嵌特殊代幣二選一（{String(pending.payload.sourceName ?? '')}）
                 </h3>
-                <div className="space-y-1.5">
-                  {candidates.map((cid) => (
+                <div className="grid grid-cols-2 gap-2">
+                  {options.map((bundle, idx) => (
                     <button
-                      key={cid}
+                      key={idx}
                       type="button"
-                      onClick={() => onResolveHorPending({ cardId: cid })}
-                      className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
+                      onClick={() => onResolveHorPending({ choiceIndex: idx })}
+                      className="py-2.5 px-2 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] flex items-center justify-center gap-1"
                     >
-                      {getCardById(cid)?.name ?? cid}
+                      <ResourceBundleIcons bundle={bundle} size={24} compact />
                     </button>
                   ))}
                 </div>

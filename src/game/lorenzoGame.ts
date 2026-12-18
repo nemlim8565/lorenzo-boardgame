@@ -28,6 +28,7 @@ import {
   selectPersonalBonusTile,
   setLobbyAdvancedRules,
   setLobbyHousesOfRenaissance,
+  slotSpecialTokenToCard,
   startMatchFromLobby,
   undoMainAction,
   unregisterBotSeat,
@@ -86,7 +87,7 @@ export const LorenzoGame: Game<GameState> = {
     });
   },
 
-  // 嚴格防作弊資訊隔離：對其他玩家遮罩未打出的領袖手牌、輪抽暫存卡包、他家特殊標記正面內容與供應牌庫順序
+  // 嚴格防作弊資訊隔離：對其他玩家遮罩未打出的領袖手牌、輪抽暫存卡包、他家特殊代幣正面內容與供應牌庫順序
   playerView: ({ G, playerID }) => {
     const maskedPlayers: GameState['players'] = {};
     for (const [pid, player] of Object.entries(G.players)) {
@@ -346,8 +347,12 @@ export const LorenzoGame: Game<GameState> = {
 
     selectPersonalBonusTile: {
       client: false,
-      move: ({ G, playerID }, tileId: string) => {
-        const result = selectPersonalBonusTile(G, playerID, tileId);
+      move: (
+        { G, playerID },
+        tileId: string,
+        side?: 'advanced' | 'basic'
+      ) => {
+        const result = selectPersonalBonusTile(G, playerID, tileId, side);
         if (!result.ok) {
           return INVALID_MOVE;
         }
@@ -625,6 +630,15 @@ export const LorenzoGame: Game<GameState> = {
           payload,
           () => random.Number()
         );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    slotSpecialTokenToCard: {
+      client: false,
+      move: ({ G, playerID }, cardId: string, tokenIndex: number) => {
+        const result = slotSpecialTokenToCard(G, playerID, cardId, tokenIndex);
         if (!result.ok) return INVALID_MOVE;
         return result.state;
       },

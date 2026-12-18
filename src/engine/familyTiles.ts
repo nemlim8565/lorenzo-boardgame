@@ -58,9 +58,9 @@ export const FAMILY_TILES: FamilyTileDefinition[] = [
     originalName: 'Medici',
     accentColor: '#CA8A04',
     secondaryColor: '#DC2626',
-    summary: '拿角色卡 +1 特殊標記，角色上限 8 張（28/36 分）',
+    summary: '拿角色卡 +1 特殊代幣，角色上限 8 張（28/36 分）',
     description:
-      '每當你拿取角色卡時，額外獲得 1 個特殊標記，此外你的角色卡上限提升至 8 張，遊戲結束持有 7／8 張角色卡時分別獲得 28／36 勝利點數',
+      '每當你拿取角色卡時，額外獲得 1 個特殊代幣，此外你的角色卡上限提升至 8 張，遊戲結束持有 7／8 張角色卡時分別獲得 28／36 勝利點數',
   },
   {
     id: 'sforza',
@@ -88,7 +88,7 @@ export const FAMILY_TILES: FamilyTileDefinition[] = [
     originalName: 'Orsini',
     accentColor: '#DC2626',
     secondaryColor: '#F5F5F4',
-    summary: '每湊齊 1 組四色發展卡領階段大獎',
+    summary: '湊四色套卡領大獎：1組抽2領袖／2組免費打領袖／3組+10分／4組+15分',
     description:
       '每當你湊齊一組 4 種不同類型發展卡各 1 張時依組數領取獎勵：第 1 組抽 2 張領袖卡，第 2 組無視條件打出 1 張領袖卡，第 3 組得 10 勝利點數，第 4 組得 15 勝利點數',
   },

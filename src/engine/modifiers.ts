@@ -299,7 +299,7 @@ export function hasPlayableOrActivatableLeader(
           if (player.cards.character.length > 0) return true;
           continue;
         }
-        // 貝阿特麗切需持有至少 1 個特殊標記
+        // 貝阿特麗切需持有至少 1 個特殊代幣
         if (eff.effect.kind === 'once_discard_token_choice_coins_or_vp') {
           if ((player.specialTokens?.length ?? 0) > 0) return true;
           continue;

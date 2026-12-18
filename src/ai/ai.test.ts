@@ -593,7 +593,7 @@ describe('Phase 4B：100 場全自動 Bot-vs-Bot 壓力測試與強度梯度驗�
   );
 
   it(
-    'Phase H5：5 人全自動《文藝復興家族》擴充 20 場壓力測試（含拍賣、特殊高塔、適應板塊、特殊標記與 playerView 遮罩，0 卡死 0 非法步）',
+    'Phase H5：5 人全自動《文藝復興家族》擴充 20 場壓力測試（含拍賣、特殊高塔、適應板塊、特殊代幣與 playerView 遮罩，0 卡死 0 非法步）',
     () => {
       const totalHorMatches = 20;
       let completed = 0;

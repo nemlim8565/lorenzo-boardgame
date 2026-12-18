@@ -14,13 +14,15 @@ export const ADAPTATION_TOWER_ROTATION: CardColor[] = [
 
 export function createAdaptationTile(
   playerCount: number,
-  initialTower: CardColor
+  initialTower: CardColor,
+  initialCardId?: string
 ): AdaptationTileState {
   const isFivePlayers = playerCount >= 5;
   return {
     mode: isFivePlayers ? '5_players' : '2_4_players',
     currentTower: initialTower,
     floorValues: isFivePlayers ? [...ADAPTATION_VALUES_5] : [...ADAPTATION_VALUES_2_4],
+    initialCardId,
   };
 }
 

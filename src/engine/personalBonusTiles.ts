@@ -65,3 +65,13 @@ export const PERSONAL_BONUS_TILE_BY_ID: Record<string, PersonalBonusTile> =
 export function getPersonalBonusTileById(tileId: string): PersonalBonusTile {
   return PERSONAL_BONUS_TILE_BY_ID[tileId] ?? BASIC_PERSONAL_BONUS_TILE;
 }
+
+export function getEffectivePersonalBonusTile(player: {
+  personalBonusTileId: string;
+  personalBonusTileSide?: 'advanced' | 'basic';
+}): PersonalBonusTile {
+  if (player.personalBonusTileSide === 'basic') {
+    return BASIC_PERSONAL_BONUS_TILE;
+  }
+  return getPersonalBonusTileById(player.personalBonusTileId);
+}

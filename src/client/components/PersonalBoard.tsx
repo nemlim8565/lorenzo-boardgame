@@ -22,7 +22,7 @@ import {
   getEffectiveBaseDieValue,
   hasPlayableOrActivatableLeader,
 } from '../../engine/modifiers';
-import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
+import { getEffectivePersonalBonusTile } from '../../engine/personalBonusTiles';
 import {
   CHARACTER_ENDGAME_VP,
   TERRITORY_ENDGAME_VP,
@@ -238,7 +238,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   const characterEndgameVp =
     CHARACTER_ENDGAME_VP[Math.min(6, me.cards.character.length)];
 
-  const myBonusTile = getPersonalBonusTileById(me.personalBonusTileId);
+  const myBonusTile = getEffectivePersonalBonusTile(me);
   const harvestEntries = Object.entries(myBonusTile.harvestGain).filter(
     ([, v]) => typeof v === 'number' && v > 0
   ) as [ResourceType, number][];
@@ -431,6 +431,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                                   <CardVisual
                                     card={card}
                                     variant="mini"
+                                    slottedTokenId={me.slottedSpecialTokens?.[card.id]}
                                     onHover={onHoverCard}
                                   />
                                 ) : (
@@ -552,6 +553,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                                     key={`${cid}-${idx}`}
                                     card={card}
                                     variant="mini"
+                                    slottedTokenId={me.slottedSpecialTokens?.[card.id]}
                                     onHover={onHoverCard}
                                   />
                                 ) : null;
@@ -602,6 +604,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                                     key={`${cid}-${idx}`}
                                     card={card}
                                     variant="mini"
+                                    slottedTokenId={me.slottedSpecialTokens?.[card.id]}
                                     onHover={onHoverCard}
                                   />
                                 ) : null;
@@ -845,29 +848,8 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               : ''
           }`}
         >
-          {/* 左段：4 格實體資源凹槽 ＋（擴充）特殊標記凹槽 */}
+          {/* 左段：4 格實體資源凹槽 ＋（擴充）金幣右側等寬特殊代幣凹槽 */}
           <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 shrink-0">
-            {G.settings.useHousesOfRenaissance && (
-              <button
-                type="button"
-                onClick={() => !readOnly && onOpenSpecialTokens?.()}
-                title="檢視與兌換我的特殊標記"
-                className={`wood-well relative rounded-lg flex items-center justify-between transition ${
-                  !readOnly ? 'hover:ring-1 hover:ring-amber-300 cursor-pointer' : 'cursor-default'
-                } ${
-                  density === 'comfortable'
-                    ? 'px-2 py-1 gap-1.5 min-w-[68px]'
-                    : density === 'ultra'
-                    ? 'px-1.5 py-0 gap-1 min-w-[52px]'
-                    : 'px-2 py-0.5 gap-1 min-w-[60px]'
-                }`}
-              >
-                <SpecialTokenIcon size={density === 'comfortable' ? 24 : 20} />
-                <span className="font-black text-[#fef3c7] tabular-nums text-sm">
-                  {me.specialTokens?.length ?? 0}
-                </span>
-              </button>
-            )}
             {PRIMARY_PILES.map((res) => {
               const delta = deltas[res];
               return (
@@ -926,6 +908,37 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                 </div>
               );
             })}
+            {G.settings.useHousesOfRenaissance && (
+              <button
+                type="button"
+                onClick={() => !readOnly && onOpenSpecialTokens?.()}
+                title="檢視與兌換我的特殊代幣"
+                className={`wood-well relative rounded-lg flex items-center justify-between transition ${
+                  !readOnly ? 'hover:ring-1 hover:ring-amber-300 cursor-pointer' : 'cursor-default'
+                } ${
+                  density === 'comfortable'
+                    ? 'px-2.5 py-1 gap-2 min-w-[88px] h-[42px]'
+                    : density === 'ultra'
+                    ? 'px-1.5 py-0 gap-1 min-w-[64px] xl:min-w-[74px] h-[28px]'
+                    : 'px-2 py-0.5 gap-1.5 min-w-[72px] xl:min-w-[82px] h-[34px]'
+                }`}
+              >
+                <div className="flex items-center justify-center w-[36px] shrink-0">
+                  <SpecialTokenIcon size={density === 'comfortable' ? 28 : density === 'ultra' ? 20 : 24} />
+                </div>
+                <span
+                  className={`${
+                    density === 'comfortable'
+                      ? 'text-lg'
+                      : density === 'ultra'
+                      ? 'text-sm'
+                      : 'text-base'
+                  } font-black text-[#fff3d6] tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]`}
+                >
+                  {me.specialTokens?.length ?? 0}
+                </span>
+              </button>
+            )}
 
             {/* 中左：三大軌跡數值（一體化大號無框實體圖示） */}
             <div

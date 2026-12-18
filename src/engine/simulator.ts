@@ -34,16 +34,17 @@ const PENDING_TYPE_LABEL: Record<PendingActionType, string> = {
   PRODUCTION_CHOICE: '建築生產轉換確認',
   VATICAN_DECISION: '教會報告決定',
   FREE_PLAY_LEADER: '免費打出領袖卡',
-  REDEEM_SPECIAL_TOKEN_CHOICE: '特殊標記獎勵選擇',
+  REDEEM_SPECIAL_TOKEN_CHOICE: '特殊代幣獎勵選擇',
   MONTEFELTRO_PRIVILEGE_CHOICE: '蒙特費爾特羅木石或議會特權',
   GONZAGA_ROUND_END_TAKE: '貢扎加輪末免費拿卡',
-  PAY_SPECIAL_TOKENS_SELECT: '選擇支付之特殊標記',
-  SLOT_SPECIAL_TOKEN: '置放特殊標記於卡面',
+  PAY_SPECIAL_TOKENS_SELECT: '選擇支付之特殊代幣',
+  SLOT_SPECIAL_TOKEN: '置放特殊代幣於卡面',
   TAKE_DISCARDED_BASE_CARD: '免費拿取基礎棄牌',
   ACTIVATE_EXTRA_CARD_FREE: '額外免費啟動卡片',
   TORQUEMADA_DISCARD_CHAR: '棄置角色卡換信仰',
   BRAMANTE_MODE_CHOICE: '選擇執行生產或收成',
-  BEATRICE_EXCHANGE_CHOICE: '棄置特殊標記換金錢或分數',
+  BEATRICE_EXCHANGE_CHOICE: '棄置特殊代幣換金錢或分數',
+  SLOTTED_TOKEN_CHOICE: '鑲嵌特殊代幣二選一',
 };
 
 function computeMinServantsNeeded(

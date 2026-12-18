@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getFamilyTileById } from '../../engine/familyTiles';
 import type { PlayerState } from '../../engine/types';
 import type { TrayDensity } from '../hooks/useStageScale';
+import { ColoredRuleText } from './ColoredRuleText';
 import { FamilyCrestIcon } from './icons/GameIcons';
 
 interface FamilyTileBadgeProps {
@@ -81,8 +82,40 @@ export const FamilyTileBadge: React.FC<FamilyTileBadgeProps> = ({
               </button>
             </div>
             <p className="text-xs leading-relaxed text-[#3d2511]">
-              {family.description}
+              <ColoredRuleText text={family.description} />
             </p>
+            {family.id === 'orsini' && (
+              <div className="space-y-1 bg-[#f5e7c9] border border-[#c5a162] rounded-lg p-2 text-[11px]">
+                <div className="font-black text-[#5c3010]">四色成套階段大獎：</div>
+                {[
+                  { tier: 1, label: '第 1 組：抽 2 張領袖卡' },
+                  { tier: 2, label: '第 2 組：無視條件打出 1 張領袖卡' },
+                  { tier: 3, label: '第 3 組：+10 點勝利點數' },
+                  { tier: 4, label: '第 4 組：+15 點勝利點數' },
+                ].map((item) => {
+                  const done = (player.orsiniSetsClaimed ?? 0) >= item.tier;
+                  return (
+                    <div
+                      key={item.tier}
+                      className={`flex items-center justify-between ${
+                        done ? 'text-emerald-800 font-black line-through opacity-75' : 'text-[#3d2511] font-bold'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {done && <span className="text-[10px] no-underline">✓</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {family.id === 'della_rovere' && (
+              <div className="space-y-0.5 bg-[#eef2ff] border border-indigo-300 rounded-lg p-2 text-[11px] text-[#1e1b4b] font-bold">
+                <div className="font-black text-indigo-900">信仰軌獎勵板塊：</div>
+                <div>• 第 5 格：1木 1石 1金 1僕 1軍 + 抽 2 張領袖卡</div>
+                <div>• 第 10 格：1木 1石 2金 1僕 1軍 + 免費打 1 領袖</div>
+                <div>• 第 15 格：+10 點勝利點數</div>
+              </div>
+            )}
             {family.id === 'da_montefeltro' && (
               <div className="text-xs font-bold text-amber-900 bg-amber-100/80 border border-amber-400 rounded px-2 py-1">
                 板塊累積：{player.montefeltroBank?.wood ?? 0} 木頭、

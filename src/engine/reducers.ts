@@ -39,6 +39,7 @@ import {
 } from './modifiers';
 import {
   ADVANCED_PERSONAL_BONUS_TILES,
+  getEffectivePersonalBonusTile,
   getPersonalBonusTileById,
   HOR_ADVANCED_PERSONAL_BONUS_TILES,
 } from './personalBonusTiles';
@@ -361,8 +362,16 @@ function applySlottedTokenReward(
   if (def.effect.kind === 'gain_resources') {
     grantResourcesWithPenalties(state, player, def.effect.resources, rng);
   } else if (def.effect.kind === 'choice_resources') {
-    // 置於卡片上的二選一標記預設選第 1 項或透過待決選擇（簡化：自動取首項或推入選擇）
-    grantResourcesWithPenalties(state, player, def.effect.options[0], rng);
+    state.pendingActions.unshift({
+      id: makePendingId(state, 'slottedchoice', 0),
+      playerId: player.id,
+      type: 'SLOTTED_TOKEN_CHOICE',
+      payload: {
+        tokenId,
+        options: def.effect.options,
+        sourceName,
+      },
+    });
   } else if (def.effect.kind === 'council_privilege') {
     state.pendingActions.unshift({
       id: makePendingId(state, 'slottedpriv', 0),
@@ -422,7 +431,7 @@ function onCardAcquiredHooks(
     player.montefeltroBank.stone += actualPaid.stone ?? 0;
   }
 
-  // 2. 梅迪奇：拿取角色卡時額外獲得 1 個特殊標記
+  // 2. 梅迪奇：拿取角色卡時額外獲得 1 個特殊代幣
   if (player.familyTileId === 'medici' && card.color === 'character') {
     drawSpecialTokens(state, player, 1, rng);
   }
@@ -517,7 +526,7 @@ function onCardAcquiredHooks(
     }
   }
 
-  // 6. 特殊發展卡：若此卡可置放特殊標記（綠框／市集連動）且玩家持有特殊標記，推入選擇
+  // 6. 特殊發展卡：若此卡可置放特殊代幣（綠框／市集連動）且玩家持有特殊代幣，推入選擇
   const needsSlot = card.permanentEffects.some(
     (e) =>
       e.kind === 'slot_special_token_on_activate' ||
@@ -644,6 +653,7 @@ function createEmptySpecialTower(): TowerFloor[] {
 function buildSpecialDeckAndAdaptationTower(rng: RngFn): {
   specialDeck: Record<Period, string[]>;
   initialAdaptationTower: CardColor;
+  initialAdaptationCardId: string;
 } {
   const specialDeck = {} as Record<Period, string[]>;
   const leftovers: CardDefinition[] = [];
@@ -659,6 +669,7 @@ function buildSpecialDeckAndAdaptationTower(rng: RngFn): {
   return {
     specialDeck,
     initialAdaptationTower: pickedLeftover.color,
+    initialAdaptationCardId: pickedLeftover.id,
   };
 }
 
@@ -1056,7 +1067,7 @@ function executeHarvestEffects(
   rng: RngFn = Math.random,
   maxCards?: number
 ): string[] {
-  const tile = getPersonalBonusTileById(player.personalBonusTileId);
+  const tile = getEffectivePersonalBonusTile(player);
   grantResourcesWithPenalties(state, player, tile.harvestGain, rng);
 
   const triggeredNames: string[] = [];
@@ -1090,12 +1101,13 @@ function executeProductionEffects(
   finalValue: number,
   productionChoices?: Record<string, number | null>,
   rng: RngFn = Math.random,
-  maxCards?: number
+  maxCards?: number,
+  productionTokenIndices?: Record<string, number[]>
 ): string[] {
   // 嚴格執行「生產暫存區（Production Buffer）」：
   // 建築 A 產出的資源先寫入暫存區，不可支付同一輪建築 B 的轉換費用，全部確認後才併入玩家資源庫
   const productionBuffer: ResourceBundle = {};
-  const tile = getPersonalBonusTileById(player.personalBonusTileId);
+  const tile = getEffectivePersonalBonusTile(player);
   const personalGain = applyResourceGainPenalties(
     state,
     player.id,
@@ -1246,7 +1258,12 @@ function executeProductionEffects(
           (player.specialTokens?.length ?? 0) >= effect.payTokens &&
           player.leaders.some((l) => l.status === 'in_hand');
         if (explicitChoice === 1 && canPayForLeader) {
-          consumeSpecialTokens(state, player, effect.payTokens);
+          consumeSpecialTokens(
+            state,
+            player,
+            effect.payTokens,
+            productionTokenIndices?.[choiceKey]
+          );
           newlyQueued.push({
             id: makePendingId(state, 'prodplayldr', cardIdx),
             playerId: player.id,
@@ -1278,7 +1295,12 @@ function executeProductionEffects(
         if (chosenOption && canAffordOpt(chosenOption)) {
           payResources(player.resources, chosenOption.cost);
           if (chosenOption.specialTokenCost) {
-            consumeSpecialTokens(state, player, chosenOption.specialTokenCost);
+            consumeSpecialTokens(
+              state,
+              player,
+              chosenOption.specialTokenCost,
+              productionTokenIndices?.[choiceKey]
+            );
           }
           const adjustedGain = applyResourceGainPenalties(
             state,
@@ -1360,7 +1382,7 @@ export function createInitialState(
       resources: {
         wood: isHor ? 0 : 2,
         stone: isHor ? 0 : 2,
-        servant: isHor ? 0 : 3,
+        servant: 3,
         coin: coinTable[index] ?? 0,
         vp: 0,
         military: 0,
@@ -1419,7 +1441,8 @@ export function createInitialState(
           discardedBaseCards: [],
           adaptationTile: createAdaptationTile(
             playerIds.length,
-            horInit.initialAdaptationTower
+            horInit.initialAdaptationTower,
+            horInit.initialAdaptationCardId
           ),
           specialTokenDeck: shuffle(
             SPECIAL_TOKENS.map((t) => t.id),
@@ -2038,11 +2061,15 @@ export function placeWorker(
         cardOnlyCost.coin = Math.max(0, cardOnlyCost.coin - validation.towerTax);
       }
       const actualPaid = payResourcesWithParacelso(state, player, cardOnlyCost);
-      if (card.specialTokenCost && card.specialTokenCost > 0) {
+      const shouldConsumeTokens =
+        Boolean(card.specialTokenCost && card.specialTokenCost > 0) &&
+        (card.specialTokenCostMode !== 'either' ||
+          draft.specialTokenCostChoice === 'tokens');
+      if (shouldConsumeTokens) {
         consumeSpecialTokens(
           state,
           player,
-          card.specialTokenCost,
+          card.specialTokenCost!,
           draft.selectedSpecialTokenIndices
         );
       }
@@ -2109,7 +2136,10 @@ export function placeWorker(
         state,
         player,
         finalValue,
-        draft.productionChoices
+        draft.productionChoices,
+        rng,
+        undefined,
+        draft.productionTokenIndices
       );
       pushLog(
         state,
@@ -2362,7 +2392,7 @@ export function chooseCouncilPrivilege(
       return {
         ok: false,
         state: inputState,
-        error: '基礎版未啟用特殊標記議會特權',
+        error: '基礎版未啟用特殊代幣議會特權',
       };
     }
   }
@@ -2489,8 +2519,17 @@ export function resolveBonusTowerAction(
     cardOnlyCost.coin = Math.max(0, cardOnlyCost.coin - validation.towerTax);
   }
   const actualPaid = payResourcesWithParacelso(state, player, cardOnlyCost);
-  if (card.specialTokenCost && card.specialTokenCost > 0) {
-    consumeSpecialTokens(state, player, card.specialTokenCost);
+  const shouldConsumeTokens =
+    Boolean(card.specialTokenCost && card.specialTokenCost > 0) &&
+    (card.specialTokenCostMode !== 'either' ||
+      selection.specialTokenCostChoice === 'tokens');
+  if (shouldConsumeTokens) {
+    consumeSpecialTokens(
+      state,
+      player,
+      card.specialTokenCost!,
+      selection.selectedSpecialTokenIndices
+    );
   }
 
   player.cards[card.color].push(cardId);
@@ -3194,7 +3233,8 @@ export function startMatchFromLobby(
 export function selectPersonalBonusTile(
   inputState: GameState,
   playerId: string,
-  tileId: string
+  tileId: string,
+  side: 'advanced' | 'basic' = 'advanced'
 ): ActionExecutionResult {
   const draft = inputState.setupDraft;
   if (
@@ -3220,12 +3260,14 @@ export function selectPersonalBonusTile(
   const tile = getPersonalBonusTileById(tileId);
 
   player.personalBonusTileId = tileId;
+  player.personalBonusTileSide = side;
   nextDraft.availableBonusTileIds = nextDraft.availableBonusTileIds.filter(
     (id) => id !== tileId
   );
   nextDraft.bonusTileTurnIndex += 1;
 
-  pushLog(state, `${player.name} 挑選了「${tile.name}」`, playerId);
+  const sideLabel = side === 'basic' ? '（基礎面）' : '（進階面）';
+  pushLog(state, `${player.name} 挑選了「${tile.name}」${sideLabel}`, playerId);
 
   if (nextDraft.bonusTileTurnIndex >= nextDraft.bonusTileOrder.length) {
     if (state.settings.useHousesOfRenaissance && nextDraft.familyAuction) {
@@ -3401,7 +3443,7 @@ export function playLeader(
 
   const copiedName = copiedLeaderId ? getLeaderById(copiedLeaderId)?.name : undefined;
 
-  // 特殊發展卡永久能力：每打出 1 張領袖卡獲得 1 個特殊標記
+  // 特殊發展卡永久能力：每打出 1 張領袖卡獲得 1 個特殊代幣
   const allOwnedCardIds = [
     ...player.cards.territory,
     ...player.cards.character,
@@ -3594,12 +3636,12 @@ export function activateLeader(
           },
         });
       }
-      pushLog(state, `${player.name} 啟動領袖「${displayName}」，抽取 2 個特殊標記選 1 保留`, playerId);
+      pushLog(state, `${player.name} 啟動領袖「${displayName}」，抽取 2 個特殊代幣選 1 保留`, playerId);
       break;
     }
     case 'once_discard_token_choice_coins_or_vp': {
       if ((player.specialTokens?.length ?? 0) === 0) {
-        return { ok: false, state: inputState, error: '你目前沒有可棄置的特殊標記' };
+        return { ok: false, state: inputState, error: '你目前沒有可棄置的特殊代幣' };
       }
       state.pendingActions.unshift({
         id: makePendingId(state, 'beatrice', instIdx),
@@ -3612,7 +3654,7 @@ export function activateLeader(
           activatedLeaderId: leaderId,
         },
       });
-      pushLog(state, `${player.name} 啟動領袖「${displayName}」，棄置 1 特殊標記選擇 5 金或 5 勝`, playerId);
+      pushLog(state, `${player.name} 啟動領袖「${displayName}」，棄置 1 特殊代幣選擇 5 金或 5 勝`, playerId);
       break;
     }
     case 'once_pay_resources_gain_resources': {
@@ -3697,7 +3739,7 @@ export function endTurnAfterMainAction(
 }
 
 // =========================================================================
-// 《文藝復興家族》擴充專屬 Moves（拍賣、特殊標記、家族能力與擴充連鎖）
+// 《文藝復興家族》擴充專屬 Moves（拍賣、特殊代幣、家族能力與擴充連鎖）
 // =========================================================================
 
 export function setLobbyHousesOfRenaissance(
@@ -3728,7 +3770,8 @@ export function setLobbyHousesOfRenaissance(
     state.discardedBaseCards = [];
     state.adaptationTile = createAdaptationTile(
       state.turnOrder.length,
-      horInit.initialAdaptationTower
+      horInit.initialAdaptationTower,
+      horInit.initialAdaptationCardId
     );
     state.specialTokenDeck = shuffle(
       SPECIAL_TOKENS.map((t) => t.id),
@@ -3743,7 +3786,7 @@ export function setLobbyHousesOfRenaissance(
       const p = state.players[pid];
       p.resources.wood = 0;
       p.resources.stone = 0;
-      p.resources.servant = 0;
+      p.resources.servant = 3;
       p.resources.coin = HOR_INITIAL_COINS_BY_ORDER[idx] ?? 0;
       p.specialTokens = [];
       p.slottedSpecialTokens = {};
@@ -3848,6 +3891,7 @@ export function placeAuctionBid(
   }
 
   // 全員皆已落定於不同拍賣板塊 → 結算家族板塊與起始資源！
+  let hasSforzaPending = false;
   for (const s of nextAuction.slots) {
     if (!s.bidderPlayerId || s.bidRowIndex === null) continue;
     const p = state.players[s.bidderPlayerId];
@@ -3868,7 +3912,7 @@ export function placeAuctionBid(
     if (s.familyTileId === 'della_rovere') {
       state.specialFaithTiles = createDellaRovereFaithTiles();
     }
-    // 斯福爾扎：獲得旁側 2 張領袖卡，立刻免費打出其中第 1 張（若有多張由玩家於第 1 輪開局前選打）
+    // 斯福爾扎：獲得旁側 2 張領袖卡，拍賣結束後立刻無視條件打出其中 1 張（再進入領袖輪抽）
     if (s.familyTileId === 'sforza' && s.sforzaPreviewLeaderIds) {
       for (const lid of s.sforzaPreviewLeaderIds) {
         p.leaders.push({
@@ -3877,6 +3921,7 @@ export function placeAuctionBid(
           usedThisRound: false,
         });
       }
+      hasSforzaPending = true;
       state.pendingActions.push({
         id: makePendingId(state, 'sforza_init', 0),
         playerId: p.id,
@@ -3889,8 +3934,66 @@ export function placeAuctionBid(
     }
   }
 
+  if (hasSforzaPending) {
+    pushLog(state, '家族板塊拍賣結算完成，等待斯福爾扎家族先免費打出 1 張領袖卡');
+    return { ok: true, state };
+  }
+
   state.setupDraft!.stage = 'LEADERS';
   pushLog(state, '家族板塊拍賣結算完成，進入領袖卡私密輪抽（第 1 輪）');
+  return { ok: true, state };
+}
+
+export function slotSpecialTokenToCard(
+  inputState: GameState,
+  playerId: string,
+  cardId: string,
+  tokenIndex: number
+): ActionExecutionResult {
+  if (inputState.phase !== 'ACTION') {
+    return { ok: false, state: inputState, error: '目前並非行動階段' };
+  }
+  if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
+    return { ok: false, state: inputState, error: '僅能在自己回合內鑲嵌特殊代幣' };
+  }
+  const origPlayer = inputState.players[playerId];
+  const card = getCardById(cardId);
+  if (
+    !origPlayer ||
+    !card ||
+    !card.permanentEffects.some(
+      (e) =>
+        e.kind === 'slot_special_token_on_activate' ||
+        e.kind === 'slot_special_token_on_market'
+    )
+  ) {
+    return { ok: false, state: inputState, error: '此卡片不支援鑲嵌特殊代幣' };
+  }
+  const ownsCard =
+    origPlayer.cards.territory.includes(cardId) ||
+    origPlayer.cards.character.includes(cardId) ||
+    origPlayer.cards.building.includes(cardId) ||
+    origPlayer.cards.venture.includes(cardId);
+  if (!ownsCard) {
+    return { ok: false, state: inputState, error: '你尚未持有此卡片' };
+  }
+  if (origPlayer.slottedSpecialTokens?.[cardId]) {
+    return { ok: false, state: inputState, error: '此卡片已鑲嵌特殊代幣，無法重複鑲嵌' };
+  }
+  if (!origPlayer.specialTokens || !origPlayer.specialTokens[tokenIndex]) {
+    return { ok: false, state: inputState, error: '找不到指定的特殊代幣' };
+  }
+
+  const state = cloneState(inputState);
+  const player = state.players[playerId];
+  const [tokenId] = player.specialTokens!.splice(tokenIndex, 1);
+  if (!player.slottedSpecialTokens) player.slottedSpecialTokens = {};
+  player.slottedSpecialTokens[cardId] = tokenId;
+  pushLog(
+    state,
+    `${player.name} 將 1 個特殊代幣鑲嵌至「${card.name}」`,
+    playerId
+  );
   return { ok: true, state };
 }
 
@@ -3905,16 +4008,16 @@ export function redeemSpecialToken(
     return { ok: false, state: inputState, error: '目前並非行動階段' };
   }
   if (inputState.turnOrder[inputState.currentPlayerIndex] !== playerId) {
-    return { ok: false, state: inputState, error: '僅能在自己回合內兌換特殊標記' };
+    return { ok: false, state: inputState, error: '僅能在自己回合內兌換特殊代幣' };
   }
   const origPlayer = inputState.players[playerId];
   const tokenId = origPlayer?.specialTokens?.[tokenIndex];
   if (!tokenId) {
-    return { ok: false, state: inputState, error: '找不到指定的特殊標記' };
+    return { ok: false, state: inputState, error: '找不到指定的特殊代幣' };
   }
   const def = getSpecialTokenById(tokenId);
   if (!def) {
-    return { ok: false, state: inputState, error: '無效的特殊標記定義' };
+    return { ok: false, state: inputState, error: '無效的特殊代幣定義' };
   }
 
   const state = cloneState(inputState);
@@ -3936,7 +4039,7 @@ export function redeemSpecialToken(
       payload: {
         count: def.effect.count,
         mustBeDifferent: true,
-        sourceName: '特殊標記',
+        sourceName: '特殊代幣',
       },
     });
   } else if (def.effect.kind === 'bonus_harvest') {
@@ -3946,7 +4049,7 @@ export function redeemSpecialToken(
       type: 'BONUS_HARVEST',
       payload: {
         baseValue: def.effect.baseValue,
-        sourceName: `特殊標記（${def.description}）`,
+        sourceName: `特殊代幣（${def.description}）`,
       },
     });
   } else if (def.effect.kind === 'bonus_production') {
@@ -3956,7 +4059,7 @@ export function redeemSpecialToken(
       type: 'BONUS_PRODUCTION',
       payload: {
         baseValue: def.effect.baseValue,
-        sourceName: `特殊標記（${def.description}）`,
+        sourceName: `特殊代幣（${def.description}）`,
       },
     });
   } else if (def.effect.kind === 'bonus_tower_action') {
@@ -3967,12 +4070,12 @@ export function redeemSpecialToken(
       payload: {
         allowedColors: [def.effect.color],
         baseValue: def.effect.baseValue,
-        sourceName: `特殊標記（${def.description}）`,
+        sourceName: `特殊代幣（${def.description}）`,
       },
     });
   }
 
-  pushLog(state, `${player.name} 兌換特殊標記（${def.description}）`, playerId);
+  pushLog(state, `${player.name} 兌換特殊代幣（${def.description}）`, playerId);
   return { ok: true, state };
 }
 
@@ -4046,6 +4149,17 @@ export function resolveFreePlayLeader(
     `${player.name} 無視條件免費打出領袖卡「${def.name}」`,
     playerId
   );
+
+  // 斯福爾扎拍賣結算後立即免費打 1 張領袖，打完即進入領袖卡私密輪抽
+  if (
+    state.phase === 'SETUP_DRAFT' &&
+    state.setupDraft?.stage === 'FAMILY_AUCTION' &&
+    state.pendingActions.length === 0
+  ) {
+    state.setupDraft.stage = 'LEADERS';
+    pushLog(state, '斯福爾扎開局領袖打出完成，進入領袖卡私密輪抽（第 1 輪）');
+    return { ok: true, state };
+  }
 
   if (state.pendingActions.length === 0 && state.phase === 'ACTION') {
     return { ok: true, state: finishTurnIfReady(state, playerId, rng) };
@@ -4142,7 +4256,7 @@ export function resolveHorPendingAction(
         const [tokenId] = player.specialTokens.splice(tokenIndex, 1);
         if (!player.slottedSpecialTokens) player.slottedSpecialTokens = {};
         player.slottedSpecialTokens[cardId] = tokenId;
-        pushLog(state, `${player.name} 將 1 個特殊標記置於卡片「${pending.payload.cardName ?? cardId}」上`, playerId);
+        pushLog(state, `${player.name} 將 1 個特殊代幣置於卡片「${pending.payload.cardName ?? cardId}」上`, playerId);
       }
       break;
     }
@@ -4172,17 +4286,90 @@ export function resolveHorPendingAction(
         | 'building'
         | 'territory'
         | 'building_or_territory';
+      const excludeList = [
+        ...(Array.isArray(pending.payload.excludeCardIds)
+          ? (pending.payload.excludeCardIds as string[])
+          : []),
+        ...(typeof pending.payload.excludeCardId === 'string'
+          ? [pending.payload.excludeCardId]
+          : []),
+      ];
       state.pendingActions.shift();
-      const allowedList =
+      const allowedList = (
         targetColor === 'building_or_territory'
           ? [...player.cards.building, ...player.cards.territory]
-          : player.cards[targetColor];
+          : player.cards[targetColor]
+      ).filter((id) => !excludeList.includes(id));
+
       if (cardId && allowedList.includes(cardId)) {
+        // 若連續啟動第 2 張（#140/#144），將本次已選卡片加入後續同類待辦的排除名單
+        for (const nextPa of state.pendingActions) {
+          if (nextPa.type === 'ACTIVATE_EXTRA_CARD_FREE' && nextPa.playerId === playerId) {
+            const prevEx = Array.isArray(nextPa.payload.excludeCardIds)
+              ? (nextPa.payload.excludeCardIds as string[])
+              : [];
+            nextPa.payload.excludeCardIds = [...prevEx, cardId];
+          }
+        }
         const card = getCardById(cardId);
         if (card) {
-          resolveImmediateEffects(state, player, card.permanentEffects, card.name, false, rng, 99, card.id);
+          if (
+            card.color === 'building' &&
+            card.permanentEffects.some((e) => e.kind === 'convert')
+          ) {
+            for (const eff of card.permanentEffects) {
+              if (eff.kind === 'convert') {
+                const opt = eff.options.find(
+                  (o) =>
+                    canAfford(player.resources, o.cost) &&
+                    (!o.specialTokenCost ||
+                      (player.specialTokens?.length ?? 0) >= o.specialTokenCost)
+                );
+                if (opt) {
+                  payResources(player.resources, opt.cost);
+                  if (opt.specialTokenCost) {
+                    consumeSpecialTokens(state, player, opt.specialTokenCost);
+                  }
+                  grantResourcesWithPenalties(state, player, opt.gain, rng);
+                  if (opt.specialTokenGain) {
+                    drawSpecialTokens(state, player, opt.specialTokenGain, rng);
+                  }
+                  if (opt.privilegeCount && opt.privilegeCount > 0) {
+                    state.pendingActions.unshift({
+                      id: makePendingId(state, 'extrapriv', 0),
+                      playerId,
+                      type: 'COUNCIL_PRIVILEGE',
+                      payload: {
+                        count: opt.privilegeCount,
+                        mustBeDifferent: true,
+                        sourceName: card.name,
+                      },
+                    });
+                  }
+                }
+              }
+            }
+          } else {
+            resolveImmediateEffects(state, player, card.permanentEffects, card.name, false, rng, 99, card.id);
+          }
           pushLog(state, `${player.name} 額外免費啟動「${card.name}」`, playerId);
         }
+      }
+      break;
+    }
+
+    case 'SLOTTED_TOKEN_CHOICE': {
+      const options = (pending.payload.options as ResourceBundle[]) ?? [];
+      const choiceIdx = Number(payload.choiceIndex ?? 0);
+      const chosen = options[choiceIdx] ?? options[0];
+      state.pendingActions.shift();
+      if (chosen) {
+        grantResourcesWithPenalties(state, player, chosen, rng);
+        pushLog(
+          state,
+          `${player.name} 領取鑲嵌代幣二選一獎勵（${String(pending.payload.sourceName ?? '')}）`,
+          playerId
+        );
       }
       break;
     }
@@ -4218,7 +4405,7 @@ export function resolveHorPendingAction(
       const choice = payload.choice === 'vp' ? 'vp' : 'coins';
       const tokenIndex = Number(payload.tokenIndex ?? 0);
       if (!player.specialTokens || player.specialTokens.length === 0) {
-        return { ok: false, state: inputState, error: '沒有可棄置的特殊標記' };
+        return { ok: false, state: inputState, error: '沒有可棄置的特殊代幣' };
       }
       state.pendingActions.shift();
       const safeIdx = tokenIndex >= 0 && tokenIndex < player.specialTokens.length ? tokenIndex : 0;
@@ -4232,7 +4419,7 @@ export function resolveHorPendingAction(
       grantResourcesWithPenalties(state, player, reward, rng);
       pushLog(
         state,
-        `${player.name} 透過貝阿特麗切棄置 1 個特殊標記，獲得 ${
+        `${player.name} 透過貝阿特麗切棄置 1 個特殊代幣，獲得 ${
           choice === 'vp' ? '5 點勝利點數' : '5 金錢'
         }`,
         playerId
@@ -4252,7 +4439,7 @@ export function resolveHorPendingAction(
           if (idx === safeKeep) player.specialTokens!.push(tid);
           else state.specialTokenDiscard!.push(tid);
         });
-        pushLog(state, `${player.name} 透過費奇諾保留 1 個特殊標記並棄置另 1 個`, playerId);
+        pushLog(state, `${player.name} 透過費奇諾保留 1 個特殊代幣並棄置另 1 個`, playerId);
       }
       break;
     }

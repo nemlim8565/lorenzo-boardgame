@@ -1,6 +1,6 @@
 import type { SpecialTokenDefinition } from './types';
 
-// 《文藝復興家族》官方完整 30 個特殊標記（100% 對齊 code_artifact.md §五）
+// 《文藝復興家族》官方完整 30 個特殊代幣（100% 對齊 code_artifact.md §五）
 export const SPECIAL_TOKENS: SpecialTokenDefinition[] = [
   // 勝利點數（2 個）
   { id: 'st_01', effect: { kind: 'gain_resources', resources: { vp: 2 } }, description: '獲得 2 勝利點數' },

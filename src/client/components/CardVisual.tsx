@@ -2,6 +2,8 @@ import React from 'react';
 import { Ban } from 'lucide-react';
 import type { CardDefinition, CardEffect } from '../../engine/types';
 import { getCardArtPath } from './cardArtMap';
+import { ColoredRuleText } from './ColoredRuleText';
+import { getSpecialTokenById } from '../../engine/specialTokens';
 import {
   AllColorsCardIcon,
   BonusTowerActionIcon,
@@ -482,7 +484,7 @@ export const EffectRowVisual: React.FC<{
 
           case 'gain_special_tokens':
             return (
-              <span key={idx} title={`獲得 ${eff.count} 個特殊標記`}>
+              <span key={idx} title={`獲得 ${eff.count} 個特殊代幣`}>
                 <SpecialTokenIcon
                   size={S(iconSz)}
                   count={eff.count > 1 ? eff.count : undefined}
@@ -547,14 +549,14 @@ export const EffectRowVisual: React.FC<{
 
           case 'slot_special_token_on_activate':
             return (
-              <span key={idx} title="放置 1 個特殊標記於此卡，每次啟動時同時獲得該標記獎勵">
+              <span key={idx} title="放置 1 個特殊代幣於此卡，每次啟動時同時獲得該標記獎勵">
                 <SlottedTokenIcon size={S(compact ? 28 : 30)} variant="activate" />
               </span>
             );
 
           case 'slot_special_token_on_market':
             return (
-              <span key={idx} title="放置 1 個特殊標記於此卡，每次進入市集時同時獲得該標記獎勵">
+              <span key={idx} title="放置 1 個特殊代幣於此卡，每次進入市集時同時獲得該標記獎勵">
                 <SlottedTokenIcon size={S(compact ? 28 : 30)} variant="market" />
               </span>
             );
@@ -580,7 +582,7 @@ export const EffectRowVisual: React.FC<{
               <span
                 key={idx}
                 className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs"
-                title={`獲得 1 個特殊標記，或棄置 ${eff.payTokens} 個特殊標記免費打出 1 張領袖卡`}
+                title={`獲得 1 個特殊代幣，或棄置 ${eff.payTokens} 個特殊代幣免費打出 1 張領袖卡`}
               >
                 <SpecialTokenIcon size={S(24)} />
                 <span className="text-[#7c2d12]">/</span>
@@ -602,7 +604,7 @@ export const EffectRowVisual: React.FC<{
               <span
                 key={idx}
                 className="inline-flex items-center gap-1"
-                title="每當你打出 1 張領袖卡，獲得 1 個特殊標記"
+                title="每當你打出 1 張領袖卡，獲得 1 個特殊代幣"
               >
                 <LeaderCardMiniIcon size={S(26)} />
                 <span className="text-xs font-black text-[#7c3f0c]">➔</span>
@@ -758,12 +760,14 @@ export const CardVisual: React.FC<{
   onHover?: (card: CardDefinition | null) => void;
   constrainHeight?: boolean;
   compactInspector?: boolean;
+  slottedTokenId?: string;
 }> = ({
   card,
   variant = 'tower',
   onHover,
   constrainHeight = true,
   compactInspector = false,
+  slottedTokenId,
 }) => {
   const st = CARD_STYLE[card.color];
   const artPath = getCardArtPath(card);
@@ -784,12 +788,19 @@ export const CardVisual: React.FC<{
     const mS = (n: number) =>
       miniScale >= 1 ? n : Math.max(14, Math.round(n * miniScale));
 
+    const slottedDef = slottedTokenId ? getSpecialTokenById(slottedTokenId) : undefined;
     return (
       <div
         onMouseEnter={() => onHover?.(card)}
         onMouseLeave={() => onHover?.(null)}
-        className="parchment-card rounded-md overflow-hidden flex flex-col w-full h-[60px] cursor-pointer hover:ring-2 hover:ring-[#fde047] transition"
+        title={slottedDef ? `已鑲嵌特殊代幣：${slottedDef.description}` : undefined}
+        className="parchment-card relative rounded-md overflow-hidden flex flex-col w-full h-[60px] cursor-pointer hover:ring-2 hover:ring-[#fde047] transition"
       >
+        {slottedDef && (
+          <span className="absolute bottom-0.5 right-0.5 z-10 px-1 py-0.2 rounded bg-[#2c2a29]/90 border border-[#d4af37] text-[8.5px] font-black text-[#fde68a] max-w-[92%] truncate pointer-events-none">
+            {slottedDef.description}
+          </span>
+        )}
         {/* 個人板／對手面板精簡純數值卡面（依圖示密度自動縮放，避免資源或效果圖示被裁切） */}
         <div
           style={{ backgroundColor: st.stripe }}
@@ -1027,11 +1038,15 @@ export const CardVisual: React.FC<{
                     <span className="font-extrabold text-[#5c3010]">
                       {line.slice(0, colonIdx + 1)}
                     </span>
-                    <span>{line.slice(colonIdx + 1)}</span>
+                    <ColoredRuleText text={line.slice(colonIdx + 1)} />
                   </div>
                 );
               }
-              return <div key={idx}>{line}</div>;
+              return (
+                <div key={idx}>
+                  <ColoredRuleText text={line} />
+                </div>
+              );
             })}
           </div>
         </div>

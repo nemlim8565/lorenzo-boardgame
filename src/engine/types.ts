@@ -70,7 +70,7 @@ export interface TowerFloor {
   worker: PlacedWorker | null;
   extraWorkers?: PlacedWorker[]; // 領袖「阿里奧斯托」進入已佔格時保留同格所有棋子
   floorBonus?: ResourceBundle;
-  specialTokenBonus?: number; // 第 5 座特殊高塔 3F (+1) / 4F (+2) 特殊標記獎勵
+  specialTokenBonus?: number; // 第 5 座特殊高塔 3F (+1) / 4F (+2) 特殊代幣獎勵
 }
 
 export interface BoardSpaces {
@@ -201,6 +201,8 @@ export interface AdaptationTileState {
   mode: '2_4_players' | '5_players';
   currentTower: CardColor;
   floorValues: [number, number, number, number];
+  /** 開局從未使用的特殊發展卡中隨機抽出、用來決定起始高塔的卡片 ID（本局不會出現在特殊高塔） */
+  initialCardId?: string;
 }
 
 export type SpecialTokenEffect =
@@ -249,6 +251,8 @@ export interface PlayerState {
   cards: Record<CardColor, string[]>; // 存放 cardId，每色上限 6 張
   excommunicatedPeriods: Period[];
   personalBonusTileId: string;
+  /** 個人獎勵板塊選用面：進階面（正面）或基礎面（反面：收成 1木1石1僕／生產 2金1軍） */
+  personalBonusTileSide?: 'advanced' | 'basic';
   leaders: LeaderInstance[];          // 進階模式：手牌對他家隱藏
   timeBankRemaining: number;
   skippedFirstTurnThisRound?: boolean; // 第 2 時期懲罰 ex_2_7 追蹤
@@ -258,7 +262,7 @@ export interface PlayerState {
   botConfig?: BotConfig;
   // 《文藝復興家族》擴充欄位
   familyTileId?: FamilyTileId;
-  specialTokens?: string[];                       // 手中特殊標記 ID（playerView 對他家遮罩）
+  specialTokens?: string[];                       // 手中特殊代幣 ID（playerView 對他家遮罩）
   slottedSpecialTokens?: Record<string, string>;  // 置於特殊卡面之標記（公開可見、不可棄置）
   montefeltroBank?: { wood: number; stone: number };
   orsiniSetsClaimed?: number;
@@ -297,7 +301,8 @@ export type PendingActionType =
   | 'ACTIVATE_EXTRA_CARD_FREE'
   | 'TORQUEMADA_DISCARD_CHAR'
   | 'BRAMANTE_MODE_CHOICE'
-  | 'BEATRICE_EXCHANGE_CHOICE';
+  | 'BEATRICE_EXCHANGE_CHOICE'
+  | 'SLOTTED_TOKEN_CHOICE';
 
 export interface PendingAction {
   id: string;
@@ -319,9 +324,11 @@ export interface ActionDraft {
   target: ActionTarget;
   servantsSpent: number;
   ventureCostChoice?: 'resource' | 'military';
+  specialTokenCostChoice?: 'resource' | 'tokens'; // #141 雙費擇一：資源或特殊代幣
   discountAllocations?: ResourceBundle;
   productionChoices?: Record<string, number | null>;
-  selectedSpecialTokenIndices?: number[]; // 支付特殊標記費用時自選標記索引
+  productionTokenIndices?: Record<string, number[]>; // 生產轉換自選支付代幣索引（#110/#115）
+  selectedSpecialTokenIndices?: number[]; // 支付特殊代幣費用時自選代幣索引
   paracelsoSubstitutions?: Partial<Record<'wood' | 'stone' | 'coin', number>>; // 帕拉塞爾蘇斯僕人代付
 }
 
@@ -475,8 +482,8 @@ export interface CardDefinition {
   color: CardColor;
   period: Period;
   cost?: ResourceBundle;
-  specialTokenCost?: number;    // 以特殊標記支付之費用數量
-  specialTokenCostMode?: 'both' | 'either'; // 預設 both；either 表示可改付特殊標記取代資源費（如 #141）
+  specialTokenCost?: number;    // 以特殊代幣支付之費用數量
+  specialTokenCostMode?: 'both' | 'either'; // 預設 both；either 表示可改付特殊代幣取代資源費（如 #141）
   militaryRequirement?: number; // 紫卡軍事門檻
   militaryCost?: number;        // 紫卡消耗軍事點數
   ventureCostMode?: 'either' | 'both'; // 預設 either（二選一）；both 表示資源與軍事皆須支付

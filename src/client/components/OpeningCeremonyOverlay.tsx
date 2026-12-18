@@ -2,7 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Church, Crown, Dices, FastForward, Sparkles } from 'lucide-react';
 import { getExcommunicationById } from '../../engine/excommunications';
-import { INITIAL_COINS_BY_ORDER } from '../../engine/reducers';
+import {
+  HOR_INITIAL_COINS_BY_ORDER,
+  INITIAL_COINS_BY_ORDER,
+} from '../../engine/reducers';
 import type { ColoredDie, GameState } from '../../engine/types';
 import { Die3D, ResourceIcon } from './icons/GameIcons';
 import { WoodenTrackDisc } from './ScoreTracks';
@@ -153,7 +156,9 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
                       </h2>
                     </div>
                     <span className="text-xs font-bold text-[#fde68a]">
-                      依順位配發 5～8 初始金錢
+                      {G.settings.useHousesOfRenaissance
+                        ? `依順位配發 0～${G.turnOrder.length - 1} 初始金錢`
+                        : `依順位配發 5～${4 + G.turnOrder.length} 初始金錢`}
                     </span>
                   </div>
 
@@ -163,7 +168,9 @@ export const OpeningCeremonyOverlay: React.FC<OpeningCeremonyOverlayProps> = ({
                         const player = G.players[pid];
                         const revealed = idx < revealedCount;
                         const isMe = pid === myPlayerID;
-                        const coins = INITIAL_COINS_BY_ORDER[idx];
+                        const coins = G.settings.useHousesOfRenaissance
+                          ? (HOR_INITIAL_COINS_BY_ORDER[idx] ?? 0)
+                          : INITIAL_COINS_BY_ORDER[idx];
 
                         return (
                           <motion.div

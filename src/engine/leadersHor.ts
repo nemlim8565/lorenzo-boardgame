@@ -196,7 +196,7 @@ export const HOR_LEADERS: LeaderDefinition[] = [
       ],
     },
     effect: { kind: 'action_space_gain', minValue: 6, specialTokens: 3, resources: { vp: 5 } },
-    description: '專屬行動格（最低點數 6）：派家族成員至此，獲得 3 特殊標記與 5 勝利點數',
+    description: '專屬行動格（最低點數 6）：派家族成員至此，獲得 3 特殊代幣與 5 勝利點數',
   },
   {
     id: 'ldr_hor_guglielmo_pazzi',
@@ -226,7 +226,7 @@ export const HOR_LEADERS: LeaderDefinition[] = [
       ],
     },
     effect: { kind: 'action_space_gain', minValue: 3, specialTokens: 3 },
-    description: '專屬行動格（最低點數 3）：派家族成員至此，獲得 3 特殊標記',
+    description: '專屬行動格（最低點數 3）：派家族成員至此，獲得 3 特殊代幣',
   },
   {
     id: 'ldr_hor_erasmo',
@@ -256,7 +256,7 @@ export const HOR_LEADERS: LeaderDefinition[] = [
       ],
     },
     effect: { kind: 'once_draw_two_tokens_keep_one' },
-    description: '抽 2 個特殊標記，選 1 個保留並棄置另 1 個',
+    description: '抽 2 個特殊代幣，選 1 個保留並棄置另 1 個',
   },
   {
     id: 'ldr_hor_beatrice_deste',
@@ -271,7 +271,7 @@ export const HOR_LEADERS: LeaderDefinition[] = [
       ],
     },
     effect: { kind: 'once_discard_token_choice_coins_or_vp', coins: 5, vp: 5 },
-    description: '棄置 1 個特殊標記，獲得 5 金錢或 5 勝利點數',
+    description: '棄置 1 個特殊代幣，獲得 5 金錢或 5 勝利點數',
   },
   {
     id: 'ldr_hor_giulio_ii',

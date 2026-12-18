@@ -373,35 +373,40 @@ export function validateAction(
         if (!card) {
           reasons.push(`找不到發展卡定義（${floorObj.cardId}）`);
         } else {
-          if (
-            card.specialTokenCost &&
-            card.specialTokenCost > 0 &&
-            card.specialTokenCostMode !== 'either'
-          ) {
+          const isTokenEither = card.specialTokenCostMode === 'either';
+          const payWithTokensOnly =
+            isTokenEither && draft.specialTokenCostChoice === 'tokens';
+          const requiresTokens =
+            Boolean(card.specialTokenCost && card.specialTokenCost > 0) &&
+            (!isTokenEither || payWithTokensOnly);
+
+          if (requiresTokens) {
             const availTokens =
               (player.specialTokens?.length ?? 0) + effectiveFloorTokens;
-            if (availTokens < card.specialTokenCost) {
+            if (availTokens < card.specialTokenCost!) {
               reasons.push(
-                `特殊標記不足（需要 ${card.specialTokenCost}，目前 ${availTokens}）`
+                `特殊代幣不足（需要 ${card.specialTokenCost}，目前 ${availTokens}）`
               );
             }
           }
-          const costInfo = resolveCardCostAndDiscounts(state, player, card, {
-            ventureCostChoice: draft.ventureCostChoice,
-            discountAllocations: draft.discountAllocations,
-            bonusMilitary: effectiveFloorBonus.military ?? 0,
-          });
-          flexibleDiscountPool = costInfo.flexibleDiscountPool;
-          if (costInfo.militaryRequirementError) {
-            reasons.push(costInfo.militaryRequirementError);
-          }
-          if (costInfo.discountError) {
-            reasons.push(costInfo.discountError);
-          }
-          for (const [resKey, amount] of Object.entries(costInfo.cardCost)) {
-            const res = resKey as ResourceType;
-            if (!amount) continue;
-            totalCost[res] = (totalCost[res] ?? 0) + amount;
+          if (!payWithTokensOnly) {
+            const costInfo = resolveCardCostAndDiscounts(state, player, card, {
+              ventureCostChoice: draft.ventureCostChoice,
+              discountAllocations: draft.discountAllocations,
+              bonusMilitary: effectiveFloorBonus.military ?? 0,
+            });
+            flexibleDiscountPool = costInfo.flexibleDiscountPool;
+            if (costInfo.militaryRequirementError) {
+              reasons.push(costInfo.militaryRequirementError);
+            }
+            if (costInfo.discountError) {
+              reasons.push(costInfo.discountError);
+            }
+            for (const [resKey, amount] of Object.entries(costInfo.cardCost)) {
+              const res = resKey as ResourceType;
+              if (!amount) continue;
+              totalCost[res] = (totalCost[res] ?? 0) + amount;
+            }
           }
         }
       }
@@ -562,6 +567,8 @@ export interface BonusTowerSelection {
   floor: FloorNumber;
   servantsSpent: number;
   ventureCostChoice?: 'resource' | 'military';
+  specialTokenCostChoice?: 'resource' | 'tokens';
+  selectedSpecialTokenIndices?: number[];
   discountAllocations?: ResourceBundle;
 }
 
@@ -712,32 +719,41 @@ export function validateBonusTowerAction(
     if (!card) {
       reasons.push(`找不到發展卡定義（${floorObj.cardId}）`);
     } else {
-      if (card.specialTokenCost && card.specialTokenCost > 0) {
+      const isTokenEither = card.specialTokenCostMode === 'either';
+      const payWithTokensOnly =
+        isTokenEither && selection.specialTokenCostChoice === 'tokens';
+      const requiresTokens =
+        Boolean(card.specialTokenCost && card.specialTokenCost > 0) &&
+        (!isTokenEither || payWithTokensOnly);
+
+      if (requiresTokens) {
         const availTokens =
           (player.specialTokens?.length ?? 0) + effectiveFloorTokens;
-        if (availTokens < card.specialTokenCost) {
+        if (availTokens < card.specialTokenCost!) {
           reasons.push(
-            `特殊標記不足（需要 ${card.specialTokenCost}，目前 ${availTokens}）`
+            `特殊代幣不足（需要 ${card.specialTokenCost}，目前 ${availTokens}）`
           );
         }
       }
-      const costInfo = resolveCardCostAndDiscounts(state, player, card, {
-        ventureCostChoice: selection.ventureCostChoice,
-        discountAllocations: selection.discountAllocations,
-        bonusDiscount: payload.discount,
-        bonusMilitary: effectiveFloorBonus.military ?? 0,
-      });
-      flexibleDiscountPool = costInfo.flexibleDiscountPool;
-      if (costInfo.militaryRequirementError) {
-        reasons.push(costInfo.militaryRequirementError);
-      }
-      if (costInfo.discountError) {
-        reasons.push(costInfo.discountError);
-      }
-      for (const [resKey, amount] of Object.entries(costInfo.cardCost)) {
-        const res = resKey as ResourceType;
-        if (!amount) continue;
-        totalCost[res] = (totalCost[res] ?? 0) + amount;
+      if (!payWithTokensOnly) {
+        const costInfo = resolveCardCostAndDiscounts(state, player, card, {
+          ventureCostChoice: selection.ventureCostChoice,
+          discountAllocations: selection.discountAllocations,
+          bonusDiscount: payload.discount,
+          bonusMilitary: effectiveFloorBonus.military ?? 0,
+        });
+        flexibleDiscountPool = costInfo.flexibleDiscountPool;
+        if (costInfo.militaryRequirementError) {
+          reasons.push(costInfo.militaryRequirementError);
+        }
+        if (costInfo.discountError) {
+          reasons.push(costInfo.discountError);
+        }
+        for (const [resKey, amount] of Object.entries(costInfo.cardCost)) {
+          const res = resKey as ResourceType;
+          if (!amount) continue;
+          totalCost[res] = (totalCost[res] ?? 0) + amount;
+        }
       }
     }
 

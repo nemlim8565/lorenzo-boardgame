@@ -61,7 +61,7 @@ export const COUNCIL_PRIVILEGE_OPTIONS: Record<
   },
   special_token: {
     id: 'special_token',
-    label: '1 個特殊標記',
+    label: '1 個特殊代幣',
     reward: {},
   },
 };

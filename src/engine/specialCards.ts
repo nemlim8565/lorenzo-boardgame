@@ -13,7 +13,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     activationValue: 2,
     immediateEffects: [],
     permanentEffects: [{ kind: 'gain_special_tokens', count: 1 }],
-    description: '收成 2：獲得 1 個特殊標記',
+    description: '收成 2：獲得 1 個特殊代幣',
   },
   {
     id: 'st_98',
@@ -25,7 +25,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     activationValue: 2,
     immediateEffects: [{ kind: 'gain_special_tokens', count: 1 }],
     permanentEffects: [{ kind: 'slot_special_token_on_activate' }],
-    description: '立即：+1 特殊標記 ｜ 收成 2：啟動此卡上放置之特殊標記獎勵',
+    description: '立即：+1 特殊代幣 ｜ 收成 2：啟動此卡上放置之特殊代幣獎勵',
   },
   {
     id: 'st_99',
@@ -119,7 +119,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     permanentEffects: [
       { kind: 'gain_resources', resources: { faith: 1, vp: 2, coin: 2 } },
     ],
-    description: '立即：+2 特殊標記 ｜ 收成 6：+1 信仰、+2 勝利點數、+2 金錢',
+    description: '立即：+2 特殊代幣 ｜ 收成 6：+1 信仰、+2 勝利點數、+2 金錢',
   },
   {
     id: 'st_106',
@@ -179,11 +179,11 @@ export const SPECIAL_CARDS: CardDefinition[] = [
       {
         kind: 'convert',
         options: [
-          { label: '1 金錢 → 1 特殊標記', cost: { coin: 1 }, gain: {}, specialTokenGain: 1 },
+          { label: '1 金錢 → 1 特殊代幣', cost: { coin: 1 }, gain: {}, specialTokenGain: 1 },
         ],
       },
     ],
-    description: '花費：1 木、1 石 ｜ 立即：+2 勝利點數 ｜ 生產 1：付 1 金換 1 特殊標記',
+    description: '花費：1 木、1 石 ｜ 立即：+2 勝利點數 ｜ 生產 1：付 1 金換 1 特殊代幣',
   },
   {
     id: 'sb_110',
@@ -196,7 +196,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     activationValue: 5,
     immediateEffects: [{ kind: 'gain_resources', resources: { vp: 4 } }],
     permanentEffects: [{ kind: 'gain_token_or_pay_tokens_play_leader', payTokens: 3 }],
-    description: '花費：2 金、2 木 ｜ 立即：+4 勝利點數 ｜ 生產 5：+1 特殊標記 或 付 3 特殊標記免費打 1 張領袖卡',
+    description: '花費：2 金、2 木 ｜ 立即：+4 勝利點數 ｜ 生產 5：+1 特殊代幣 或 付 3 特殊代幣免費打 1 張領袖卡',
   },
   {
     id: 'sb_111',
@@ -275,11 +275,11 @@ export const SPECIAL_CARDS: CardDefinition[] = [
       {
         kind: 'convert',
         options: [
-          { label: '1 特殊標記 → 5 勝利點數', cost: {}, specialTokenCost: 1, gain: { vp: 5 } },
+          { label: '1 特殊代幣 → 5 勝利點數', cost: {}, specialTokenCost: 1, gain: { vp: 5 } },
         ],
       },
     ],
-    description: '花費：3 木、2 石 ｜ 立即：+6 勝利點數、+1 特殊標記 ｜ 生產 4：付 1 特殊標記換 5 勝利點數',
+    description: '花費：3 木、2 石 ｜ 立即：+6 勝利點數、+1 特殊代幣 ｜ 生產 4：付 1 特殊代幣換 5 勝利點數',
   },
   {
     id: 'sb_116',
@@ -395,7 +395,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
       { kind: 'permanent_action_modifier', scope: 'production', delta: 1 },
       { kind: 'permanent_action_modifier', scope: 'harvest', delta: 1 },
     ],
-    description: '花費：3 金 ｜ 立即：+1 特殊標記 ｜ 永久：生產與收成行動點數各 +1',
+    description: '花費：3 金 ｜ 立即：+1 特殊代幣 ｜ 永久：生產與收成行動點數各 +1',
   },
   {
     id: 'sc_124',
@@ -407,7 +407,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     cost: { coin: 3 },
     immediateEffects: [{ kind: 'gain_special_tokens', count: 1 }],
     permanentEffects: [{ kind: 'perm_on_play_leader_gain_token' }],
-    description: '花費：3 金 ｜ 立即：+1 特殊標記 ｜ 永久：每當你打出 1 張領袖卡，獲得 1 個特殊標記',
+    description: '花費：3 金 ｜ 立即：+1 特殊代幣 ｜ 永久：每當你打出 1 張領袖卡，獲得 1 個特殊代幣',
   },
   {
     id: 'sc_125',
@@ -431,7 +431,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     cost: { coin: 5 },
     immediateEffects: [{ kind: 'gain_special_tokens', count: 1 }],
     permanentEffects: [{ kind: 'perm_no_special_tower_tax' }],
-    description: '花費：5 金 ｜ 立即：+1 特殊標記 ｜ 永久：進入已有人的第 5 座特殊高塔免付 3 金錢塔稅',
+    description: '花費：5 金 ｜ 立即：+1 特殊代幣 ｜ 永久：進入已有人的第 5 座特殊高塔免付 3 金錢塔稅',
   },
   {
     id: 'sc_127',
@@ -444,7 +444,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     specialTokenCost: 1,
     immediateEffects: [{ kind: 'gain_resources', resources: { vp: 2 } }],
     permanentEffects: [{ kind: 'perm_ignore_one_leader_requirement' }],
-    description: '花費：6 金、1 特殊標記 ｜ 立即：+2 勝利點數 ｜ 永久：打出領袖卡時可忽略其中 1 項條件',
+    description: '花費：6 金、1 特殊代幣 ｜ 立即：+2 勝利點數 ｜ 永久：打出領袖卡時可忽略其中 1 項條件',
   },
   {
     id: 'sc_128',
@@ -456,7 +456,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     cost: { coin: 5 },
     immediateEffects: [{ kind: 'gain_special_tokens', count: 2 }],
     permanentEffects: [{ kind: 'slot_special_token_on_market' }],
-    description: '花費：5 金 ｜ 立即：+2 特殊標記 ｜ 永久：放置 1 標記於此卡，每次進市集同時獲得該標記獎勵',
+    description: '花費：5 金 ｜ 立即：+2 特殊代幣 ｜ 永久：放置 1 標記於此卡，每次進市集同時獲得該標記獎勵',
   },
   {
     id: 'sc_129',
@@ -521,7 +521,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     immediateEffects: [{ kind: 'gain_special_tokens', count: 2 }],
     permanentEffects: [],
     endGameVpRule: { kind: 'per_special_token', vpPerUnit: 2, maxVp: 12 },
-    description: '花費：2 金、2 石 ｜ 立即：+2 特殊標記 ｜ 遊戲結束時：每個特殊標記 +2 分（上限 12 分）',
+    description: '花費：2 金、2 石 ｜ 立即：+2 特殊代幣 ｜ 遊戲結束時：每個特殊代幣 +2 分（上限 12 分）',
   },
   {
     id: 'sv_134',
@@ -595,7 +595,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     ],
     permanentEffects: [],
     endGameVp: 5,
-    description: '花費：2 木、1 石、1 僕 且 需達 7 軍事消耗 5 軍事 ｜ 立即：+5 信仰、+1 特殊標記 ｜ 遊戲結束時：+5 勝利點數',
+    description: '花費：2 木、1 石、1 僕 且 需達 7 軍事消耗 5 軍事 ｜ 立即：+5 信仰、+1 特殊代幣 ｜ 遊戲結束時：+5 勝利點數',
   },
   {
     id: 'sv_139',
@@ -611,7 +611,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     immediateEffects: [{ kind: 'gain_special_tokens', count: 3 }],
     permanentEffects: [],
     endGameVp: 3,
-    description: '花費：2 木、1 金、1 信 或 需達 5 軍事消耗 5 軍事 ｜ 立即：+3 特殊標記 ｜ 遊戲結束時：+3 勝利點數',
+    description: '花費：2 木、1 金、1 信 或 需達 5 軍事消耗 5 軍事 ｜ 立即：+3 特殊代幣 ｜ 遊戲結束時：+3 勝利點數',
   },
   {
     id: 'sv_140',
@@ -641,7 +641,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     immediateEffects: [{ kind: 'gain_resources', resources: { military: 2 } }],
     permanentEffects: [],
     endGameVp: 15,
-    description: '花費：10 金錢 或 5 個特殊標記 ｜ 立即：+2 軍事點數 ｜ 遊戲結束時：+15 勝利點數',
+    description: '花費：10 金錢 或 5 個特殊代幣 ｜ 立即：+2 軍事點數 ｜ 遊戲結束時：+15 勝利點數',
   },
   {
     id: 'sv_142',
@@ -654,7 +654,7 @@ export const SPECIAL_CARDS: CardDefinition[] = [
     immediateEffects: [{ kind: 'gain_special_tokens', count: 3 }],
     permanentEffects: [],
     endGameVp: 12,
-    description: '花費：8 木、8 石 ｜ 立即：+3 特殊標記 ｜ 遊戲結束時：+12 勝利點數',
+    description: '花費：8 木、8 石 ｜ 立即：+3 特殊代幣 ｜ 遊戲結束時：+12 勝利點數',
   },
   {
     id: 'sv_143',

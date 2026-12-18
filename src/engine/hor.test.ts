@@ -19,6 +19,7 @@ import {
   resolveGonzagaRoundEndTake,
   resolveHorPendingAction,
   selectPersonalBonusTile,
+  slotSpecialTokenToCard,
   startRound,
   useEsteExchange,
 } from './reducers';
@@ -37,7 +38,7 @@ function makeSeededRng(seed = 42): () => number {
 }
 
 describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => {
-  it('資料完整度：48 張特殊發展卡（#97–#144）、20 張新領袖、10 片家族板塊、30 個特殊標記與 3 片新絕罰', () => {
+  it('資料完整度：48 張特殊發展卡（#97–#144）、20 張新領袖、10 片家族板塊、30 個特殊代幣與 3 片新絕罰', () => {
     expect(SPECIAL_CARDS).toHaveLength(48);
     const numbers = SPECIAL_CARDS.map((c) => c.officialNumber).sort((a, b) => (a ?? 0) - (b ?? 0));
     expect(numbers[0]).toBe(97);
@@ -59,7 +60,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     expect(getExcommunicationsByPeriod(3, true)).toHaveLength(8);
   });
 
-  it('5 人局開局設置：粉紅玩家、0/1/2/3/4 起始金錢、5 人適應板塊、第 5 特殊高塔與 30 個特殊標記', () => {
+  it('5 人局開局設置：粉紅玩家、0/1/2/3/4 起始金錢、5 人適應板塊、第 5 特殊高塔與 30 個特殊代幣', () => {
     const state = createInitialState({
       playerIds: ['0', '1', '2', '3', '4'],
       settings: { useHousesOfRenaissance: true },
@@ -72,11 +73,19 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     expect(state.turnOrder.map((id) => state.players[id].resources.coin)).toEqual([0, 1, 2, 3, 4]);
     expect(state.players['0'].resources.wood).toBe(0);
     expect(state.players['0'].resources.stone).toBe(0);
-    expect(state.players['0'].resources.servant).toBe(0);
+    expect(state.players['0'].resources.servant).toBe(3);
     expect(state.specialTower).toHaveLength(4);
     expect(state.specialTokenDeck).toHaveLength(30);
     expect(state.adaptationTile?.mode).toBe('5_players');
     expect(state.adaptationTile?.floorValues).toEqual([1, 2, 4, 6]);
+    // 抽出來決定適應板塊起始高塔的特殊卡不應出現在本局特殊高塔牌庫中
+    const allSpecialDeckIds = [
+      ...(state.specialDeck?.[1] ?? []),
+      ...(state.specialDeck?.[2] ?? []),
+      ...(state.specialDeck?.[3] ?? []),
+    ];
+    expect(state.adaptationTile?.initialCardId).toBeDefined();
+    expect(allSpecialDeckIds).not.toContain(state.adaptationTile?.initialCardId);
     expect(state.phase).toBe('SETUP_DRAFT');
     expect(state.setupDraft?.stage).toBe('BONUS_TILE');
     expect(state.setupDraft?.availableBonusTileIds).toHaveLength(5);
@@ -137,12 +146,17 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
       rng,
     });
 
-    // 1. 反向順位挑選個人獎勵板塊
+    // 1. 反向順位挑選個人獎勵板塊（同時測試翻面選擇基礎面）
+    let firstPicked = true;
     while (state.setupDraft?.stage === 'BONUS_TILE') {
       const pid = state.setupDraft.bonusTileOrder[state.setupDraft.bonusTileTurnIndex];
       const tileId = state.setupDraft.availableBonusTileIds[0];
-      const res = selectPersonalBonusTile(state, pid, tileId);
+      const res = selectPersonalBonusTile(state, pid, tileId, firstPicked ? 'basic' : 'advanced');
       expect(res.ok).toBe(true);
+      if (firstPicked) {
+        expect(res.state.players[pid].personalBonusTileSide).toBe('basic');
+        firstPicked = false;
+      }
       state = res.state;
     }
 
@@ -195,7 +209,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     expect(state.specialTower?.every((f) => f.cardId !== null)).toBe(true);
   });
 
-  it('playerView 防作弊：他家與觀戰者看不到特殊標記正面內容與牌庫順序', () => {
+  it('playerView 防作弊：他家與觀戰者看不到特殊代幣正面內容與牌庫順序', () => {
     const state = createInitialState({
       playerIds: ['0', '1'],
       settings: { useHousesOfRenaissance: true },
@@ -214,7 +228,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     expect(viewSpec.players['1'].specialTokens).toEqual(['__hidden__']);
   });
 
-  it('第 5 座特殊高塔、6 選 1 議會特權、特殊標記自由兌換與新絕罰（ex_hor_1/2/3）', () => {
+  it('第 5 座特殊高塔、6 選 1 議會特權、特殊代幣自由兌換與新絕罰（ex_hor_1/2/3）', () => {
     const rng = makeSeededRng(99);
     let state = createInitialState({
       playerIds: ['0', '1'],
@@ -227,7 +241,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     state.dice = { black: 6, white: 5, orange: 4 };
     state.players['0'].resources = { wood: 5, stone: 5, servant: 5, coin: 15, vp: 0, military: 10, faith: 0 };
 
-    // 進入第 5 塔 3 樓拿特殊卡，獲得 3F 獎勵 +1 特殊標記
+    // 進入第 5 塔 3 樓拿特殊卡，獲得 3F 獎勵 +1 特殊代幣
     const take3F = placeWorker(state, '0', {
       workerColor: 'black',
       target: { type: 'tower', color: 'special', floor: 3 },
@@ -236,7 +250,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     expect(take3F.ok).toBe(true);
     expect((take3F.state.players['0'].specialTokens?.length ?? 0)).toBeGreaterThanOrEqual(1);
 
-    // 兌換特殊標記（免費自由行動）
+    // 兌換特殊代幣（免費自由行動）
     const sRedeem = take3F.state;
     sRedeem.pendingActions = [];
     sRedeem.currentPlayerIndex = 0;
@@ -247,7 +261,7 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     expect(redeemed.state.players['0'].resources.coin).toBe(coinsBefore + 3);
     expect(redeemed.state.players['0'].specialTokens).toHaveLength(2);
 
-    // 兌換行動型特殊標記：收成 3（st_13）與 0 點領地塔（st_27）
+    // 兌換行動型特殊代幣：收成 3（st_13）與 0 點領地塔（st_27）
     const redeemedHarv = redeemSpecialToken(redeemed.state, '0', 0, 0, rng);
     expect(redeemedHarv.ok).toBe(true);
     expect(redeemedHarv.state.pendingActions[0]?.type).toBe('BONUS_HARVEST');
@@ -445,5 +459,193 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     const bramRes = resolveHorPendingAction(sBram, '0', { mode: 'harvest' }, rng);
     expect(bramRes.ok).toBe(true);
     expect(bramRes.state.pendingActions[0]?.type).toBe('BONUS_HARVEST');
+  });
+
+  it('補齊其餘 5 片家族板塊測試：亞拉岡、馬拉泰斯塔、斯福爾扎、奧爾西尼四階段、德拉羅維雷與貢扎加自動輪末觸發', () => {
+    const rng = makeSeededRng(123);
+    let state = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    state.setupDraft = undefined;
+    state = startRound(state, rng);
+    state.dice = { black: 6, white: 5, orange: 4 };
+
+    // 1. 亞拉岡：拿取啟動值 >= 2 的領地卡時立刻觸發點數-1 收成
+    state.players['0'].familyTileId = 'aragonesi';
+    state.players['0'].resources = { wood: 0, stone: 0, servant: 5, coin: 10, vp: 0, military: 10, faith: 0 };
+    state.towers.territory[0].cardId = 't1_2'; // 領地卡啟動值 2 → 觸發點數 1 收成（含個人板塊收成）
+    const araRes = placeWorker(state, '0', {
+      workerColor: 'black',
+      target: { type: 'tower', color: 'territory', floor: 1 },
+      servantsSpent: 0,
+    }, rng);
+    expect(araRes.ok).toBe(true);
+    expect(araRes.state.actionLog.some((l) => l.message.includes('亞拉岡'))).toBe(true);
+
+    // 2. 馬拉泰斯塔：拿取消耗軍事的投資卡只驗門檻不扣軍事
+    let sMal = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sMal.setupDraft = undefined;
+    sMal = startRound(sMal, rng);
+    sMal.dice = { black: 6, white: 5, orange: 4 };
+    sMal.players['0'].familyTileId = 'malatesta';
+    sMal.players['0'].resources = { wood: 0, stone: 0, servant: 3, coin: 10, vp: 0, military: 10, faith: 0 };
+    sMal.towers.venture[0].cardId = 'sv_139'; // 需 5 軍事消耗 5 軍事
+    const malRes = placeWorker(sMal, '0', {
+      workerColor: 'black',
+      target: { type: 'tower', color: 'venture', floor: 1 },
+      servantsSpent: 0,
+      ventureCostChoice: 'military',
+    }, rng);
+    expect(malRes.ok).toBe(true);
+    expect(malRes.state.players['0'].resources.military).toBe(10);
+
+    // 3. 奧爾西尼：湊齊第 1～4 組四色發展卡依序領獎（抽 2 領袖 / 免費打領袖 / +10 VP / +15 VP）
+    let sOrs = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sOrs.setupDraft = undefined;
+    sOrs = startRound(sOrs, rng);
+    sOrs.dice = { black: 6, white: 5, orange: 4 };
+    sOrs.remainingLeaderDeck = ['ldr_hor_pietro_bembo', 'ldr_hor_paracelso', 'ldr_hor_bramante'];
+    sOrs.players['0'].familyTileId = 'orsini';
+    sOrs.players['0'].cards = {
+      territory: ['t1_1'],
+      character: ['c1_1'],
+      building: ['b1_1'],
+      venture: [],
+    };
+    sOrs.players['0'].resources = { wood: 5, stone: 5, servant: 5, coin: 15, vp: 0, military: 10, faith: 0 };
+    sOrs.towers.venture[0].cardId = 'v1_1';
+    const ors1 = placeWorker(sOrs, '0', {
+      workerColor: 'black',
+      target: { type: 'tower', color: 'venture', floor: 1 },
+      servantsSpent: 0,
+    }, rng);
+    expect(ors1.ok).toBe(true);
+    expect(ors1.state.players['0'].orsiniSetsClaimed).toBe(1);
+    expect(ors1.state.players['0'].leaders).toHaveLength(2);
+
+    // 4. 德拉羅維雷：信仰軌抵達 5 / 10 / 15 格自動領取特殊信仰板塊（抽 2 領袖、免費打 1 領袖、+10 VP）
+    let sDr = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sDr.setupDraft = undefined;
+    sDr = startRound(sDr, rng);
+    sDr.players['0'].familyTileId = 'della_rovere';
+    sDr.specialFaithTiles = [
+      { step: 5, claimedByPlayerId: null, reward: { resources: { wood: 1, stone: 1, coin: 1, servant: 1, military: 1 }, drawLeaders: 2 } },
+      { step: 10, claimedByPlayerId: null, reward: { resources: { wood: 1, stone: 1, coin: 2, servant: 1, military: 1 }, freePlayLeader: true } },
+      { step: 15, claimedByPlayerId: null, reward: { resources: { vp: 10 } } },
+    ];
+    sDr.remainingLeaderDeck = ['ldr_hor_pietro_bembo', 'ldr_hor_paracelso'];
+    sDr.players['0'].resources.faith = 4;
+    sDr.players['0'].specialTokens = ['st_03']; // +1 信仰 → 達第 5 格
+    const dr5 = redeemSpecialToken(sDr, '0', 0, 0, rng);
+    expect(dr5.ok).toBe(true);
+    expect(dr5.state.specialFaithTiles?.[0].claimedByPlayerId).toBe('0');
+    expect(dr5.state.players['0'].leaders).toHaveLength(2);
+
+    // 5. 貢扎加：當最後 1 枚棋子放完進入輪末，若有 >= 7 僕人會自動觸發 GONZAGA_ROUND_END_TAKE
+    let sGon = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sGon.setupDraft = undefined;
+    sGon = startRound(sGon, rng);
+    sGon.dice = { black: 6, white: 5, orange: 4 };
+    sGon.players['0'].familyTileId = 'gonzaga';
+    sGon.players['0'].resources.servant = 7;
+    sGon.players['0'].availableWorkers = ['black'];
+    sGon.players['1'].availableWorkers = [];
+    const gonAuto = placeWorker(sGon, '0', {
+      workerColor: 'black',
+      target: { type: 'market', slotIndex: 0 },
+      servantsSpent: 0,
+    }, rng);
+    expect(gonAuto.ok).toBe(true);
+    expect(gonAuto.state.pendingActions[0]?.type).toBe('GONZAGA_ROUND_END_TAKE');
+  });
+
+  it('新機制驗證：#127 忽略單一資源條件、#141 雙費擇一支付、事後鑲嵌代幣與二選一彈窗', () => {
+    const rng = makeSeededRng(202);
+    let state = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    state.setupDraft = undefined;
+    state = startRound(state, rng);
+    state.dice = { black: 6, white: 5, orange: 4 };
+
+    // 1. #127 王室特使：多資源條件缺其中 1 項時可忽略通過
+    state.players['0'].resources = { wood: 4, stone: 0, servant: 3, coin: 10, vp: 0, military: 0, faith: 0 };
+    expect(
+      checkLeaderRequirement(
+        state.players['0'],
+        { kind: 'resources', resources: { wood: 4, stone: 4 } },
+        0
+      )
+    ).toBe(false);
+    expect(
+      checkLeaderRequirement(
+        state.players['0'],
+        { kind: 'resources', resources: { wood: 4, stone: 4 } },
+        1
+      )
+    ).toBe(true);
+
+    // 2. #141 雙費擇一：0 資源但用 5 顆自選特殊代幣購買成功
+    state.players['0'].resources = { wood: 0, stone: 0, servant: 3, coin: 0, vp: 0, military: 0, faith: 0 };
+    state.players['0'].specialTokens = ['st_09', 'st_23', 'st_01', 'st_02', 'st_03', 'st_04'];
+    state.specialTower![0].cardId = 'sv_141';
+    const buy141 = placeWorker(state, '0', {
+      workerColor: 'black',
+      target: { type: 'tower', color: 'special', floor: 1 },
+      servantsSpent: 0,
+      specialTokenCostChoice: 'tokens',
+      selectedSpecialTokenIndices: [0, 2, 3, 4, 5],
+    }, rng);
+    expect(buy141.ok).toBe(true);
+    expect(buy141.state.players['0'].cards.venture).toContain('sv_141');
+    // 應精準留下原本索引 1 的 st_23
+    expect(buy141.state.players['0'].specialTokens).toEqual(['st_23']);
+
+    // 3. 事後鑲嵌代幣（slotSpecialTokenToCard）與二選一代幣觸發 SLOTTED_TOKEN_CHOICE
+    const sSlot = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sSlot.setupDraft = undefined;
+    const rSlot = startRound(sSlot, rng);
+    rSlot.dice = { black: 6, white: 5, orange: 4 };
+    rSlot.players['0'].cards.character = ['sc_128'];
+    rSlot.players['0'].specialTokens = ['st_09']; // 1 木或 1 石二選一
+    const slotted = slotSpecialTokenToCard(rSlot, '0', 'sc_128', 0);
+    expect(slotted.ok).toBe(true);
+    expect(slotted.state.players['0'].slottedSpecialTokens?.['sc_128']).toBe('st_09');
+
+    // 進入市集觸發 #128 鑲嵌的二選一代幣 → 應推入 SLOTTED_TOKEN_CHOICE 彈窗
+    const marketRes = placeWorker(slotted.state, '0', {
+      workerColor: 'black',
+      target: { type: 'market', slotIndex: 0 },
+      servantsSpent: 0,
+    }, rng);
+    expect(marketRes.ok).toBe(true);
+    expect(marketRes.state.pendingActions[0]?.type).toBe('SLOTTED_TOKEN_CHOICE');
+    const chosenRes = resolveHorPendingAction(marketRes.state, '0', { choiceIndex: 1 }, rng);
+    expect(chosenRes.ok).toBe(true);
+    expect(chosenRes.state.players['0'].resources.stone).toBe(1);
   });
 });

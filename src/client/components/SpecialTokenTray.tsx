@@ -45,6 +45,8 @@ const SpecialTokenEffectVisual: React.FC<{ effect: SpecialTokenEffect }> = ({
 interface SpecialTokenTrayProps {
   tokenIds: string[];
   canRedeem: boolean;
+  unslottedCards?: { cardId: string; cardName: string }[];
+  onSlotToCard?: (cardId: string, tokenIndex: number) => void;
   onRedeem: (tokenIndex: number, choiceIndex?: number) => void;
   onClose: () => void;
 }
@@ -52,6 +54,8 @@ interface SpecialTokenTrayProps {
 export const SpecialTokenTray: React.FC<SpecialTokenTrayProps> = ({
   tokenIds,
   canRedeem,
+  unslottedCards = [],
+  onSlotToCard,
   onRedeem,
   onClose,
 }) => {
@@ -67,7 +71,7 @@ export const SpecialTokenTray: React.FC<SpecialTokenTrayProps> = ({
               <SpecialTokenIcon size={22} count={tokenIds.length} />
               <div>
                 <h3 className="text-sm font-black text-[#2b170a]">
-                  我的特殊標記（私密）
+                  我的特殊代幣（私密）
                 </h3>
                 <p className="text-[11px] text-[#634121]">
                   輪到自己回合時可隨時棄置兌換獎勵，遊戲結束時標記本身不計分
@@ -78,15 +82,23 @@ export const SpecialTokenTray: React.FC<SpecialTokenTrayProps> = ({
               type="button"
               onClick={onClose}
               className="p-1 rounded-md text-[#5c3c1b] hover:bg-[#e8d5b0]"
-              aria-label="關閉特殊標記面板"
+              aria-label="關閉特殊代幣面板"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
+          {unslottedCards.length > 0 && tokenIds.length > 0 && (
+            <div className="mb-2.5 rounded-lg border border-amber-500/80 bg-amber-100/80 px-2.5 py-1.5 text-[11px] font-bold text-amber-950">
+              尚有卡片待置入代幣：
+              {unslottedCards.map((c) => `「${c.cardName}」`).join('、')}
+              ，可點選下方「鑲嵌」
+            </div>
+          )}
+
           {tokenIds.length === 0 ? (
             <div className="text-xs text-center text-[#78552d] py-4">
-              目前尚未持有特殊標記
+              目前尚未持有特殊代幣
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -104,35 +116,48 @@ export const SpecialTokenTray: React.FC<SpecialTokenTrayProps> = ({
                         {def.description}
                       </span>
                     </div>
-                    {def.effect.kind === 'choice_resources' ? (
-                      <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
+                      {unslottedCards.length > 0 && onSlotToCard && (
+                        <button
+                          type="button"
+                          disabled={!canRedeem}
+                          onClick={() => onSlotToCard(unslottedCards[0].cardId, idx)}
+                          title={`將此代幣鑲嵌至「${unslottedCards[0].cardName}」`}
+                          className="px-2 py-1 rounded bg-indigo-700 hover:bg-indigo-600 disabled:opacity-40 text-white text-[11px] font-black"
+                        >
+                          鑲嵌
+                        </button>
+                      )}
+                      {def.effect.kind === 'choice_resources' ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!canRedeem}
+                            onClick={() => onRedeem(idx, 0)}
+                            className="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-black"
+                          >
+                            選左
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canRedeem}
+                            onClick={() => onRedeem(idx, 1)}
+                            className="px-2 py-1 rounded bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-[11px] font-black"
+                          >
+                            選右
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
                           disabled={!canRedeem}
                           onClick={() => onRedeem(idx, 0)}
-                          className="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-black"
+                          className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-black"
                         >
-                          選左
+                          兌換
                         </button>
-                        <button
-                          type="button"
-                          disabled={!canRedeem}
-                          onClick={() => onRedeem(idx, 1)}
-                          className="px-2 py-1 rounded bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white text-[11px] font-black"
-                        >
-                          選右
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canRedeem}
-                        onClick={() => onRedeem(idx, 0)}
-                        className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-black shrink-0"
-                      >
-                        兌換
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })}
