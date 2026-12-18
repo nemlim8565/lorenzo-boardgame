@@ -24,15 +24,18 @@ import {
   resolveFreePlayLeader,
   resolveGonzagaRoundEndTake,
   resolveHorPendingAction,
+  resolveOpponentResponse,
   resolveVaticanDecision,
   selectPersonalBonusTile,
   setLobbyAdvancedRules,
   setLobbyHousesOfRenaissance,
+  setLobbyPazziOptions,
   slotSpecialTokenToCard,
   startMatchFromLobby,
   undoMainAction,
   unregisterBotSeat,
   updatePlayerName,
+  useDellaScalaExchange,
   useEsteExchange,
 } from '../engine/reducers';
 import type {
@@ -44,6 +47,9 @@ import type {
   FloorNumber,
   GameState,
   LeaderDeckMode,
+  OpponentResponseChoice,
+  PazziDeckSetupMode,
+  Period,
 } from '../engine/types';
 import type { BonusTowerSelection } from '../engine/validators';
 
@@ -61,6 +67,9 @@ export const LorenzoGame: Game<GameState> = {
       playerNames?: Record<string, string>;
       useAdvancedRules?: boolean;
       useHousesOfRenaissance?: boolean;
+      usePazziConspiracy?: boolean;
+      useKickstarterCards?: boolean;
+      pazziDeckSetupMode?: PazziDeckSetupMode;
       leaderDeckMode?: LeaderDeckMode;
       startInLobby?: boolean;
       randomizeTurnOrder?: boolean;
@@ -79,6 +88,9 @@ export const LorenzoGame: Game<GameState> = {
         useHousesOfRenaissance: Boolean(
           setupData?.useHousesOfRenaissance || ctx.numPlayers === 5
         ),
+        usePazziConspiracy: Boolean(setupData?.usePazziConspiracy),
+        useKickstarterCards: Boolean(setupData?.useKickstarterCards),
+        pazziDeckSetupMode: setupData?.pazziDeckSetupMode,
         leaderDeckMode: setupData?.leaderDeckMode,
       },
       startInLobby: Boolean(setupData?.startInLobby),
@@ -639,6 +651,51 @@ export const LorenzoGame: Game<GameState> = {
       client: false,
       move: ({ G, playerID }, cardId: string, tokenIndex: number) => {
         const result = slotSpecialTokenToCard(G, playerID, cardId, tokenIndex);
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    setLobbyPazziOptions: {
+      client: false,
+      move: (
+        { G, playerID, random },
+        options: {
+          usePazziConspiracy?: boolean;
+          useKickstarterCards?: boolean;
+          pazziDeckSetupMode?: PazziDeckSetupMode;
+          customSelectedCardIds?: Record<CardColor, Record<Period, string[]>>;
+        }
+      ) => {
+        const result = setLobbyPazziOptions(
+          G,
+          playerID,
+          options,
+          () => random.Number()
+        );
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    useDellaScalaExchange: {
+      client: false,
+      move: ({ G, playerID }) => {
+        const result = useDellaScalaExchange(G, playerID);
+        if (!result.ok) return INVALID_MOVE;
+        return result.state;
+      },
+    },
+
+    resolveOpponentResponse: {
+      client: false,
+      move: ({ G, playerID, random }, choice: OpponentResponseChoice) => {
+        const result = resolveOpponentResponse(
+          G,
+          playerID,
+          choice,
+          () => random.Number()
+        );
         if (!result.ok) return INVALID_MOVE;
         return result.state;
       },

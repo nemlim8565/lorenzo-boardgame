@@ -78,6 +78,7 @@ interface PersonalBoardProps {
   onToggleLeaderTray?: () => void;
   onOpenSpecialTokens?: () => void;
   onUseEsteExchange?: () => void;
+  onUseDellaScalaExchange?: () => void;
   onEndTurnAfterMain?: () => void;
   endTurnReminder?: boolean;
   onSelectWorker: (color: DieColor) => void;
@@ -172,6 +173,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   onToggleLeaderTray,
   onOpenSpecialTokens,
   onUseEsteExchange,
+  onUseDellaScalaExchange,
   onEndTurnAfterMain,
   endTurnReminder = false,
   onSelectWorker,
@@ -732,6 +734,9 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
               density={density}
               isMyTurn={isMyActionTurn}
               onUseEsteExchange={!readOnly ? onUseEsteExchange : undefined}
+              onUseDellaScalaExchange={
+                !readOnly ? onUseDellaScalaExchange : undefined
+              }
             />
           )}
 

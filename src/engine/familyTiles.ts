@@ -1,4 +1,8 @@
-import type { FamilyTileId, SpecialFaithTileState } from './types';
+import type {
+  FamilyTileId,
+  SpecialFaithTileState,
+  ViscontiTokenState,
+} from './types';
 
 export interface FamilyTileDefinition {
   id: FamilyTileId;
@@ -8,6 +12,7 @@ export interface FamilyTileDefinition {
   secondaryColor: string;
   summary: string;
   description: string;
+  isPazzi?: boolean;
 }
 
 // 《文藝復興家族》10 片家族板塊（對應規則書第 20 頁）
@@ -114,8 +119,43 @@ export const FAMILY_TILES: FamilyTileDefinition[] = [
   },
 ];
 
+// 《帕齊陰謀》2 片新家族板塊（對齊規則書第 24 頁與 pazzi_conspiracy_values.md §二）
+export const PAZZI_FAMILY_TILES: FamilyTileDefinition[] = [
+  {
+    id: 'della_scala',
+    name: '德拉·斯卡拉',
+    originalName: 'Della Scala',
+    accentColor: '#B91C1C',
+    secondaryColor: '#FBBF24',
+    summary: '議會特權禁選信仰但額外 +1 信；隨時 1 信換 1 金 1 僕 1 軍',
+    description:
+      '每當你獲得議會特權時，可任選信仰點數以外的獎勵並額外獲得 1 點信仰點數，此外你的回合中隨時可將 1 點信仰點數兌換為 1 金錢、1 僕人與 1 點軍事點數，次數不限',
+    isPazzi: true,
+  },
+  {
+    id: 'visconti',
+    name: '維斯孔蒂',
+    originalName: 'Visconti',
+    accentColor: '#0284C7',
+    secondaryColor: '#E2E8F0',
+    summary: '開局公開 2 張領袖＋5 枚代幣，每次打領袖累進觸發所有已啟動代幣',
+    description:
+      '家族拍賣前先抽 2 張領袖卡正面朝上放於此板塊旁，標得此板塊的玩家獲得這 2 張領袖卡與 5 枚維斯孔蒂代幣，每當你打出 1 張領袖卡時自選啟動 1 枚代幣並領取所有已啟動代幣的獎勵（第 6 張起全數觸發）',
+    isPazzi: true,
+  },
+];
+
+export const ALL_FAMILY_TILES: FamilyTileDefinition[] = [
+  ...FAMILY_TILES,
+  ...PAZZI_FAMILY_TILES,
+];
+
+export function getFamilyTilePool(includePazzi = false): FamilyTileDefinition[] {
+  return includePazzi ? ALL_FAMILY_TILES : FAMILY_TILES;
+}
+
 export const FAMILY_TILE_BY_ID: Record<FamilyTileId, FamilyTileDefinition> =
-  Object.fromEntries(FAMILY_TILES.map((t) => [t.id, t])) as Record<
+  Object.fromEntries(ALL_FAMILY_TILES.map((t) => [t.id, t])) as Record<
     FamilyTileId,
     FamilyTileDefinition
   >;
@@ -149,6 +189,21 @@ export function createDellaRovereFaithTiles(): SpecialFaithTileState[] {
       step: 15,
       claimedByPlayerId: null,
       reward: { resources: { vp: 10 } },
+    },
+  ];
+}
+
+// 維斯孔蒂 5 枚官方代幣（對齊規則書第 21 頁與 pazzi_conspiracy_values.md §二）
+export function createViscontiTokens(): ViscontiTokenState[] {
+  return [
+    { id: 'visconti_coins', activated: false, reward: { coin: 2 } },
+    { id: 'visconti_wood_vp', activated: false, reward: { wood: 1, vp: 1 } },
+    { id: 'visconti_stone_vp', activated: false, reward: { stone: 1, vp: 1 } },
+    { id: 'visconti_faith', activated: false, reward: { faith: 1 } },
+    {
+      id: 'visconti_mil_serv',
+      activated: false,
+      reward: { military: 1, servant: 1 },
     },
   ];
 }

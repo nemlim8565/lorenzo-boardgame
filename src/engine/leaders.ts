@@ -1,4 +1,5 @@
 import { HOR_LEADERS } from './leadersHor';
+import { PAZZI_LEADERS } from './leadersPazzi';
 import type {
   CardColor,
   LeaderDeckMode,
@@ -212,14 +213,27 @@ export const ALL_LEADERS_COMBINED: LeaderDefinition[] = [
   ...HOR_LEADERS,
 ];
 
+export const ALL_LEADERS_WITH_PAZZI: LeaderDefinition[] = [
+  ...ALL_LEADERS,
+  ...HOR_LEADERS,
+  ...PAZZI_LEADERS,
+];
+
 export const LEADER_BY_ID: Record<string, LeaderDefinition> = Object.fromEntries(
-  ALL_LEADERS_COMBINED.map((l) => [l.id, l])
+  ALL_LEADERS_WITH_PAZZI.map((l) => [l.id, l])
 );
 
-export function getLeaderPool(mode: LeaderDeckMode = 'base'): LeaderDefinition[] {
-  if (mode === 'hor') return HOR_LEADERS;
-  if (mode === 'mixed') return ALL_LEADERS_COMBINED;
-  return ALL_LEADERS;
+export function getLeaderPool(
+  mode: LeaderDeckMode = 'base',
+  includePazzi = false
+): LeaderDefinition[] {
+  const base =
+    mode === 'hor'
+      ? HOR_LEADERS
+      : mode === 'mixed'
+        ? ALL_LEADERS_COMBINED
+        : ALL_LEADERS;
+  return includePazzi ? [...base, ...PAZZI_LEADERS] : base;
 }
 
 export function getLeaderById(leaderId: string): LeaderDefinition | undefined {
@@ -320,6 +334,10 @@ export function checkLeaderRequirement(
       return ignoreOneCount > 0 || player.cards[req.color].length <= req.max;
     case 'special_token_count':
       return ignoreOneCount > 0 || (player.specialTokens?.length ?? 0) >= req.count;
+    case 'played_leader_count': {
+      const playedCount = player.leaders.filter((l) => l.status === 'played').length;
+      return ignoreOneCount > 0 || playedCount >= req.count;
+    }
     case 'combined': {
       if (ignoreOneCount <= 0) {
         return req.items.every((item) => checkLeaderRequirement(player, item, 0));

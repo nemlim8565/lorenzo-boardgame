@@ -537,7 +537,18 @@ export function chooseBestCouncilPrivileges(
   count: number,
   mustBeDifferent: boolean
 ): { choices: CouncilPrivilegeOptionId[]; totalEvp: number } {
-  const scored = COUNCIL_PRIVILEGE_ORDER.map((id) => {
+  const allowedIds: CouncilPrivilegeOptionId[] = [
+    ...COUNCIL_PRIVILEGE_ORDER.filter(
+      (id) => !(id === 'faith' && ctx.player.familyTileId === 'della_scala')
+    ),
+    ...(ctx.state.settings.useHousesOfRenaissance
+      ? (['special_token'] as CouncilPrivilegeOptionId[])
+      : []),
+  ];
+  const scored = allowedIds.map((id) => {
+    if (id === 'special_token') {
+      return { id, evp: 2.2 };
+    }
     const opt = COUNCIL_PRIVILEGE_OPTIONS[id];
     const effectiveGain = applyResourceGainPenalties(
       ctx.state,
@@ -1798,7 +1809,8 @@ export function estimateLeaderFeasibility(
     case 'max_combined_resources':
     case 'max_card_count':
     case 'total_cards':
-    case 'special_token_count': {
+    case 'special_token_count':
+    case 'played_leader_count': {
       return 0.55;
     }
 

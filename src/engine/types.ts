@@ -16,6 +16,7 @@ export type Period = 1 | 2 | 3;
 export type RoundNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type FloorNumber = 1 | 2 | 3 | 4;
 export type LeaderDeckMode = 'base' | 'hor' | 'mixed';
+export type PazziDeckSetupMode = 'random' | 'open_preview' | 'custom';
 
 export type BotDifficulty = 'easy' | 'standard' | 'hard';
 
@@ -46,6 +47,10 @@ export type ResourceBundle = Partial<Record<ResourceType, number>>;
 export interface RoomSettings {
   useAdvancedRules: boolean;          // 開啟進階獎勵板塊與領袖卡輪抽
   useHousesOfRenaissance?: boolean;   // 開啟《文藝復興家族》擴充（預設 false）
+  usePazziConspiracy?: boolean;       // 開啟《帕齊陰謀》擴充（預設 false）
+  useKickstarterCards?: boolean;      // 開啟 Kickstarter 24 張促銷發展卡（預設 false）
+  pazziDeckSetupMode?: PazziDeckSetupMode; // 帕齊／KS 牌庫組建模式：隨機／公開檢視／自訂
+  customSelectedCardIds?: Record<CardColor, Record<Period, string[]>>; // 自訂牌組（每色每時期 8 張）
   leaderDeckMode?: LeaderDeckMode;    // 擴充領袖池：base / hor / mixed（預設 mixed）
   timerMode: 'NONE' | 'TURN_BANK';    // 無計時（純累計提示）或 回合制＋時間銀行
   baseTurnSeconds: number;            // 預設 90 秒
@@ -108,6 +113,7 @@ export type LeaderRequirement =
     }
   | { kind: 'max_card_count'; color: CardColor; max: number }
   | { kind: 'special_token_count'; count: number }
+  | { kind: 'played_leader_count'; count: number }
   | { kind: 'combined'; items: LeaderRequirement[] };
 
 export type LeaderEffect =
@@ -121,6 +127,7 @@ export type LeaderEffect =
   | { kind: 'once_draw_two_tokens_keep_one' }
   | { kind: 'once_discard_token_choice_coins_or_vp'; coins: number; vp: number }
   | { kind: 'once_pay_resources_gain_resources'; cost: ResourceBundle; gain: ResourceBundle }
+  | { kind: 'once_raffaello_exchange' } // 拉斐爾：1 勝換 3 金 或 1 金換 3 勝
   // 立即觸發（打出當下）
   | { kind: 'immediate_free_play_leader' }
   // 領袖專屬行動格（打出後僅本人可放棋）
@@ -144,13 +151,18 @@ export type LeaderEffect =
   | { kind: 'perm_copy_played_leader' }
   | { kind: 'perm_on_take_card_gain'; color: CardColor; resources: ResourceBundle }
   | { kind: 'perm_immune_excommunication' }
-  | { kind: 'perm_servants_as_resources' }; // 帕拉塞爾蘇斯：僕人可代付木/石/金
+  | { kind: 'perm_servants_as_resources' } // 帕拉塞爾蘇斯：僕人可代付木/石/金
+  // 《帕齊陰謀》新領袖永久能力
+  | { kind: 'perm_servant_value_double' } // 查理八世：每花 1 僕人行動點數 +2
+  | { kind: 'perm_bonus_vp_on_any_gain'; delta: number } // 馬基維利：任何來源獲得 VP 時額外 +1 VP
+  | { kind: 'perm_extra_council_privilege'; extraCount: number }; // 薩爾維亞蒂：獲得議會特權時額外 +1 不同特權
 
 export interface LeaderDefinition {
   id: string;
   name: string;
   timing: 'once_per_round' | 'permanent' | 'action_space' | 'immediate';
   isHor?: boolean;
+  isPazzi?: boolean;
   requirement: LeaderRequirement;
   effect: LeaderEffect;
   description: string;
@@ -166,7 +178,22 @@ export type FamilyTileId =
   | 'gonzaga'
   | 'orsini'
   | 'colonna'
-  | 'della_rovere';
+  | 'della_rovere'
+  | 'della_scala'
+  | 'visconti';
+
+export type ViscontiTokenId =
+  | 'visconti_coins'
+  | 'visconti_wood_vp'
+  | 'visconti_stone_vp'
+  | 'visconti_faith'
+  | 'visconti_mil_serv';
+
+export interface ViscontiTokenState {
+  id: ViscontiTokenId;
+  activated: boolean;
+  reward: ResourceBundle;
+}
 
 export interface AuctionRow {
   rowIndex: 0 | 1 | 2 | 3 | 4 | 5;
@@ -266,6 +293,10 @@ export interface PlayerState {
   slottedSpecialTokens?: Record<string, string>;  // 置於特殊卡面之標記（公開可見、不可棄置）
   montefeltroBank?: { wood: number; stone: number };
   orsiniSetsClaimed?: number;
+  // 《帕齊陰謀》與 Kickstarter 擴充欄位
+  viscontiTokens?: ViscontiTokenState[];          // 維斯孔蒂 5 枚代幣（公開可見）
+  ks11CopiedCardIdsThisTurn?: string[];           // KS11 本回合已複製過的對手角色卡 ID
+  everExcommunicated?: boolean;                   // KS16 追蹤是否曾被絕罰
 }
 
 export interface ActionLogEntry {
@@ -302,7 +333,40 @@ export type PendingActionType =
   | 'TORQUEMADA_DISCARD_CHAR'
   | 'BRAMANTE_MODE_CHOICE'
   | 'BEATRICE_EXCHANGE_CHOICE'
-  | 'SLOTTED_TOKEN_CHOICE';
+  | 'SLOTTED_TOKEN_CHOICE'
+  // 《帕齊陰謀》與 Kickstarter 擴充連鎖
+  | 'OPPONENT_INTERACTION_WAIT'
+  | 'BORROW_OPPONENT_ACTION'
+  | 'DISCARD_OWN_CARD_FOR_VP'
+  | 'EMPTY_MARKET_OR_PRIVILEGE'
+  | 'COPY_OWN_TERRITORY_HARVEST'
+  | 'KS9_FREE_CHARACTER_FROM_BOARD'
+  | 'COPY_OPPONENT_CHAR_IMMEDIATE'
+  | 'COPY_OWN_VENTURE_IMMEDIATE'
+  | 'VISCONTI_ACTIVATE_TOKEN'
+  | 'RAFFAELLO_EXCHANGE_CHOICE';
+
+export interface OpponentResponseTask {
+  id: string;
+  sourcePlayerId: string;
+  targetPlayerId: string;
+  sourceCardId: string;
+  sourceCardName: string;
+  kind:
+    | 'DISCARD_CARD_CHOICE'
+    | 'PAY_RESOURCE_OR_VP'
+    | 'GIVE_ANY_RESOURCE_BUNDLE';
+  allowedColors?: [CardColor, CardColor];
+  resourceOption?: { resource: 'coin' | 'servant'; amount: number };
+  vpFallbackAmount?: number;
+  tributeAmount?: number;
+}
+
+export type OpponentResponseChoice =
+  | { kind: 'discard_card'; cardId: string }
+  | { kind: 'pay_resource' }
+  | { kind: 'pay_vp' }
+  | { kind: 'give_resource'; resource: 'wood' | 'stone' | 'coin' | 'servant' };
 
 export interface PendingAction {
   id: string;
@@ -330,6 +394,9 @@ export interface ActionDraft {
   productionTokenIndices?: Record<string, number[]>; // 生產轉換自選支付代幣索引（#110/#115）
   selectedSpecialTokenIndices?: number[]; // 支付特殊代幣費用時自選代幣索引
   paracelsoSubstitutions?: Partial<Record<'wood' | 'stone' | 'coin', number>>; // 帕拉塞爾蘇斯僕人代付
+  alternativeCostIndex?: number; // #168 雙資源費用擇一（0=7木, 1=7石）
+  discardCardIdForCost?: string; // KS7/KS9 棄置己方卡片作為拿取費用
+  harvestChoices?: Record<string, number>; // #147/#148/#149 收成二選一
 }
 
 export interface ActionValueBreakdown {
@@ -466,22 +533,57 @@ export type CardEffect =
   | { kind: 'perm_ignore_one_leader_requirement' }
   | { kind: 'slot_special_token_on_market' }
   | { kind: 'activate_another_card_ignore_value'; targetColor: 'building' | 'territory' | 'building_or_territory'; count?: number }
-  | { kind: 'take_discarded_base_card_free'; onlyColor?: CardColor };
+  | { kind: 'take_discarded_base_card_free'; onlyColor?: CardColor }
+  // 《帕齊陰謀》與 Kickstarter 促銷發展卡新增效果
+  | { kind: 'lose_resources'; resources: ResourceBundle; mandatory?: boolean }
+  | { kind: 'lose_all_servants'; gain?: ResourceBundle }
+  | { kind: 'choice_gain'; options: { label: string; gain: ResourceBundle }[] }
+  | { kind: 'perm_ignore_large_space_penalty'; space: 'harvest' | 'production' }
+  | { kind: 'borrow_opponent_action'; mode: 'harvest' | 'production'; baseValue: number }
+  | { kind: 'opponents_discard_card'; allowedColors: [CardColor, CardColor] }
+  | {
+      kind: 'extort_opponents';
+      costResource: 'vp' | 'military';
+      costPerOpponent: number;
+      opponentResourceOption: { resource: 'coin' | 'servant'; amount: number };
+      opponentVpFallback: number;
+    }
+  | { kind: 'discard_own_card_for_vp'; target: 'character' | 'played_leader'; vp: number }
+  | { kind: 'empty_market_or_privilege' }
+  | { kind: 'tribute_from_opponents'; amount: number }
+  | { kind: 'copy_own_territory_harvest' }
+  | { kind: 'opponents_lose_resource'; resource: ResourceType; amount: number }
+  | { kind: 'ks9_free_character_from_board' }
+  | { kind: 'copy_opponent_character_immediate'; oncePerTurnPerCard?: boolean }
+  | { kind: 'perm_double_tower_bonuses' }
+  | { kind: 'perm_on_excommunicated_gain_vp'; vp: number }
+  | { kind: 'perm_opponents_production_penalty'; delta: number }
+  | { kind: 'gain_vp_per_four_vp' }
+  | { kind: 'copy_own_venture_immediate' }
+  | { kind: 'convert_servant_to_leader'; servants: number };
 
 export type DynamicEndGameVpRule =
   | { kind: 'per_special_token'; vpPerUnit: number; maxVp: number }
   | { kind: 'per_wood_stone_pair'; vpPerUnit: number; maxVp: number }
   | { kind: 'per_servant'; vpPerUnit: number; maxVp: number }
-  | { kind: 'per_military_step'; step: number; vpPerUnit: number };
+  | { kind: 'per_military_step'; step: number; vpPerUnit: number }
+  | { kind: 'per_played_leader'; vpPerUnit: number }
+  | { kind: 'per_card_color'; color: CardColor; vpPerUnit: number }
+  | { kind: 'if_never_excommunicated'; vp: number };
 
 export interface CardDefinition {
   id: string;
-  officialNumber?: number;      // 原版實體桌遊卡號 #1～#96（擴充 #97～#144）
+  officialNumber?: number;      // 原版實體桌遊卡號 #1～#96（擴充 #97～#168）
+  ksCode?: string;              // Kickstarter 促銷卡編號（KS1～KS24）
+  source?: 'base' | 'hor' | 'pazzi' | 'ks';
   isSpecialCard?: boolean;      // 是否為第 5 座高塔特殊發展卡
   name: string;
   color: CardColor;
   period: Period;
   cost?: ResourceBundle;
+  alternativeResourceCosts?: ResourceBundle[]; // #168（7 木 或 7 石）
+  militaryPerOpponent?: number; // #163/#165/#167（每位對手 1/2/3 軍事點數）
+  discardOwnedCardColor?: CardColor; // KS7（棄 1 建築卡）/ KS9（棄 1 角色卡）
   specialTokenCost?: number;    // 以特殊代幣支付之費用數量
   specialTokenCostMode?: 'both' | 'either'; // 預設 both；either 表示可改付特殊代幣取代資源費（如 #141）
   militaryRequirement?: number; // 紫卡軍事門檻
@@ -637,6 +739,9 @@ export interface GameState {
   specialFaithTiles?: SpecialFaithTileState[];
   leaderActionSpaces?: Record<string, PlacedWorker | null>;
   leaderActionSpacesExtra?: Record<string, PlacedWorker[]>;
+  // 《帕齊陰謀》與 Kickstarter 擴充全域狀態
+  activeDeckCardIds?: string[];
+  opponentResponseQueue?: OpponentResponseTask[];
 }
 
 export interface ValidationResult {

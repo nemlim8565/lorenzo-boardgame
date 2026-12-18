@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { GameOverCeremony } from './GameOverCeremony';
 import { HarvestProductionPanel } from './HarvestProductionPanel';
+import { OpponentResponseModal } from './OpponentResponseModal';
 import { getCardById } from '../../engine/cards';
 import { getExcommunicationById } from '../../engine/excommunications';
 import { getLeaderById } from '../../engine/leaders';
@@ -27,6 +28,7 @@ import type {
   CouncilPrivilegeOptionId,
   FloorNumber,
   GameState,
+  OpponentResponseChoice,
 } from '../../engine/types';
 import {
   type BonusTowerSelection,
@@ -67,6 +69,7 @@ interface ModalsProps {
     selection: { color: CardColor; floor: FloorNumber } | null
   ) => void;
   onResolveHorPending?: (payload: Record<string, unknown>) => void;
+  onResolveOpponentResponse?: (choice: OpponentResponseChoice) => void;
   onDeclinePending: () => void;
   onUndoMainAction: () => void;
   onVaticanDecision: (supportChurch: boolean) => void;
@@ -104,6 +107,7 @@ export const Modals: React.FC<ModalsProps> = ({
   onResolveFreePlayLeader,
   onResolveGonzagaTake,
   onResolveHorPending,
+  onResolveOpponentResponse,
   onDeclinePending,
   onUndoMainAction,
   onVaticanDecision,
@@ -160,6 +164,23 @@ export const Modals: React.FC<ModalsProps> = ({
     );
   }
 
+  // 跨玩家互動回應優先渲染（讓被指定對手看到回應視窗，其他玩家看到頂部等待條）
+  if (
+    G.opponentResponseQueue &&
+    G.opponentResponseQueue.length > 0 &&
+    onResolveOpponentResponse
+  ) {
+    return (
+      <OpponentResponseModal
+        G={G}
+        myPlayerID={myPlayerID}
+        isSpectator={isSpectator}
+        onRespond={onResolveOpponentResponse}
+        onHoverCard={onHoverCard}
+      />
+    );
+  }
+
   const pending = G.pendingActions[0];
   if (!pending) return null;
 
@@ -187,6 +208,16 @@ export const Modals: React.FC<ModalsProps> = ({
     BRAMANTE_MODE_CHOICE: '布拉曼特選擇生產或收成',
     BEATRICE_EXCHANGE_CHOICE: '貝阿特麗切特殊代幣兌換',
     SLOTTED_TOKEN_CHOICE: '鑲嵌特殊代幣二選一',
+    OPPONENT_INTERACTION_WAIT: '等待對手回應互動效果',
+    BORROW_OPPONENT_ACTION: '借用對手建築／領地行動',
+    DISCARD_OWN_CARD_FOR_VP: '棄置己方卡片換取勝利點數',
+    EMPTY_MARKET_OR_PRIVILEGE: '領取空市集格獎勵或議會特權',
+    COPY_OWN_TERRITORY_HARVEST: '複製另 1 張己方領地收成',
+    KS9_FREE_CHARACTER_FROM_BOARD: '免費從圖板拿取 1 張角色卡',
+    COPY_OPPONENT_CHAR_IMMEDIATE: '複製對手角色卡立即效果',
+    COPY_OWN_VENTURE_IMMEDIATE: '複製己方投資卡立即效果',
+    VISCONTI_ACTIVATE_TOKEN: '啟動維斯孔蒂家族代幣',
+    RAFFAELLO_EXCHANGE_CHOICE: '拉斐爾金錢與勝利點數兌換',
   };
 
   // 觀戰模式下不以全屏彈窗遮擋主桌面，改以頂部輕量浮動狀態條提示目前等待對象
@@ -326,8 +357,9 @@ export const Modals: React.FC<ModalsProps> = ({
                     )
                       .filter(
                         (optId) =>
-                          optId !== 'special_token' ||
-                          Boolean(G.settings.useHousesOfRenaissance)
+                          (optId !== 'special_token' ||
+                            Boolean(G.settings.useHousesOfRenaissance)) &&
+                          (optId !== 'faith' || me?.familyTileId !== 'della_scala')
                       )
                       .map((optId) => {
                       const opt = COUNCIL_PRIVILEGE_OPTIONS[optId];
@@ -1574,6 +1606,352 @@ export const Modals: React.FC<ModalsProps> = ({
                       {getCardById(cid)?.name ?? cid}
                     </button>
                   ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // ================= 《帕齊陰謀》與 Kickstarter 單人連鎖彈窗 =================
+      if (pending.type === 'VISCONTI_ACTIVATE_TOKEN') {
+        const inactive = (me.viscontiTokens ?? []).filter((t) => !t.activated);
+        const labelMap: Record<string, string> = {
+          visconti_coins: '2 金錢',
+          visconti_wood_vp: '1 木頭 ＋ 1 勝利點數',
+          visconti_stone_vp: '1 石頭 ＋ 1 勝利點數',
+          visconti_faith: '1 信仰點數',
+          visconti_mil_serv: '1 軍事點數 ＋ 1 僕人',
+        };
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#0c4a6e]">
+                  維斯孔蒂家族：選擇啟動 1 枚代幣（同時再次觸發所有已啟動代幣）
+                </h3>
+                <div className="space-y-1.5">
+                  {inactive.map((tok) => (
+                    <button
+                      key={tok.id}
+                      type="button"
+                      onClick={() => onResolveHorPending({ tokenId: tok.id })}
+                      className="w-full p-2.5 rounded-xl border-2 border-sky-500 bg-sky-50 hover:bg-sky-100 text-left text-xs font-black text-sky-950 transition"
+                    >
+                      啟動：{labelMap[tok.id] ?? tok.id}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'RAFFAELLO_EXCHANGE_CHOICE') {
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-sm w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 text-center">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    拉斐爾·桑齊奧：選擇兌換方案
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      G.canUndoMainAction ? onUndoMainAction() : onDeclinePending()
+                    }
+                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
+                  >
+                    取消
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={me.resources.vp < 1}
+                    onClick={() => onResolveHorPending({ mode: 'vp_to_coins' })}
+                    className="py-3 px-2 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] disabled:opacity-40 text-xs font-black text-[#2b170a]"
+                  >
+                    1 勝利點數 → 3 金錢
+                  </button>
+                  <button
+                    type="button"
+                    disabled={me.resources.coin < 1}
+                    onClick={() => onResolveHorPending({ mode: 'coin_to_vp' })}
+                    className="py-3 px-2 rounded-xl border-2 border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] disabled:opacity-40 text-xs font-black text-[#2b170a]"
+                  >
+                    1 金錢 → 3 勝利點數
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'BORROW_OPPONENT_ACTION') {
+        const mode = pending.payload.mode === 'harvest' ? 'harvest' : 'production';
+        const baseValue = Number(pending.payload.baseValue ?? 2);
+        const opponents = G.turnOrder
+          .filter((pid) => pid !== myPlayerID)
+          .map((pid) => G.players[pid])
+          .filter((opp) =>
+            mode === 'production'
+              ? opp.cards.building.length > 0
+              : opp.cards.territory.length > 0
+          );
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  選擇要借用的對手（點數 {baseValue} {mode === 'production' ? '生產' : '收成'}）
+                </h3>
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {opponents.map((opp) => {
+                    const cardIds =
+                      mode === 'production'
+                        ? opp.cards.building
+                        : opp.cards.territory;
+                    return (
+                      <button
+                        key={opp.id}
+                        type="button"
+                        onClick={() =>
+                          onResolveHorPending({
+                            targetPlayerId: opp.id,
+                            servantsSpent: 0,
+                          })
+                        }
+                        className="w-full p-2.5 rounded-xl border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left space-y-1"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {opp.name}（{cardIds.length} 張{mode === 'production' ? '建築' : '領地'}）
+                        </div>
+                        <div className="text-[11px] text-[#5c3c1b] font-bold">
+                          {cardIds
+                            .map((cid) => {
+                              const c = getCardById(cid);
+                              return c ? `${c.name}(${c.activationValue ?? '-'})` : cid;
+                            })
+                            .join('、')}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'DISCARD_OWN_CARD_FOR_VP') {
+        const targetKind = pending.payload.target as 'character' | 'played_leader';
+        const vpGain = Number(pending.payload.vp ?? 6);
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2b170a]">
+                    選擇棄置 1 張{targetKind === 'character' ? '角色卡' : '已打出領袖'}以獲得 {vpGain} 勝利點數
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ skip: true })}
+                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
+                  >
+                    不棄置
+                  </button>
+                </div>
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {targetKind === 'character'
+                    ? me.cards.character.map((cid) => (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => onResolveHorPending({ cardId: cid })}
+                          className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
+                        >
+                          {getCardById(cid)?.name ?? cid}
+                        </button>
+                      ))
+                    : me.leaders
+                        .filter((l) => l.status === 'played')
+                        .map((l) => (
+                          <button
+                            key={l.leaderId}
+                            type="button"
+                            onClick={() => onResolveHorPending({ leaderId: l.leaderId })}
+                            className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
+                          >
+                            {getLeaderById(l.leaderId)?.name ?? l.leaderId}
+                          </button>
+                        ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'EMPTY_MARKET_OR_PRIVILEGE') {
+        const maxSlots = G.turnOrder.length >= 4 ? 4 : 2;
+        const marketLabels = [
+          '市集 1：+5 金錢',
+          '市集 2：+5 僕人',
+          '市集 3：+3 軍事、+2 金錢',
+          '市集 4：+2 不同議會特權',
+        ];
+        const emptyIndices = Array.from({ length: maxSlots }, (_, i) => i).filter(
+          (i) => G.boardSpaces.market[i] === null
+        );
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  黑市商行：領取空市集格獎勵 或 1 個議會特權
+                </h3>
+                <div className="space-y-1.5">
+                  {emptyIndices.map((idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => onResolveHorPending({ choice: `market_${idx}` })}
+                      className="w-full p-2.5 rounded-xl border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-black text-[#2b170a]"
+                    >
+                      {marketLabels[idx]}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => onResolveHorPending({ choice: 'privilege' })}
+                    className="w-full p-2.5 rounded-xl border-2 border-[#7c2d12] bg-[#fef3c7] hover:bg-[#fde68a] text-left text-xs font-black text-[#7c2d12]"
+                  >
+                    改領 1 個議會特權
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (
+        pending.type === 'COPY_OWN_TERRITORY_HARVEST' ||
+        pending.type === 'COPY_OPPONENT_CHAR_IMMEDIATE' ||
+        pending.type === 'COPY_OWN_VENTURE_IMMEDIATE'
+      ) {
+        let title = '選擇要複製的卡片';
+        let cardIds: string[] = [];
+        if (pending.type === 'COPY_OWN_TERRITORY_HARVEST') {
+          title = '雙生莊園：選擇複製另 1 張己方領地卡收成效果';
+          const ex = pending.payload.excludeCardId as string | undefined;
+          cardIds = me.cards.territory.filter((cid) => cid !== ex);
+        } else if (pending.type === 'COPY_OWN_VENTURE_IMMEDIATE') {
+          title = '遠征紀念堂：選擇複製 1 張己方投資卡立即效果';
+          cardIds = me.cards.venture.filter(
+            (cid) => (getCardById(cid)?.immediateEffects.length ?? 0) > 0
+          );
+        } else {
+          title = '選擇複製 1 張對手角色卡立即效果';
+          const copied = pending.payload.oncePerTurnPerCard
+            ? (me.ks11CopiedCardIdsThisTurn ?? [])
+            : [];
+          for (const pid of G.turnOrder) {
+            if (pid === myPlayerID) continue;
+            for (const cid of G.players[pid].cards.character) {
+              if (copied.includes(cid)) continue;
+              const c = getCardById(cid);
+              if (
+                c &&
+                c.immediateEffects.length > 0 &&
+                !c.immediateEffects.some(
+                  (e) => e.kind === 'copy_opponent_character_immediate'
+                )
+              ) {
+                cardIds.push(cid);
+              }
+            }
+          }
+        }
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">{title}</h3>
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {cardIds.map((cid, idx) => {
+                    const card = getCardById(cid);
+                    return (
+                      <button
+                        key={`${cid}_${idx}`}
+                        type="button"
+                        onMouseEnter={() => card && onHoverCard?.(card)}
+                        onMouseLeave={() => onHoverCard?.(null)}
+                        onClick={() => {
+                          onHoverCard?.(null);
+                          onResolveHorPending({ cardId: cid });
+                        }}
+                        className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left space-y-0.5"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {card?.name ?? cid}
+                        </div>
+                        {card?.description && (
+                          <div className="text-[11px] text-[#5c3c1b]">
+                            <ColoredRuleText text={card.description} />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (pending.type === 'KS9_FREE_CHARACTER_FROM_BOARD') {
+        const floors = G.towers.character.filter((f) => f.cardId !== null);
+        return (
+          <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-black text-[#2b170a]">
+                  狂熱者小鎮：免費從角色高塔拿取 1 張角色卡（免付塔稅）
+                </h3>
+                <div className="space-y-1.5">
+                  {floors.map((f) => {
+                    const card = f.cardId ? getCardById(f.cardId) : undefined;
+                    return (
+                      <button
+                        key={f.floor}
+                        type="button"
+                        onMouseEnter={() => card && onHoverCard?.(card)}
+                        onMouseLeave={() => onHoverCard?.(null)}
+                        onClick={() => {
+                          onHoverCard?.(null);
+                          onResolveHorPending({ floor: f.floor });
+                        }}
+                        className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left space-y-0.5"
+                      >
+                        <div className="text-xs font-black text-[#2b170a]">
+                          {f.floor} 樓：{card?.name ?? f.cardId}
+                        </div>
+                        {card?.description && (
+                          <div className="text-[11px] text-[#5c3c1b]">
+                            <ColoredRuleText text={card.description} />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>

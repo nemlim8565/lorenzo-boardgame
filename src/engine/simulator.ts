@@ -1,5 +1,5 @@
 import { getCardById } from './cards';
-import { calculateActionValue, getPlayedLeaderEntries } from './modifiers';
+import { calculateActionValue, getPlayedLeaderEntries, hasServantValueDouble } from './modifiers';
 import { CARD_COLORS, placeWorker } from './reducers';
 import type {
   ActionDraft,
@@ -45,6 +45,16 @@ const PENDING_TYPE_LABEL: Record<PendingActionType, string> = {
   BRAMANTE_MODE_CHOICE: '選擇執行生產或收成',
   BEATRICE_EXCHANGE_CHOICE: '棄置特殊代幣換金錢或分數',
   SLOTTED_TOKEN_CHOICE: '鑲嵌特殊代幣二選一',
+  OPPONENT_INTERACTION_WAIT: '等待對手回應互動效果',
+  BORROW_OPPONENT_ACTION: '借用對手建築／領地行動',
+  DISCARD_OWN_CARD_FOR_VP: '棄置己方卡片換取勝利點數',
+  EMPTY_MARKET_OR_PRIVILEGE: '領取空市集格獎勵或議會特權',
+  COPY_OWN_TERRITORY_HARVEST: '複製另 1 張己方領地收成',
+  KS9_FREE_CHARACTER_FROM_BOARD: '免費從圖板拿取 1 張角色卡',
+  COPY_OPPONENT_CHAR_IMMEDIATE: '複製對手角色卡立即效果',
+  COPY_OWN_VENTURE_IMMEDIATE: '複製己方投資卡立即效果',
+  VISCONTI_ACTIVATE_TOKEN: '啟動維斯孔蒂家族代幣',
+  RAFFAELLO_EXCHANGE_CHOICE: '拉斐爾金錢與勝利點數兌換',
 };
 
 function computeMinServantsNeeded(
@@ -65,7 +75,9 @@ function computeMinServantsNeeded(
     0,
     baseBreakdown.requiredValue - baseBreakdown.finalValue
   );
-  const needed = deficit * baseBreakdown.servantRatio;
+  const perStep = hasServantValueDouble(state, playerId) ? 2 : 1;
+  const stepsNeeded = Math.ceil(deficit / perStep);
+  const needed = stepsNeeded * baseBreakdown.servantRatio;
   if (needed > player.resources.servant) return null;
 
   const check = validateAction(state, playerId, {

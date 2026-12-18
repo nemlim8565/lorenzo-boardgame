@@ -136,6 +136,13 @@ function decideLeaderFreeAction(
       return { move: 'activateLeader', args: [inst.leaderId] };
     }
 
+    if (eff.kind === 'once_raffaello_exchange') {
+      if (player.resources.coin >= 1 || player.resources.vp >= 1) {
+        return { move: 'activateLeader', args: [inst.leaderId] };
+      }
+      continue;
+    }
+
     if (eff.kind === 'once_set_colored_die_to_six') {
       // 僅在落子前將手中尚未派出且目前點數最低 (< 6) 的有色骰設為 6
       if (phase === 'pre') {
@@ -245,6 +252,7 @@ function decideBonusTowerAction(
     allowedColors: CardColor[];
     baseValue: number;
     discount?: CostDiscount;
+    allowSpecialTower?: boolean;
   }
 ): BotMoveCommand {
   const candidates = generateBonusTowerCandidates(ctx, payload);
@@ -413,6 +421,11 @@ export function isBotsTurnToAct(state: GameState, botId: string): boolean {
   if (!state.players[botId]) return false;
   if (state.phase === 'GAME_OVER' || state.phase === 'LOBBY') return false;
 
+  // 最高優先：跨玩家互動回應佇列（隊首對手必須回應）
+  if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    return state.opponentResponseQueue[0].targetPlayerId === botId;
+  }
+
   if (state.phase === 'SETUP_DRAFT' && state.setupDraft) {
     if (state.setupDraft.stage === 'BONUS_TILE') {
       return (
@@ -459,6 +472,51 @@ export function decideNextBotMove(
   }
 
   const ctx = createEvaluationContext(state, botId, config);
+
+  // 優先級 1：跨玩家互動回應佇列（#155/#156/#158/#160/#163/#165/#167）
+  if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    const task = state.opponentResponseQueue[0];
+    if (task.targetPlayerId !== botId) return null;
+    if (task.kind === 'DISCARD_CARD_CHOICE' && task.allowedColors) {
+      const [c1, c2] = task.allowedColors;
+      const owned = [...ctx.player.cards[c1], ...ctx.player.cards[c2]];
+      let worstCardId = owned[0];
+      let lowestVal = Infinity;
+      for (const cid of owned) {
+        const card = getCardById(cid);
+        const val = card ? evaluateCardValue(ctx, card, { includeImmediate: false }) : 0;
+        if (val < lowestVal) {
+          lowestVal = val;
+          worstCardId = cid;
+        }
+      }
+      return {
+        move: 'resolveOpponentResponse',
+        args: [{ kind: 'discard_card', cardId: worstCardId }],
+      };
+    }
+    if (task.kind === 'PAY_RESOURCE_OR_VP' && task.resourceOption) {
+      const { resource, amount } = task.resourceOption;
+      if (ctx.player.resources[resource] >= amount) {
+        return { move: 'resolveOpponentResponse', args: [{ kind: 'pay_resource' }] };
+      }
+      return { move: 'resolveOpponentResponse', args: [{ kind: 'pay_vp' }] };
+    }
+    if (task.kind === 'GIVE_ANY_RESOURCE_BUNDLE') {
+      const amount = task.tributeAmount ?? 1;
+      const basicTypes = ['wood', 'stone', 'coin', 'servant'] as const;
+      const fullPool = basicTypes.filter((r) => ctx.player.resources[r] >= amount);
+      const pool =
+        fullPool.length > 0
+          ? fullPool
+          : basicTypes.filter((r) => ctx.player.resources[r] > 0);
+      const chosen = pool[0] ?? 'coin';
+      return {
+        move: 'resolveOpponentResponse',
+        args: [{ kind: 'give_resource', resource: chosen }],
+      };
+    }
+  }
 
   // 優先級 2：進階開局 - 個人獎勵板塊挑選
   if (
@@ -559,6 +617,10 @@ export function decideNextBotMove(
           allowedColors: (pa.payload.allowedColors as CardColor[]) ?? [],
           baseValue: Number(pa.payload.baseValue ?? 1),
           discount: pa.payload.discount as CostDiscount | undefined,
+          allowSpecialTower:
+            typeof pa.payload.allowSpecialTower === 'boolean'
+              ? pa.payload.allowSpecialTower
+              : undefined,
         });
       }
 
@@ -643,6 +705,81 @@ export function decideNextBotMove(
         return { move: 'resolveHorPendingAction', args: [{ choiceIndex: 0 }] };
       }
 
+      case 'VISCONTI_ACTIVATE_TOKEN': {
+        const nextTok = ctx.player.viscontiTokens?.find((t) => !t.activated);
+        return {
+          move: 'resolveHorPendingAction',
+          args: [{ tokenId: nextTok?.id ?? 'visconti_coins' }],
+        };
+      }
+
+      case 'RAFFAELLO_EXCHANGE_CHOICE': {
+        const mode = ctx.player.resources.coin >= 1 ? 'coin_to_vp' : 'vp_to_coins';
+        return { move: 'resolveHorPendingAction', args: [{ mode }] };
+      }
+
+      case 'BORROW_OPPONENT_ACTION': {
+        const mode = pa.payload.mode === 'harvest' ? 'harvest' : 'production';
+        const opps = state.turnOrder
+          .filter((pid) => pid !== botId)
+          .filter((pid) =>
+            mode === 'production'
+              ? state.players[pid].cards.building.length > 0
+              : state.players[pid].cards.territory.length > 0
+          );
+        if (opps.length > 0) {
+          return {
+            move: 'resolveHorPendingAction',
+            args: [{ targetPlayerId: opps[0], servantsSpent: 0 }],
+          };
+        }
+        return { move: 'declinePendingAction', args: [] };
+      }
+
+      case 'DISCARD_OWN_CARD_FOR_VP': {
+        const targetKind = pa.payload.target as 'character' | 'played_leader';
+        if (targetKind === 'character' && ctx.player.cards.character.length > 0 && state.round >= 5) {
+          return {
+            move: 'resolveHorPendingAction',
+            args: [{ cardId: ctx.player.cards.character[0] }],
+          };
+        }
+        return { move: 'resolveHorPendingAction', args: [{ skip: true }] };
+      }
+
+      case 'EMPTY_MARKET_OR_PRIVILEGE': {
+        const maxSlots = state.turnOrder.length >= 4 ? 4 : 2;
+        const emptyIdx = Array.from({ length: maxSlots }, (_, i) => i).find(
+          (i) => state.boardSpaces.market[i] === null
+        );
+        return {
+          move: 'resolveHorPendingAction',
+          args: [{ choice: emptyIdx !== undefined ? `market_${emptyIdx}` : 'privilege' }],
+        };
+      }
+
+      case 'COPY_OWN_TERRITORY_HARVEST': {
+        const ex = pa.payload.excludeCardId as string | undefined;
+        const cand = ctx.player.cards.territory.find((cid) => cid !== ex) ?? '';
+        return { move: 'resolveHorPendingAction', args: [{ cardId: cand }] };
+      }
+
+      case 'KS9_FREE_CHARACTER_FROM_BOARD': {
+        const fl = state.towers.character.find((f) => f.cardId !== null);
+        return {
+          move: 'resolveHorPendingAction',
+          args: [{ floor: fl?.floor ?? 1 }],
+        };
+      }
+
+      case 'COPY_OPPONENT_CHAR_IMMEDIATE': {
+        return { move: 'resolveHorPendingAction', args: [{ cardId: '' }] };
+      }
+
+      case 'COPY_OWN_VENTURE_IMMEDIATE': {
+        return { move: 'resolveHorPendingAction', args: [{ cardId: '' }] };
+      }
+
       default:
         return { move: 'declinePendingAction', args: [] };
     }
@@ -706,6 +843,26 @@ export function decideSafeFallbackMove(
 ): BotMoveCommand | null {
   if (!isBotsTurnToAct(state, botId)) return null;
 
+  if (state.opponentResponseQueue && state.opponentResponseQueue.length > 0) {
+    const task = state.opponentResponseQueue[0];
+    const p = state.players[botId];
+    if (task.kind === 'DISCARD_CARD_CHOICE' && task.allowedColors) {
+      const [c1, c2] = task.allowedColors;
+      const cid = p.cards[c1][0] ?? p.cards[c2][0];
+      return { move: 'resolveOpponentResponse', args: [{ kind: 'discard_card', cardId: cid }] };
+    }
+    if (task.kind === 'PAY_RESOURCE_OR_VP') {
+      return { move: 'resolveOpponentResponse', args: [{ kind: 'pay_vp' }] };
+    }
+    const basicTypes = ['wood', 'stone', 'coin', 'servant'] as const;
+    const amt = task.tributeAmount ?? 1;
+    const res =
+      basicTypes.find((r) => p.resources[r] >= amt) ??
+      basicTypes.find((r) => p.resources[r] > 0) ??
+      'coin';
+    return { move: 'resolveOpponentResponse', args: [{ kind: 'give_resource', resource: res }] };
+  }
+
   if (state.phase === 'SETUP_DRAFT' && state.setupDraft) {
     if (state.setupDraft.stage === 'BONUS_TILE') {
       const firstTile = state.setupDraft.availableBonusTileIds[0];
@@ -739,10 +896,18 @@ export function decideSafeFallbackMove(
     if (pa.playerId !== botId) return null;
     if (pa.type === 'COUNCIL_PRIVILEGE') {
       const count = Math.max(1, Number(pa.payload.count ?? 1));
-      const choices: CouncilPrivilegeOptionId[] = COUNCIL_PRIVILEGE_ORDER.slice(
+      const pool: CouncilPrivilegeOptionId[] = [
+        ...COUNCIL_PRIVILEGE_ORDER.filter(
+          (id) => !(id === 'faith' && state.players[botId]?.familyTileId === 'della_scala')
+        ),
+        ...(state.settings.useHousesOfRenaissance
+          ? (['special_token'] as CouncilPrivilegeOptionId[])
+          : []),
+      ];
+      const choices: CouncilPrivilegeOptionId[] = pool.slice(
         0,
-        Math.min(count, COUNCIL_PRIVILEGE_ORDER.length)
-      ) as CouncilPrivilegeOptionId[];
+        Math.min(count, pool.length)
+      );
       return { move: 'chooseCouncilPrivilege', args: [choices] };
     }
     if (pa.type === 'VATICAN_DECISION') {

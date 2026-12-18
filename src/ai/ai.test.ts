@@ -21,9 +21,11 @@ import {
   resolveFreePlayLeader,
   resolveGonzagaRoundEndTake,
   resolveHorPendingAction,
+  resolveOpponentResponse,
   resolveVaticanDecision,
   selectPersonalBonusTile,
   unregisterBotSeat,
+  useDellaScalaExchange,
   useEsteExchange,
 } from '../engine/reducers';
 import type { BotConfig, GameState } from '../engine/types';
@@ -92,12 +94,16 @@ function applyBotCommand(
       return redeemSpecialToken(state, botId, cmd.args[0], cmd.args[1] ?? 0, rng);
     case 'useEsteExchange':
       return useEsteExchange(state, botId);
+    case 'useDellaScalaExchange':
+      return useDellaScalaExchange(state, botId);
     case 'resolveFreePlayLeader':
       return resolveFreePlayLeader(state, botId, cmd.args[0], cmd.args[1], rng);
     case 'resolveGonzagaRoundEndTake':
       return resolveGonzagaRoundEndTake(state, botId, cmd.args[0], rng);
     case 'resolveHorPendingAction':
       return resolveHorPendingAction(state, botId, cmd.args[0], rng);
+    case 'resolveOpponentResponse':
+      return resolveOpponentResponse(state, botId, cmd.args[0], rng);
   }
 }
 
@@ -106,6 +112,8 @@ function simulateFullBotMatch(options: {
   configs: Record<string, BotConfig>;
   useAdvancedRules: boolean;
   useHousesOfRenaissance?: boolean;
+  usePazziConspiracy?: boolean;
+  useKickstarterCards?: boolean;
   usePlayerView?: boolean;
 }): {
   state: GameState;
@@ -121,6 +129,8 @@ function simulateFullBotMatch(options: {
     settings: {
       useAdvancedRules: options.useAdvancedRules,
       useHousesOfRenaissance: options.useHousesOfRenaissance,
+      usePazziConspiracy: options.usePazziConspiracy,
+      useKickstarterCards: options.useKickstarterCards,
     },
     randomizeTurnOrder: true,
     rng,
@@ -624,5 +634,64 @@ describe('Phase 4B：100 場全自動 Bot-vs-Bot 壓力測試與強度梯度驗�
       expect(invalidTotal).toBe(0);
     },
     45000
+  );
+
+  it(
+    'Phase P5：4 人（帕齊＋KS）與 5 人（HoR＋帕齊＋KS 全開）共 20 場全自動壓力測試（含跨玩家互動佇列，0 卡死 0 非法步）',
+    () => {
+      let completed = 0;
+      let invalidTotal = 0;
+
+      // 10 場 4 人（基礎進階 + 帕齊陰謀 + KS 促銷卡）
+      for (let i = 0; i < 10; i++) {
+        const res = simulateFullBotMatch({
+          seed: 12000 + i * 23,
+          useAdvancedRules: true,
+          useHousesOfRenaissance: false,
+          usePazziConspiracy: true,
+          useKickstarterCards: true,
+          usePlayerView: i % 2 === 0,
+          configs: {
+            '0': { difficulty: 'hard', archetype: 'balanced' },
+            '1': { difficulty: 'standard', archetype: 'territory' },
+            '2': { difficulty: 'standard', archetype: 'building' },
+            '3': { difficulty: 'easy', archetype: 'character_venture' },
+          },
+        });
+        expect(res.state.phase).toBe('GAME_OVER');
+        expect(res.state.finalScores).toHaveLength(4);
+        expect(res.invalidMoves).toBe(0);
+        invalidTotal += res.invalidMoves;
+        completed += 1;
+      }
+
+      // 10 場 5 人（文藝復興家族 + 帕齊陰謀 + KS 促銷卡全開）
+      for (let i = 0; i < 10; i++) {
+        const res = simulateFullBotMatch({
+          seed: 15000 + i * 29,
+          useAdvancedRules: true,
+          useHousesOfRenaissance: true,
+          usePazziConspiracy: true,
+          useKickstarterCards: true,
+          usePlayerView: i % 2 === 0,
+          configs: {
+            '0': { difficulty: 'hard', archetype: 'balanced' },
+            '1': { difficulty: 'standard', archetype: 'territory' },
+            '2': { difficulty: 'standard', archetype: 'building' },
+            '3': { difficulty: 'standard', archetype: 'character_venture' },
+            '4': { difficulty: 'easy', archetype: 'faith' },
+          },
+        });
+        expect(res.state.phase).toBe('GAME_OVER');
+        expect(res.state.finalScores).toHaveLength(5);
+        expect(res.invalidMoves).toBe(0);
+        invalidTotal += res.invalidMoves;
+        completed += 1;
+      }
+
+      expect(completed).toBe(20);
+      expect(invalidTotal).toBe(0);
+    },
+    60000
   );
 });

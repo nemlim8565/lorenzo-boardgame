@@ -1380,6 +1380,9 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           onUseEsteExchange={() => {
             if (!isSpectator) moves.useEsteExchange?.();
           }}
+          onUseDellaScalaExchange={() => {
+            if (!isSpectator) moves.useDellaScalaExchange?.();
+          }}
           onEndTurnAfterMain={handleEndTurnAfterMain}
           endTurnReminder={showEndTurnReminder}
           onSelectWorker={(c) => {
@@ -1425,6 +1428,9 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           botError={botError}
           botThinkDelayMs={botThinkDelayMs}
           onToggleAdvancedRules={handleToggleLobbyAdvanced}
+          onSetPazziOptions={(opts) => {
+            if (!isSpectator) moves.setLobbyPazziOptions?.(opts);
+          }}
           onStartMatch={handleStartMatch}
           onKickPlayer={handleKickLobbyPlayer}
           onOpenRulebook={() => setShowRulebook(true)}
@@ -1716,6 +1722,9 @@ export const LorenzoBoard: React.FC<LorenzoBoardProps> = ({
           }
           onResolveHorPending={(payload) =>
             moves.resolveHorPendingAction?.(payload)
+          }
+          onResolveOpponentResponse={(choice) =>
+            moves.resolveOpponentResponse?.(choice)
           }
           onDeclinePending={handleDeclinePending}
           onUndoMainAction={handleUndoMainAction}

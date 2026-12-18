@@ -9,6 +9,7 @@ import {
   getSpecialTokenGainPenalty,
   getTowerCardDiscounts,
   hasAllowOccupiedSpace,
+  hasDoubleTowerBonuses,
   hasForbidSpecialTower,
   hasIgnoreTerritoryMilitary,
   hasMarketBan,
@@ -55,6 +56,7 @@ export function resolveCardCostAndDiscounts(
   card: CardDefinition,
   options: {
     ventureCostChoice?: 'resource' | 'military';
+    alternativeCostIndex?: number;
     discountAllocations?: ResourceBundle;
     bonusDiscount?: CostDiscount;
     bonusMilitary?: number;
@@ -76,8 +78,46 @@ export function resolveCardCostAndDiscounts(
     options.bonusDiscount
   );
 
+  // 《帕齊陰謀》#163/#165/#167：依對手人數計算軍事點數費用
+  if (card.militaryPerOpponent && card.militaryPerOpponent > 0) {
+    const opponentCount = Math.max(0, state.turnOrder.length - 1);
+    const needed = card.militaryPerOpponent * opponentCount;
+    const effectiveMilCost = player.familyTileId === 'malatesta' ? 0 : needed;
+    const effectiveMilitary =
+      player.resources.military + (options.bonusMilitary ?? 0);
+    const militaryRequirementError =
+      effectiveMilitary < needed
+        ? `軍事點數不足（每位對手需 ${card.militaryPerOpponent} 軍事，共需 ${needed}，目前 ${effectiveMilitary}）`
+        : undefined;
+    return {
+      cardCost: effectiveMilCost > 0 ? { military: effectiveMilCost } : {},
+      militaryRequirementError,
+      flexibleDiscountPool: [],
+    };
+  }
+
+  // 《帕齊陰謀》#168：雙資源費用擇一（例如 7 木 或 7 石）
+  const baseResourceCost: ResourceBundle | undefined =
+    card.alternativeResourceCosts && card.alternativeResourceCosts.length > 0
+      ? (() => {
+          if (
+            options.alternativeCostIndex !== undefined &&
+            card.alternativeResourceCosts[options.alternativeCostIndex]
+          ) {
+            return card.alternativeResourceCosts[options.alternativeCostIndex];
+          }
+          // 若未明確指定，優先挑選玩家目前付得起的那一組
+          const affordable = card.alternativeResourceCosts.find((alt) =>
+            Object.entries(alt).every(
+              ([k, v]) => !v || player.resources[k as ResourceType] >= v
+            )
+          );
+          return affordable ?? card.alternativeResourceCosts[0];
+        })()
+      : card.cost;
+
   const hasResourceCost = Boolean(
-    card.cost && Object.values(card.cost).some((v) => v && v > 0)
+    baseResourceCost && Object.values(baseResourceCost).some((v) => v && v > 0)
   );
   const hasMilitaryAlt =
     card.militaryRequirement !== undefined && card.militaryCost !== undefined;
@@ -121,8 +161,8 @@ export function resolveCardCostAndDiscounts(
 
   // 複製卡片原價並先套用固定折扣（折扣僅折抵卡費，不可折抵塔稅，且不低於 0）
   const remainingCost: ResourceBundle = {};
-  if (card.cost) {
-    for (const [k, amount] of Object.entries(card.cost)) {
+  if (baseResourceCost) {
+    for (const [k, amount] of Object.entries(baseResourceCost)) {
       const res = k as ResourceType;
       if (!amount) continue;
       const discounted = Math.max(0, amount - (fixed[res] ?? 0));
@@ -216,8 +256,11 @@ export function validateAction(
     reasons.push('本回合已完成落子，請執行領袖行動或點擊結束回合');
   }
 
-  if (state.pendingActions.length > 0) {
-    reasons.push('尚有未完成的特權或連鎖選擇，請先完成處理');
+  if (
+    state.pendingActions.length > 0 ||
+    (state.opponentResponseQueue && state.opponentResponseQueue.length > 0)
+  ) {
+    reasons.push('尚有未完成的特權、對手回應或連鎖選擇，請先完成處理');
   }
 
   const currentPlayerId = state.turnOrder[state.currentPlayerIndex];
@@ -309,15 +352,23 @@ export function validateAction(
       // 官方規則（Page 7）：3/4 樓格獎不可用於支付 3 金塔稅，但可先領取並用於支付卡費或軍事門檻
       // 擴充規則：適應板塊覆蓋之基礎高塔 3/4 樓圖板格獎勵同步遮蔽失效
       const adaptationBlocked = isTowerCoveredByAdaptation(state, target.color);
+      const doubleTowerBonus = hasDoubleTowerBonuses(state, playerId);
+      const scaledFloorBonus: ResourceBundle | undefined =
+        floorObj.floorBonus && doubleTowerBonus
+          ? Object.fromEntries(
+              Object.entries(floorObj.floorBonus).map(([k, v]) => [k, (v ?? 0) * 2])
+            )
+          : floorObj.floorBonus;
       const effectiveFloorBonus: ResourceBundle =
-        floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked
-          ? applyResourceGainPenalties(state, playerId, floorObj.floorBonus)
+        scaledFloorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked
+          ? applyResourceGainPenalties(state, playerId, scaledFloorBonus)
           : {};
       const effectiveFloorTokens =
         floorObj.specialTokenBonus && !hasNoTowerFloorBonus(state, playerId)
           ? Math.max(
               0,
-              floorObj.specialTokenBonus + getSpecialTokenGainPenalty(state, playerId)
+              floorObj.specialTokenBonus * (doubleTowerBonus ? 2 : 1) +
+                getSpecialTokenGainPenalty(state, playerId)
             )
           : 0;
 
@@ -390,8 +441,20 @@ export function validateAction(
             }
           }
           if (!payWithTokensOnly) {
+            if (card.discardOwnedCardColor) {
+              const ownedOfColor = player.cards[card.discardOwnedCardColor];
+              if (ownedOfColor.length === 0) {
+                reasons.push(`需棄掉 1 張已持有的對應發展卡，但目前場上無可棄卡片`);
+              } else if (
+                draft.discardCardIdForCost &&
+                !ownedOfColor.includes(draft.discardCardIdForCost)
+              ) {
+                reasons.push(`指定棄置的卡片無效或非你所有`);
+              }
+            }
             const costInfo = resolveCardCostAndDiscounts(state, player, card, {
               ventureCostChoice: draft.ventureCostChoice,
+              alternativeCostIndex: draft.alternativeCostIndex,
               discountAllocations: draft.discountAllocations,
               bonusMilitary: effectiveFloorBonus.military ?? 0,
             });
@@ -567,6 +630,8 @@ export interface BonusTowerSelection {
   floor: FloorNumber;
   servantsSpent: number;
   ventureCostChoice?: 'resource' | 'military';
+  alternativeCostIndex?: number;
+  discardCardIdForCost?: string;
   specialTokenCostChoice?: 'resource' | 'tokens';
   selectedSpecialTokenIndices?: number[];
   discountAllocations?: ResourceBundle;
@@ -613,6 +678,9 @@ export function validateBonusTowerAction(
   }
 
   const isSpecialTower = selection.color === 'special';
+  if (isSpecialTower && payload.allowSpecialTower === false) {
+    reasons.push('此免費高塔行動不可從第 5 座特殊高塔拿取發展卡');
+  }
   if (isSpecialTower && hasForbidSpecialTower(state, playerId)) {
     reasons.push('受教會絕罰「封鎖秘塔」影響，無法從第 5 座特殊高塔拿取發展卡');
   }
@@ -675,15 +743,23 @@ export function validateBonusTowerAction(
 
     // 官方規則（Page 7）：3/4 樓格獎不可用於支付 3 金塔稅，但可先領取並用於支付卡費或軍事門檻
     const adaptationBlocked = isTowerCoveredByAdaptation(state, selection.color);
+    const doubleTowerBonus = hasDoubleTowerBonuses(state, playerId);
+    const scaledFloorBonus: ResourceBundle | undefined =
+      floorObj.floorBonus && doubleTowerBonus
+        ? Object.fromEntries(
+            Object.entries(floorObj.floorBonus).map(([k, v]) => [k, (v ?? 0) * 2])
+          )
+        : floorObj.floorBonus;
     const effectiveFloorBonus: ResourceBundle =
-      floorObj.floorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked
-        ? applyResourceGainPenalties(state, playerId, floorObj.floorBonus)
+      scaledFloorBonus && !hasNoTowerFloorBonus(state, playerId) && !adaptationBlocked
+        ? applyResourceGainPenalties(state, playerId, scaledFloorBonus)
         : {};
     const effectiveFloorTokens =
       floorObj.specialTokenBonus && !hasNoTowerFloorBonus(state, playerId)
         ? Math.max(
             0,
-            floorObj.specialTokenBonus + getSpecialTokenGainPenalty(state, playerId)
+            floorObj.specialTokenBonus * (doubleTowerBonus ? 2 : 1) +
+              getSpecialTokenGainPenalty(state, playerId)
           )
         : 0;
 
@@ -736,8 +812,20 @@ export function validateBonusTowerAction(
         }
       }
       if (!payWithTokensOnly) {
+        if (card.discardOwnedCardColor) {
+          const ownedOfColor = player.cards[card.discardOwnedCardColor];
+          if (ownedOfColor.length === 0) {
+            reasons.push(`需棄掉 1 張已持有的對應發展卡，但目前場上無可棄卡片`);
+          } else if (
+            selection.discardCardIdForCost &&
+            !ownedOfColor.includes(selection.discardCardIdForCost)
+          ) {
+            reasons.push(`指定棄置的卡片無效或非你所有`);
+          }
+        }
         const costInfo = resolveCardCostAndDiscounts(state, player, card, {
           ventureCostChoice: selection.ventureCostChoice,
+          alternativeCostIndex: selection.alternativeCostIndex,
           discountAllocations: selection.discountAllocations,
           bonusDiscount: payload.discount,
           bonusMilitary: effectiveFloorBonus.military ?? 0,

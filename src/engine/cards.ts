@@ -1,3 +1,5 @@
+import { KS_CARDS } from './ksCards';
+import { PAZZI_CARDS } from './pazziCards';
 import { SPECIAL_CARDS } from './specialCards';
 import type { CardColor, CardDefinition, Period } from './types';
 
@@ -2592,8 +2594,15 @@ export const ALL_CARDS_WITH_SPECIAL: CardDefinition[] = [
   ...SPECIAL_CARDS,
 ];
 
+export const ALL_CARDS_WITH_EXPANSIONS: CardDefinition[] = [
+  ...ALL_CARDS,
+  ...SPECIAL_CARDS,
+  ...PAZZI_CARDS,
+  ...KS_CARDS,
+];
+
 export const CARD_BY_ID: Record<string, CardDefinition> = Object.fromEntries(
-  ALL_CARDS_WITH_SPECIAL.map((card) => [card.id, card])
+  ALL_CARDS_WITH_EXPANSIONS.map((card) => [card.id, card])
 );
 
 export function getCardById(cardId: string): CardDefinition | undefined {

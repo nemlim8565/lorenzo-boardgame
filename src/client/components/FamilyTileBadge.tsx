@@ -10,6 +10,7 @@ interface FamilyTileBadgeProps {
   density: TrayDensity;
   isMyTurn: boolean;
   onUseEsteExchange?: () => void;
+  onUseDellaScalaExchange?: () => void;
 }
 
 export const FamilyTileBadge: React.FC<FamilyTileBadgeProps> = ({
@@ -17,6 +18,7 @@ export const FamilyTileBadge: React.FC<FamilyTileBadgeProps> = ({
   density,
   isMyTurn,
   onUseEsteExchange,
+  onUseDellaScalaExchange,
 }) => {
   const [open, setOpen] = useState(false);
   const family = getFamilyTileById(player.familyTileId);
@@ -31,11 +33,15 @@ export const FamilyTileBadge: React.FC<FamilyTileBadgeProps> = ({
 
   const bankTotal =
     (player.montefeltroBank?.wood ?? 0) + (player.montefeltroBank?.stone ?? 0);
+  const viscontiActivated =
+    player.viscontiTokens?.filter((t) => t.activated).length ?? 0;
   const badgeNote =
     family.id === 'da_montefeltro' && bankTotal > 0
       ? `${player.montefeltroBank?.wood ?? 0}木${player.montefeltroBank?.stone ?? 0}石`
       : family.id === 'orsini'
       ? `${player.orsiniSetsClaimed ?? 0}/4`
+      : family.id === 'visconti'
+      ? `${viscontiActivated}/5`
       : null;
 
   return (
@@ -131,6 +137,47 @@ export const FamilyTileBadge: React.FC<FamilyTileBadgeProps> = ({
               >
                 埃斯特兌換：1 軍事點數 → 2 金錢
               </button>
+            )}
+            {family.id === 'della_scala' && onUseDellaScalaExchange && (
+              <button
+                type="button"
+                disabled={!isMyTurn || player.resources.faith < 1}
+                onClick={() => onUseDellaScalaExchange()}
+                className="w-full py-1.5 rounded-lg bg-red-800 hover:bg-red-700 disabled:opacity-40 text-amber-100 text-xs font-black transition"
+              >
+                德拉·斯卡拉兌換：1 信仰 → 1 金 1 僕 1 軍
+              </button>
+            )}
+            {family.id === 'visconti' && player.viscontiTokens && (
+              <div className="space-y-1 bg-sky-50 border border-sky-300 rounded-lg p-2 text-[11px]">
+                <div className="font-black text-sky-900">
+                  維斯孔蒂代幣（已啟動 {viscontiActivated}/5）：
+                </div>
+                <div className="grid grid-cols-1 gap-1">
+                  {player.viscontiTokens.map((tok) => {
+                    const labelMap: Record<string, string> = {
+                      visconti_coins: '2 金錢',
+                      visconti_wood_vp: '1 木頭 ＋ 1 勝利點數',
+                      visconti_stone_vp: '1 石頭 ＋ 1 勝利點數',
+                      visconti_faith: '1 信仰點數',
+                      visconti_mil_serv: '1 軍事點數 ＋ 1 僕人',
+                    };
+                    return (
+                      <div
+                        key={tok.id}
+                        className={`flex items-center justify-between px-1.5 py-0.5 rounded font-bold ${
+                          tok.activated
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-white/80 text-sky-900 border border-sky-200'
+                        }`}
+                      >
+                        <span>{labelMap[tok.id] ?? tok.id}</span>
+                        <span>{tok.activated ? '✓ 已啟動' : '未啟動'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
         </div>

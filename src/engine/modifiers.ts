@@ -218,6 +218,129 @@ export function hasParacelsoServants(
   );
 }
 
+export function hasServantValueDouble(
+  state: GameState,
+  playerId: string
+): boolean {
+  return getPlayedLeaderEntries(state, playerId).some(
+    ({ definition }) => definition.effect.kind === 'perm_servant_value_double'
+  );
+}
+
+export function getMacchiavelliBonusVp(
+  state: GameState,
+  playerId: string
+): number {
+  let bonus = 0;
+  for (const { definition } of getPlayedLeaderEntries(state, playerId)) {
+    if (definition.effect.kind === 'perm_bonus_vp_on_any_gain') {
+      bonus += definition.effect.delta;
+    }
+  }
+  return bonus;
+}
+
+export function getExtraCouncilPrivilegeCount(
+  state: GameState,
+  playerId: string
+): number {
+  let extra = 0;
+  for (const { definition } of getPlayedLeaderEntries(state, playerId)) {
+    if (definition.effect.kind === 'perm_extra_council_privilege') {
+      extra += definition.effect.extraCount;
+    }
+  }
+  return extra;
+}
+
+export function hasIgnoreLargeSpacePenalty(
+  state: GameState,
+  playerId: string,
+  space: 'harvest' | 'production'
+): boolean {
+  const player = state.players[playerId];
+  if (!player) return false;
+  const allIds = [
+    ...player.cards.territory,
+    ...player.cards.character,
+    ...player.cards.building,
+    ...player.cards.venture,
+  ];
+  return allIds.some((id) =>
+    getCardById(id)?.permanentEffects.some(
+      (e) => e.kind === 'perm_ignore_large_space_penalty' && e.space === space
+    )
+  );
+}
+
+export function hasDoubleTowerBonuses(
+  state: GameState,
+  playerId: string
+): boolean {
+  const player = state.players[playerId];
+  if (!player) return false;
+  const allIds = [
+    ...player.cards.territory,
+    ...player.cards.character,
+    ...player.cards.building,
+    ...player.cards.venture,
+  ];
+  return allIds.some((id) =>
+    getCardById(id)?.permanentEffects.some(
+      (e) => e.kind === 'perm_double_tower_bonuses'
+    )
+  );
+}
+
+export function getOnExcommunicatedGainVp(
+  state: GameState,
+  playerId: string
+): number {
+  const player = state.players[playerId];
+  if (!player) return 0;
+  const allIds = [
+    ...player.cards.territory,
+    ...player.cards.character,
+    ...player.cards.building,
+    ...player.cards.venture,
+  ];
+  let total = 0;
+  for (const id of allIds) {
+    const card = getCardById(id);
+    if (!card) continue;
+    for (const e of card.permanentEffects) {
+      if (e.kind === 'perm_on_excommunicated_gain_vp') total += e.vp;
+    }
+  }
+  return total;
+}
+
+export function getOpponentsProductionPenalty(
+  state: GameState,
+  playerId: string
+): { source: string; delta: number }[] {
+  const penalties: { source: string; delta: number }[] = [];
+  for (const other of Object.values(state.players)) {
+    if (other.id === playerId) continue;
+    const allIds = [
+      ...other.cards.territory,
+      ...other.cards.character,
+      ...other.cards.building,
+      ...other.cards.venture,
+    ];
+    for (const id of allIds) {
+      const card = getCardById(id);
+      if (!card) continue;
+      for (const e of card.permanentEffects) {
+        if (e.kind === 'perm_opponents_production_penalty') {
+          penalties.push({ source: `${other.name}：${card.name}`, delta: e.delta });
+        }
+      }
+    }
+  }
+  return penalties;
+}
+
 export function getIgnoreLeaderRequirementCount(
   state: GameState,
   playerId: string
@@ -310,6 +433,11 @@ export function hasPlayableOrActivatableLeader(
             ([k, v]) => !v || player.resources[k as ResourceType] >= v
           );
           if (canPay) return true;
+          continue;
+        }
+        // 拉斐爾·桑齊奧需持有至少 1 勝或 1 金
+        if (eff.effect.kind === 'once_raffaello_exchange') {
+          if (player.resources.vp >= 1 || player.resources.coin >= 1) return true;
           continue;
         }
         return true;
@@ -490,9 +618,10 @@ export function calculateActionValue(
     : getEffectiveBaseDieValue(state, playerId, workerColor);
 
   const servantRatio = getServantCostMultiplier(state, playerId);
-  const effectiveServantBonus = Math.floor(
-    Math.max(0, Math.floor(servantsSpent)) / servantRatio
-  );
+  const servantValuePerStep = hasServantValueDouble(state, playerId) ? 2 : 1;
+  const effectiveServantBonus =
+    Math.floor(Math.max(0, Math.floor(servantsSpent)) / servantRatio) *
+    servantValuePerStep;
 
   const modifiers: { source: string; delta: number }[] = [];
 
@@ -530,12 +659,29 @@ export function calculateActionValue(
         : target.color
       : null;
 
-  // 1. 大行動格懲罰（-3）
-  if (!isBonusAction && target.type === 'harvest' && target.isMulti) {
+  // 1. 大行動格懲罰（-3；#151/#152 可忽略對應大格懲罰）
+  if (
+    !isBonusAction &&
+    target.type === 'harvest' &&
+    target.isMulti &&
+    !hasIgnoreLargeSpacePenalty(state, playerId, 'harvest')
+  ) {
     modifiers.push({ source: '收成大行動格懲罰', delta: -3 });
   }
-  if (!isBonusAction && target.type === 'production' && target.isMulti) {
+  if (
+    !isBonusAction &&
+    target.type === 'production' &&
+    target.isMulti &&
+    !hasIgnoreLargeSpacePenalty(state, playerId, 'production')
+  ) {
     modifiers.push({ source: '生產大行動格懲罰', delta: -3 });
+  }
+
+  // 1b. 對手永久生產懲罰（KS18 行會稽查官：對手生產 -1）
+  if (target.type === 'production') {
+    for (const pen of getOpponentsProductionPenalty(state, playerId)) {
+      modifiers.push(pen);
+    }
   }
 
   // 2. 已擁有角色卡／發展卡之永久修正

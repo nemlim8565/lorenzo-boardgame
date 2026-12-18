@@ -6,6 +6,7 @@ import type {
   CouncilPrivilegeOptionId,
   ExcommunicationTile,
   GameState,
+  OpponentResponseChoice,
   Period,
   PlayerState,
   ResourceBundle,
@@ -39,9 +40,11 @@ export type BotMoveCommand =
   | { move: 'placeAuctionBid'; args: [number, number] }
   | { move: 'redeemSpecialToken'; args: [number, number?] }
   | { move: 'useEsteExchange'; args: [] }
+  | { move: 'useDellaScalaExchange'; args: [] }
   | { move: 'resolveFreePlayLeader'; args: [string, { copiedLeaderId?: string }?] }
   | { move: 'resolveGonzagaRoundEndTake'; args: [{ color: CardColor; floor: import('../engine/types').FloorNumber } | null] }
-  | { move: 'resolveHorPendingAction'; args: [Record<string, unknown>] };
+  | { move: 'resolveHorPendingAction'; args: [Record<string, unknown>] }
+  | { move: 'resolveOpponentResponse'; args: [OpponentResponseChoice] };
 
 export interface ArchetypeWeights {
   territory: number;
