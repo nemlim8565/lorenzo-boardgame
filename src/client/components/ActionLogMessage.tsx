@@ -1,9 +1,9 @@
 import React from 'react';
-import { ALL_CARDS } from '../../engine/cards';
+import { ALL_CARDS_WITH_EXPANSIONS } from '../../engine/cards';
 import type { CardColor, CardDefinition } from '../../engine/types';
 
 const CARD_BY_NAME: Record<string, CardDefinition> = Object.fromEntries(
-  ALL_CARDS.map((card) => [card.name, card])
+  ALL_CARDS_WITH_EXPANSIONS.map((card) => [card.name, card])
 );
 
 const CARD_LINK_COLOR: Record<CardColor, string> = {
@@ -14,8 +14,9 @@ const CARD_LINK_COLOR: Record<CardColor, string> = {
 };
 
 // 依卡名長度由長至短排序，確保「聖殿大教堂」優先於「大教堂／聖殿」比對
-const SORTED_CARD_NAMES = [...ALL_CARDS]
-  .map((c) => c.name)
+const SORTED_CARD_NAMES = Array.from(
+  new Set(ALL_CARDS_WITH_EXPANSIONS.map((c) => c.name))
+)
   .sort((a, b) => b.length - a.length)
   .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
