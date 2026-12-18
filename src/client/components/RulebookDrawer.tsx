@@ -24,6 +24,7 @@ import { ALL_EXCOMMUNICATION_TILES } from '../../engine/excommunications';
 import { FAMILY_TILES } from '../../engine/familyTiles';
 import { ALL_LEADERS_COMBINED } from '../../engine/leaders';
 import { ALL_PERSONAL_BONUS_TILES } from '../../engine/personalBonusTiles';
+import { SPECIAL_TOKENS } from '../../engine/specialTokens';
 import {
   CHARACTER_ENDGAME_VP,
   FAITH_TRACK_VP,
@@ -53,9 +54,16 @@ import {
   TowerMiniIcon,
 } from './icons/GameIcons';
 import { LeaderRequirementVisual } from './SetupDraftOverlay';
+import { SpecialTokenEffectVisual } from './SpecialTokenTray';
 
 export type RulebookTabId = 'icons' | 'rules' | 'compendium' | 'faq';
-type CompendiumCategory = 'dev' | 'leaders' | 'families' | 'excomm' | 'tiles';
+type CompendiumCategory =
+  | 'dev'
+  | 'leaders'
+  | 'families'
+  | 'tokens'
+  | 'excomm'
+  | 'tiles';
 type CompendiumSourceFilter = 'all' | 'base' | 'hor';
 
 const CompendiumSectionDivider: React.FC<{
@@ -167,6 +175,48 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
     });
   }, [trimmedQuery]);
 
+  const filteredSpecialTokens = useMemo(() => {
+    const groups: {
+      key: string;
+      effect: (typeof SPECIAL_TOKENS)[number]['effect'];
+      description: string;
+      count: number;
+      typeLabel: string;
+    }[] = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+
+    for (const token of SPECIAL_TOKENS) {
+      const typeLabel =
+        token.effect.kind === 'choice_resources'
+          ? '二選一'
+          : token.effect.kind === 'bonus_harvest' ||
+            token.effect.kind === 'bonus_production'
+          ? '免費行動'
+          : token.effect.kind === 'bonus_tower_action'
+          ? '0 點高塔'
+          : '資源／點數';
+      const existing = byKey.get(token.description);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const entry = {
+          key: token.id,
+          effect: token.effect,
+          description: token.description,
+          count: 1,
+          typeLabel,
+        };
+        byKey.set(token.description, entry);
+        groups.push(entry);
+      }
+    }
+
+    if (!trimmedQuery) return groups;
+    return groups.filter((g) =>
+      `${g.description} ${g.typeLabel}`.toLowerCase().includes(trimmedQuery)
+    );
+  }, [trimmedQuery]);
+
   const filteredExcomms = useMemo(() => {
     return ALL_EXCOMMUNICATION_TILES.filter((t) => {
       const isHor = t.id.startsWith('ex_hor_');
@@ -190,7 +240,12 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
     });
   }, [sourceFilter]);
 
-  const ICON_ITEMS = [
+  const ICON_ITEMS: {
+    icon: React.ReactNode;
+    name: string;
+    desc: string;
+    isHor?: boolean;
+  }[] = [
     {
       icon: <ResourceIcon type="wood" value={2} size={38} />,
       name: '木頭',
@@ -287,8 +342,9 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
     },
     {
       icon: <SpecialTokenIcon size={36} count={2} />,
-      name: '特殊代幣（擴充）',
+      name: '特殊代幣',
       desc: '《文藝復興家族》新增的私密圓幣標記，輪到自己回合時可隨時棄置兌換正面資源、議會特權、免費收成／生產或 0 點高塔行動',
+      isHor: true,
     },
     {
       icon: (
@@ -297,8 +353,9 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
           <LeaderCardMiniIcon size={32} mode="free" />
         </div>
       ),
-      name: '抽取／免費打出領袖卡（擴充）',
+      name: '抽取／免費打出領袖卡',
       desc: '藍底「+」代表從剩餘領袖牌庫抽牌，綠底勾選代表無視所有打出條件直接免費打出 1 張手中領袖卡',
+      isHor: true,
     },
     {
       icon: (
@@ -306,28 +363,33 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
           <ResourceIcon type="faith" size={24} />
         </MaxLimitWrap>
       ),
-      name: '上限條件（擴充領袖）',
+      name: '上限條件',
       desc: '紅框標示「0」或「≤N」代表打出該領袖卡時，對應資源或發展卡不可超過指定上限',
+      isHor: true,
     },
     {
       icon: <AllColorsCardIcon size={34} count={6} />,
-      name: '合計發展卡／棄牌堆拿卡（擴充）',
+      name: '合計發展卡／棄牌堆拿卡',
       desc: '四色扇形卡代表不限顏色的發展卡總數，右下附迴轉箭頭時代表從基礎棄牌堆免費拿取 1 張發展卡',
+      isHor: true,
     },
     {
       icon: <SlottedTokenIcon size={30} variant="market" />,
-      name: '置放標記連動（擴充）',
+      name: '置放標記連動',
       desc: '虛線框特殊代幣代表將 1 個標記長期置於此卡，每當啟動此卡或進入市集時額外觸發該標記獎勵',
+      isHor: true,
     },
     {
       icon: <SpecialTowerNoTaxIcon size={30} />,
-      name: '第 5 特殊高塔免塔稅（擴充）',
+      name: '第 5 特殊高塔免塔稅',
       desc: '進入已有人佔據的第 5 座特殊高塔時免付 3 金錢塔稅',
+      isHor: true,
     },
     {
       icon: <MilitaryFirstIcon size={30} />,
-      name: '軍事軌躍升第 1 名（擴充）',
+      name: '軍事軌躍升第 1 名',
       desc: '軍事點數立刻提升至與場上軍事最高者並列（若原已領先則不變）',
+      isHor: true,
     },
   ];
 
@@ -437,9 +499,16 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             {item.icon}
                           </div>
                         </div>
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="font-black text-sm text-[#3a2210] tracking-tight leading-tight">
-                            {item.name}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-start justify-between gap-1.5">
+                            <div className="font-black text-sm text-[#3a2210] tracking-tight leading-tight">
+                              {item.name}
+                            </div>
+                            {item.isHor && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black shrink-0">
+                                擴充
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs font-medium text-[#5c3f21] leading-relaxed">
                             <ColoredRuleText text={item.desc} />
@@ -461,6 +530,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         { id: 'rule-vatican', label: '4. 教廷開示' },
                         { id: 'rule-scoring', label: '5. 輪末與計分' },
                         { id: 'rule-advanced', label: '6. 進階與領袖' },
+                        { id: 'rule-hor', label: '7. 文藝復興家族', isHor: true },
                       ].map((sec) => (
                         <button
                           key={sec.id}
@@ -470,7 +540,11 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                               .getElementById(sec.id)
                               ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                           }}
-                          className="px-3 py-1.5 rounded-full bg-[#faf1dc] hover:bg-[#3b2414] hover:text-[#fde68a] hover:border-[#3b2414] border border-[#bfa06e] text-[#4a2e19] shadow-sm transition-all"
+                          className={`px-3 py-1.5 rounded-full border shadow-sm transition-all ${
+                            'isHor' in sec && sec.isHor
+                              ? 'bg-[#f3e8ff] hover:bg-[#581c87] hover:text-[#fef08a] hover:border-[#2e1065] border-[#9333ea]/60 text-[#581c87]'
+                              : 'bg-[#faf1dc] hover:bg-[#3b2414] hover:text-[#fde68a] hover:border-[#3b2414] border-[#bfa06e] text-[#4a2e19]'
+                          }`}
                         >
                           {sec.label}
                         </button>
@@ -1079,6 +1153,148 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </p>
                       </div>
                     </section>
+
+                    {/* 7. 《文藝復興家族》擴充完整規則（原版第 15–20 頁） */}
+                    <section
+                      id="rule-hor"
+                      className="rounded-2xl bg-gradient-to-b from-[#f5ecfb] to-[#efe3f7] border-2 border-[#581c87] shadow-sm p-3.5 space-y-3 scroll-mt-14"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#c084fc]/60 font-black text-sm text-[#581c87]">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-8 h-8 rounded-lg bg-[#581c87]/15 border border-[#581c87]/35 flex items-center justify-center shrink-0">
+                            <Sparkles className="w-4 h-4 text-[#581c87]" />
+                          </span>
+                          <span>七、《文藝復興家族》擴充完整規則</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black shrink-0">
+                          擴充
+                        </span>
+                      </div>
+
+                      {/* 7.1 開局變更與 5 人局 */}
+                      <div className="rounded-xl bg-[#faf5ff] border border-[#d8b4fe] shadow-sm p-4 space-y-2.5">
+                        <div className="font-black text-sm text-[#581c87]">
+                          1. 開局設置變更與 5 人對局
+                        </div>
+                        <ul className="list-disc list-inside text-xs font-medium leading-relaxed text-[#3b1c5a] space-y-1.5">
+                          <li>
+                            <strong>支援 2～5 人對局</strong>：新增第 5 席<strong>粉紅玩家</strong>，5 人局主圖板行動格全開（與 4 人局相同）；擴充局強制啟用進階規則（公開 5 片進階個人獎勵板塊依反向順位挑選，並可選擇使用基礎 20／擴充 20／混合 40 張領袖卡進行輪抽）
+                          </li>
+                          <li>
+                            <strong>起始資源重構</strong>：取消基礎版開局的 2 木 2 石 3 僕（改由下方「家族拍賣」決定）；第 1～5 順位改依序領取 <strong>0 / 1 / 2 / 3 / 4 金錢</strong>
+                          </li>
+                          <li>
+                            <strong>議會特權升級為 6 選 1</strong>：議會宮殿兌換列新增第 6 選項——「<strong>抽取 1 個特殊代幣</strong>」
+                          </li>
+                          <li>
+                            <strong>3 片新絕罰板塊</strong>：每時期各新增 1 片（時期 I 徽記沒收、時期 II 封鎖秘塔、時期 III 過度擴張罰金），與基礎 21 片混勻後各時期 8 選 1
+                          </li>
+                        </ul>
+                      </div>
+
+                      {/* 7.2 家族板塊開局拍賣 */}
+                      <div className="rounded-xl bg-[#faf5ff] border border-[#d8b4fe] shadow-sm p-4 space-y-2.5">
+                        <div className="font-black text-sm text-[#581c87]">
+                          2. 10 大家族板塊與開局拍賣
+                        </div>
+                        <ul className="list-disc list-inside text-xs font-medium leading-relaxed text-[#3b1c5a] space-y-1.5">
+                          <li>
+                            開局依玩家人數隨機抽出等量<strong>家族板塊</strong>與<strong>拍賣板塊</strong>（1 對 1 隨機配對）。每片拍賣板塊由下至上共 6 列，越往上起始資源越少，最頂列為鎖定格。若抽中<strong>斯福爾扎</strong>，拍賣前會先從領袖牌庫翻開 2 張領袖卡公開置於其旁
+                          </li>
+                          <li>
+                            <strong>連鎖出價規則</strong>：依行動順位輪流放置標記——空板塊可任選 1 列；若看中已有人出價的板塊，必須改放<strong>更高一列</strong>，並將原出價者擠出，由被擠出者<strong>立刻重新出價</strong>（可選擇同板塊更高列或改投他塊）。最頂列一旦有人佔據即鎖定，不可再被擠出
+                          </li>
+                          <li>
+                            當所有玩家各佔 1 片拍賣板塊時拍賣結束，各自領取對應列的起始資源與該家族專屬能力（詳見「卡片圖鑑 → 家族板塊」）
+                          </li>
+                        </ul>
+                      </div>
+
+                      {/* 7.3 第 5 座特殊高塔與適應板塊 */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-xl bg-[#faf5ff] border border-[#d8b4fe] border-l-4 border-l-[#6b21a8] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#581c87]">
+                            3. 第 5 座特殊高塔與 48 張特殊發展卡
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#3b1c5a] space-y-1 leading-relaxed">
+                            <li>
+                              每時期隨機從特殊卡抽 8 張組成牌庫（每輪補 4 張、不限顏色混疊），其餘移除
+                            </li>
+                            <li>
+                              遵循 <strong>1 / 3 / 5 / 7 點</strong>、同色衝突與 <strong>3 金錢塔稅</strong>；3 樓立即獎勵 <strong>+1 特殊代幣</strong>、4 樓 <strong>+2 特殊代幣</strong>（可付該卡費，不可付塔稅）
+                            </li>
+                            <li>
+                              拿取後依卡色放回個人板對應色區，遵循每色 6 張上限（梅迪奇角色卡 8 張）與軍事門檻
+                            </li>
+                            <li>
+                              輪末剩餘特殊卡移出遊戲，<strong>不進入基礎棄牌堆</strong>（棄牌堆拿卡效果僅能拿基礎 4 塔棄牌）
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="rounded-xl bg-[#faf5ff] border border-[#d8b4fe] border-l-4 border-l-[#0369a1] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#075985]">
+                            4. 適應板塊（Adaptation Tile）
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#1e3a5f] space-y-1 leading-relaxed">
+                            <li>
+                              開局由未選中之特殊卡隨機抽 1 張決定起始覆蓋的基礎高塔（綠／藍／黃／紫），<strong>永不移至第 5 座特殊高塔</strong>
+                            </li>
+                            <li>
+                              <strong>2～4 人局</strong>覆蓋後最低點數改為 <strong>5 / 6 / 7 / 8</strong>；<strong>5 人局</strong>改為 <strong>1 / 2 / 4 / 6</strong>
+                            </li>
+                            <li>
+                              被適應板塊覆蓋之高塔 <strong>1～4 樓皆無立即獎勵</strong>，且免費高塔行動亦須滿足覆蓋後的點數門檻
+                            </li>
+                            <li>
+                              每輪末整理時向右移 1 座基礎塔（綠 → 藍 → 黃 → 紫 → 綠循環）
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+
+                      {/* 7.4 特殊代幣與新領袖 */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-xl bg-[#faf5ff] border border-[#d8b4fe] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#581c87] flex items-center gap-1.5">
+                            <SpecialTokenIcon size={20} />
+                            <span>5. 特殊代幣（30 個）</span>
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#3b1c5a] space-y-1 leading-relaxed">
+                            <li>
+                              正面朝下洗勻成供應堆（抽空自動洗回棄堆）；持有之代幣正面為<strong>私密資訊</strong>
+                            </li>
+                            <li>
+                              輪到自己回合時（放棋前後皆可、不消耗主行動）可隨時棄置兌換正面效果（資源、二選一、3 點收成／生產或 0 點免費高塔行動）
+                            </li>
+                            <li>
+                              部分特殊卡允許將 1 個代幣正面<strong>鑲嵌</strong>於卡上，每次啟動該卡或進入市集時額外觸發其效果（鑲嵌後不可再棄置或用於支付費用）
+                            </li>
+                            <li>
+                              遊戲結束時未兌換的特殊代幣<strong>本身不計分</strong>，請務必於第 6 輪末前全數兌換
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="rounded-xl bg-[#faf5ff] border border-[#d8b4fe] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#581c87] flex items-center gap-1.5">
+                            <Crown className="w-4 h-4 text-[#7c3aed]" />
+                            <span>6. 20 位新領袖與新能力</span>
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#3b1c5a] space-y-1 leading-relaxed">
+                            <li>
+                              <strong>上限條件（紅框 0 / ≤N）</strong>：打出該領袖當下，指定資源或卡牌數量不可超過上限（打出後超過無妨）
+                            </li>
+                            <li>
+                              <strong>專屬行動格能力（6 位領袖）</strong>：打出後於卡面開放專屬行動格，<strong>僅持有者</strong>可派家族成員進入並結算效果，輪末隨棋子回收清空
+                            </li>
+                            <li>
+                              <strong>立即觸發能力</strong>：瓦迪斯瓦夫七世打出當下立即無視所有條件免費打出另 1 張手中領袖卡
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </section>
                   </div>
                 )}
 
@@ -1104,6 +1320,11 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                 id: 'families',
                                 label: `家族板塊 · ${FAMILY_TILES.length}`,
                                 icon: Shield,
+                              },
+                              {
+                                id: 'tokens',
+                                label: `特殊代幣 · ${SPECIAL_TOKENS.length}`,
+                                icon: Coins,
                               },
                               {
                                 id: 'excomm',
@@ -1153,7 +1374,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         )}
                       </div>
 
-                      {category !== 'families' && (
+                      {category !== 'families' && category !== 'tokens' && (
                         <div className="flex items-center gap-1.5 pt-1 border-t border-[#d8be90]">
                           <span className="text-[10px] font-black text-[#6d4c2a]">
                             版本篩選：
@@ -1443,6 +1664,67 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                       </div>
                     )}
 
+                    {/* 2c. 30 個特殊代幣效果圖鑑（《文藝復興家族》擴充） */}
+                    {category === 'tokens' && (
+                      <div className="space-y-3">
+                        <CompendiumSectionDivider
+                          title="《文藝復興家族》特殊代幣效果"
+                          count={filteredSpecialTokens.reduce(
+                            (sum, g) => sum + g.count,
+                            0
+                          )}
+                          isHor
+                        />
+                        <div className="rounded-xl bg-[#f5ecfb] border border-[#c084fc] px-3 py-2 text-xs font-medium text-[#3b1c5a] leading-relaxed">
+                          共 <strong>{SPECIAL_TOKENS.length}</strong> 個特殊代幣（24 種效果），輪到自己回合時可隨時棄置兌換正面獎勵；0 點高塔行動可花僕人與套用角色卡加值（仍須付卡費與塔稅）。遊戲結束時未兌換代幣本身不計分。
+                        </div>
+                        {filteredSpecialTokens.length === 0 ? (
+                          <div className="rounded-xl bg-[#efe0bd] border border-dashed border-[#a68352] py-8 text-center font-bold text-[#6d4c2a]">
+                            找不到符合條件的特殊代幣
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {filteredSpecialTokens.map((group) => (
+                              <div
+                                key={group.key}
+                                className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] hover:border-[#7c3aed] hover:shadow-md transition-all px-2.5 py-2 flex items-center gap-2.5 shadow-sm"
+                              >
+                                <div className="min-w-[68px] h-[44px] rounded-lg bg-[#efe0bd]/85 border border-[#d6be91] shadow-inner flex items-center justify-center shrink-0 px-1.5">
+                                  <SpecialTokenEffectVisual
+                                    effect={group.effect}
+                                  />
+                                </div>
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex items-start justify-between gap-1.5">
+                                    <span className="text-[10px] font-black text-[#6d4c2a] px-1.5 py-0.5 rounded bg-[#efe0bd] border border-[#d6be91]">
+                                      {group.typeLabel}
+                                    </span>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <span className="px-1.5 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black">
+                                        擴充
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${
+                                          group.count > 1
+                                            ? 'bg-[#7c2d12] text-[#fde68a]'
+                                            : 'bg-[#e6d3ab] text-[#4a2e19]'
+                                        }`}
+                                      >
+                                        ×{group.count}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <p className="text-xs font-bold text-[#2b170a] leading-snug">
+                                    <ColoredRuleText text={group.description} />
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* 3. 21 片教廷絕罰板塊完整圖鑑 */}
                     {category === 'excomm' && (
                       <div className="space-y-3">
@@ -1468,24 +1750,34 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {filteredExcomms.map((tile) => (
-                            <div
-                              key={tile.id}
-                              className="rounded-xl overflow-hidden border-2 border-[#7f1d1d] bg-[#fdf3ee] shadow-sm"
-                            >
-                              <div className="bg-gradient-to-r from-[#5e1212] via-[#8c1d18] to-[#5e1212] text-[#fff4d4] px-3 py-1.5 flex items-center justify-between gap-2">
-                                <span className="font-black text-sm">
-                                  {tile.name}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded bg-[#3b0b08] border border-[#facc15]/60 text-[#fde68a] text-[10px] font-black shrink-0">
-                                  時期 {tile.period} · 門檻 {tile.period + 2} 信仰
-                                </span>
+                          {filteredExcomms.map((tile) => {
+                            const isHor = tile.id.startsWith('ex_hor_');
+                            return (
+                              <div
+                                key={tile.id}
+                                className="rounded-xl overflow-hidden border-2 border-[#7f1d1d] bg-[#fdf3ee] shadow-sm"
+                              >
+                                <div className="bg-gradient-to-r from-[#5e1212] via-[#8c1d18] to-[#5e1212] text-[#fff4d4] px-3 py-1.5 flex items-center justify-between gap-2">
+                                  <span className="font-black text-sm truncate">
+                                    {tile.name}
+                                  </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {isHor && (
+                                      <span className="px-1.5 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black">
+                                        擴充
+                                      </span>
+                                    )}
+                                    <span className="px-1.5 py-0.5 rounded bg-[#3b0b08] border border-[#facc15]/60 text-[#fde68a] text-[10px] font-black">
+                                      時期 {tile.period} · 門檻 {tile.period + 2} 信仰
+                                    </span>
+                                  </div>
+                                </div>
+                                <p className="p-2.5 text-xs font-bold text-[#3a2210] leading-relaxed">
+                                  <ColoredRuleText text={tile.description} />
+                                </p>
                               </div>
-                              <p className="p-2.5 text-xs font-bold text-[#3a2210] leading-relaxed">
-                                <ColoredRuleText text={tile.description} />
-                              </p>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -1507,23 +1799,31 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             number,
                           ][];
 
+                          const isHor = tile.id === 'adv_tile_5';
                           return (
                             <div
                               key={tile.id}
                               className="parchment-card rounded-xl p-3 space-y-2.5"
                             >
                               <div className="flex items-center justify-between gap-2 border-b border-[#bfa06e] pb-1.5">
-                                <span className="font-black text-sm text-[#2b170a]">
+                                <span className="font-black text-sm text-[#2b170a] truncate">
                                   {tile.name}
                                 </span>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${tile.isAdvanced
-                                    ? 'bg-[#7c2d12] text-[#fde68a]'
-                                    : 'bg-[#c9881b] text-white'
-                                    }`}
-                                >
-                                  {tile.isAdvanced ? '進階版' : '基礎版'}
-                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {isHor && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black">
+                                      擴充
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-black ${tile.isAdvanced
+                                      ? 'bg-[#7c2d12] text-[#fde68a]'
+                                      : 'bg-[#c9881b] text-white'
+                                      }`}
+                                  >
+                                    {tile.isAdvanced ? '進階版' : '基礎版'}
+                                  </span>
+                                </div>
                               </div>
 
                               <div className="rounded-lg border border-[#23633a]/60 bg-[#e4efe0] p-2 flex items-center justify-between gap-2">
@@ -1619,16 +1919,75 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         q: '領袖「羅倫佐·德·梅迪奇」複製別人的領袖能力有限制嗎？',
                         a: '打出時可選擇場上任一位其他玩家已打出的領袖並永久複製其能力（每輪一次或永久效果皆可複製），一旦選定複製對象即永久鎖定，無法於後續輪次更換',
                       },
+                      {
+                        tag: '家族拍賣',
+                        isHor: true,
+                        q: '家族板塊開局拍賣時，被別人加價擠出來會輪到誰？最頂格可以再被擠嗎？',
+                        a: '被擠出的玩家會立刻成為下一位出價者（插隊立刻重標），可選擇同一片拍賣板塊更高的列或改投其他板塊；一旦有人佔據最頂列（第 6 列）即立刻鎖定，其他玩家不可再出價擠出',
+                      },
+                      {
+                        tag: '適應板塊',
+                        isHor: true,
+                        q: '適應板塊會移動到第 5 座特殊高塔嗎？被覆蓋的高塔還有 3、4 樓獎勵嗎？',
+                        a: '不會！適應板塊只會在 4 座基礎高塔（綠 → 藍 → 黃 → 紫 → 綠）間每輪末向右循環移動，永不覆蓋第 5 座特殊高塔。被覆蓋的高塔 1～4 樓皆沒有立即獎勵，且免費高塔行動同樣須滿足覆蓋後的點數（2–4 人局為 5/6/7/8、5 人局為 1/2/4/6）',
+                      },
+                      {
+                        tag: '特殊代幣',
+                        isHor: true,
+                        q: '特殊代幣什麼時候可以兌換？遊戲結束沒用完會換成分數嗎？鑲嵌在卡片上的代幣可以拆下來嗎？',
+                        a: '輪到自己回合時（放棋前後皆可、不消耗主行動）可隨時棄置兌換；0 點免費高塔行動代幣可搭配僕人與角色卡加值（仍須付卡費與塔稅）。遊戲結束時未兌換的特殊代幣本身不計分，也不列入剩餘資源 5:1 換分；已正面鑲嵌在特殊發展卡上的代幣不可再拆下棄置，也不可用來支付費用或計入領袖打出條件',
+                      },
+                      {
+                        tag: '特殊高塔',
+                        isHor: true,
+                        q: '「從棄牌堆免費拿卡」可以拿第 5 座特殊高塔棄掉的特殊發展卡嗎？',
+                        a: '不行！輪末未拿取的特殊發展卡會直接移出遊戲、不進入基礎棄牌堆，因此該效果只能從基礎 4 座高塔的棄牌堆中挑選（領地卡仍須滿足軍事門檻與每色張數上限，並正常結算立即效果）',
+                      },
+                      {
+                        tag: '家族能力',
+                        isHor: true,
+                        q: '科隆納家族的第 5 枚棕色棋子會觸發同色衝突或 3 金錢塔稅嗎？會受骰子加減影響嗎？',
+                        a: '棕色棋子基礎點數固定為 3，既非有色成員也非無色中立：不會觸發同塔／同區己方有色衝突，也不受有色骰子加減（神恩消退、盧克雷齊亞、伊爾莫羅）或中立加成（西吉斯蒙多）影響，但仍可花僕人與套用角色卡行動加值，進入已有人的高塔依然須付 3 金錢塔稅',
+                      },
+                      {
+                        tag: '家族能力',
+                        isHor: true,
+                        q: '梅迪奇家族最多可以拿幾張角色卡？第 7、8 張終局怎麼計分？',
+                        a: '梅迪奇家族將角色卡持有上限由 6 張放寬至 8 張，終局計分延續階梯公式：第 7 張共得 28 勝利點數、第 8 張共得 36 勝利點數（若受時期 III 擴充絕罰「過度擴張罰金」，超過第 4 張的第 5～8 張每張同樣扣 5 分）',
+                      },
+                      {
+                        tag: '擴充領袖',
+                        isHor: true,
+                        q: '領袖的「專屬行動格」對手可以用嗎？羅倫佐·德·梅迪奇複製行動格領袖時怎麼運作？',
+                        a: '專屬行動格僅限該領袖持有者派遣自己的家族成員進入（對手不可使用）；若羅倫佐·德·梅迪奇複製了行動格領袖，羅倫佐本身即成為該專屬行動格供羅倫佐持有者使用',
+                      },
+                      {
+                        tag: '擴充領袖',
+                        isHor: true,
+                        q: '擁有「馬丁·路德」免疫絕罰時，教廷開示還能領信仰分數嗎？對德拉羅維雷的絕罰 -5 分有效嗎？',
+                        a: '可以！教廷開示時若信仰達門檻仍可自由選擇支持教會歸零換分；若選擇拒絕或信仰不足則完全免疫絕罰（不放絕罰方塊、且若身為德拉羅維雷家族也不會觸發絕罰扣 5 分懲罰）',
+                      },
                     ].map((item, idx) => (
                       <div
                         key={idx}
-                        className="rounded-xl bg-[#faf1dc] border border-[#c7ab7a] border-l-4 border-l-[#a46b14] shadow-sm hover:shadow-md transition-shadow p-4 space-y-2"
+                        className={`rounded-xl bg-[#faf1dc] border shadow-sm hover:shadow-md transition-shadow p-4 space-y-2 border-l-4 ${
+                          'isHor' in item && item.isHor
+                            ? 'border-[#c084fc] border-l-[#581c87]'
+                            : 'border-[#c7ab7a] border-l-[#a46b14]'
+                        }`}
                       >
-                        <div className="flex items-start gap-2.5 font-black text-sm text-[#5c2c0c] leading-snug">
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#e6d3ab] border border-[#bfa06e] text-xs text-[#5c2c0c] shrink-0 mt-0.5">
-                            {item.tag}
-                          </span>
-                          <span>Q：{item.q}</span>
+                        <div className="flex items-start justify-between gap-2 font-black text-sm text-[#5c2c0c] leading-snug">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#e6d3ab] border border-[#bfa06e] text-xs text-[#5c2c0c] shrink-0 mt-0.5">
+                              {item.tag}
+                            </span>
+                            <span>Q：{item.q}</span>
+                          </div>
+                          {'isHor' in item && item.isHor && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#581c87] text-[#fef08a] text-[10px] font-black shrink-0 mt-0.5">
+                              擴充
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs font-medium text-[#3a2210] leading-relaxed pl-2 border-l-2 border-[#e5d4b0]">
                           A：{item.a}

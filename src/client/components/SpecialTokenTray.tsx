@@ -11,7 +11,7 @@ import {
 } from './icons/GameIcons';
 import type { SpecialTokenEffect } from '../../engine/types';
 
-const SpecialTokenEffectVisual: React.FC<{ effect: SpecialTokenEffect }> = ({
+export const SpecialTokenEffectVisual: React.FC<{ effect: SpecialTokenEffect }> = ({
   effect,
 }) => {
   switch (effect.kind) {
