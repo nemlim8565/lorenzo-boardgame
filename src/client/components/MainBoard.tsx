@@ -618,6 +618,7 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                               <CardVisual
                                 card={card}
                                 variant="tower"
+                                emphasizeColor
                                 onHover={onHoverCard}
                               />
                             ) : (

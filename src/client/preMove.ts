@@ -20,6 +20,7 @@ export interface PreMoveIntent {
   productionChoices?: Record<string, number | null>;
   expectedTowerTax: number;
   expectedTotalCost: ResourceBundle;
+  expectedCouncilCount?: number;
   targetLabel: string;
 }
 
@@ -105,6 +106,7 @@ export function buildPreMoveIntent(
         : undefined,
       expectedTowerTax: validation.towerTax,
       expectedTotalCost: { ...validation.totalCost },
+      expectedCouncilCount: G.boardSpaces.councilPalace.length,
       targetLabel: formatPreMoveTargetLabel(G, draft.target),
     },
   };
@@ -146,6 +148,18 @@ export function evaluatePreMoveOnMyTurn(
     return {
       status: 'cancelled',
       reason: validation.reasons[0] ?? '目標格目前已無法放置',
+    };
+  }
+
+  if (
+    intent.target.type === 'council' &&
+    intent.expectedCouncilCount !== undefined &&
+    G.boardSpaces.councilPalace.length > intent.expectedCouncilCount
+  ) {
+    return {
+      status: 'cancelled',
+      reason:
+        '已有其他玩家搶先進入議會宮殿（下輪順位已變動），已自動取消預約，請重新確認',
     };
   }
 

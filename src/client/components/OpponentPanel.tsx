@@ -11,11 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import { getCardById } from '../../engine/cards';
+import { getFamilyTileById } from '../../engine/familyTiles';
 import {
   getEffectiveLeaderDefinition,
   getLeaderById,
 } from '../../engine/leaders';
-import { getPersonalBonusTileById } from '../../engine/personalBonusTiles';
+import { getEffectivePersonalBonusTile } from '../../engine/personalBonusTiles';
 import type {
   CardColor,
   CardDefinition,
@@ -24,10 +25,12 @@ import type {
 } from '../../engine/types';
 import { CardVisual } from './CardVisual';
 import {
+  FamilyCrestIcon,
   HarvestIcon,
   ProductionIcon,
   ResourceBundleIcons,
   ResourceIcon,
+  SpecialTokenIcon,
   TowerMiniIcon,
 } from './icons/GameIcons';
 import { WoodenTrackDisc } from './ScoreTracks';
@@ -195,9 +198,8 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
                   seatConn !== undefined &&
                   seatConn.isConnected === false;
 
-                const bonusTile = getPersonalBonusTileById(
-                  p.personalBonusTileId
-                );
+                const bonusTile = getEffectivePersonalBonusTile(p);
+                const family = getFamilyTileById(p.familyTileId);
 
                 return (
                   <div
@@ -218,6 +220,19 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
                         <span className="text-sm font-black text-[#2b170a] truncate">
                           {p.name}
                         </span>
+                        {family && (
+                          <span
+                            title={`${family.name}家族：${family.description}`}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#f8eed6] border border-[#b58d52] text-[10px] font-black text-[#3a2210] shrink-0"
+                          >
+                            <FamilyCrestIcon
+                              accentColor={family.accentColor}
+                              secondaryColor={family.secondaryColor}
+                              size={12}
+                            />
+                            <span>{family.name}</span>
+                          </span>
+                        )}
                         {p.isBot && (
                           <span
                             className={`inline-flex items-center gap-0.5 text-[9.5px] font-black px-1.5 py-0.5 rounded shrink-0 ${
@@ -275,6 +290,17 @@ export const OpponentPanel: React.FC<OpponentPanelProps> = ({
                             size={res === 'vp' || res === 'military' ? 28 : 25}
                           />
                         ))}
+                        {G.settings.useHousesOfRenaissance && (
+                          <span
+                            title={`特殊代幣：${p.specialTokens?.length ?? 0} 個`}
+                            className="inline-flex items-center"
+                          >
+                            <SpecialTokenIcon
+                              size={25}
+                              count={p.specialTokens?.length ?? 0}
+                            />
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">

@@ -32,6 +32,42 @@ describe('Milestone 5 P2：行動預約（Pre-move）驗證與防漲價取消測
     expect(evalRes.status).toBe('execute');
   });
 
+  it('預約議會宮殿時，若前面有其他玩家搶先進入議會宮殿（順位變動），應一律自動取消預約', () => {
+    const state = createInitialState({
+      playerIds: ['0', '1'],
+      rng: () => 0.5,
+    });
+    state.dice = { black: 5, white: 4, orange: 3 };
+
+    const built = buildPreMoveIntent(state, '1', {
+      workerColor: 'orange',
+      target: { type: 'council' },
+      servantsSpent: 0,
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    // 玩家 0 搶先進入議會宮殿
+    const afterP0 = placeWorker(state, '0', {
+      workerColor: 'black',
+      target: { type: 'council' },
+      servantsSpent: 0,
+    });
+    expect(afterP0.ok).toBe(true);
+    const p1TurnState = {
+      ...afterP0.state,
+      pendingActions: [],
+      currentPlayerIndex: 1,
+      turnMainActionDone: false,
+    };
+
+    const evalRes = evaluatePreMoveOnMyTurn(p1TurnState, '1', built.intent);
+    expect(evalRes.status).toBe('cancelled');
+    if (evalRes.status === 'cancelled') {
+      expect(evalRes.reason).toContain('議會宮殿');
+    }
+  });
+
   it('預約高塔時若他家搶先進入同塔產生 3 金塔稅，應自動取消並提示', () => {
     const state = createInitialState({
       playerIds: ['0', '1'],

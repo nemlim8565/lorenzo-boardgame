@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { getExcommunicationById } from '../../engine/excommunications';
+import { getFamilyTileById } from '../../engine/familyTiles';
 import { getLeaderById } from '../../engine/leaders';
 import {
   BASIC_PERSONAL_BONUS_TILE,
@@ -27,6 +28,7 @@ import type {
 } from '../../engine/types';
 import {
   AllColorsCardIcon,
+  FamilyCrestIcon,
   HarvestIcon,
   MaxLimitWrap,
   ProductionIcon,
@@ -393,6 +395,7 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                   {G.turnOrder.map((pid, idx) => {
                     const p = G.players[pid];
                     const isMe = pid === myPlayerID;
+                    const fam = getFamilyTileById(p.familyTileId);
                     return (
                       <div
                         key={pid}
@@ -414,6 +417,19 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                           <span className="font-black text-[#2b170a] truncate">
                             {p.name}
                           </span>
+                          {fam && (
+                            <span
+                              title={`${fam.name}家族：${fam.description}`}
+                              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-[#f1e1bd] border border-[#b58d52] text-[9.5px] font-black text-[#3a2210] shrink-0"
+                            >
+                              <FamilyCrestIcon
+                                accentColor={fam.accentColor}
+                                secondaryColor={fam.secondaryColor}
+                                size={11}
+                              />
+                              <span>{fam.name}</span>
+                            </span>
+                          )}
                         </div>
                         <span className="text-[11px] font-extrabold text-[#8c4b0f] shrink-0">
                           {p.resources.coin}金
@@ -423,6 +439,27 @@ export const SetupDraftOverlay: React.FC<SetupDraftOverlayProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* 1b. 我的家族板塊（競標完成後於領袖輪抽階段持續顯示，避免忘記） */}
+              {draft.stage === 'LEADERS' && me?.familyTileId && (() => {
+                const myFam = getFamilyTileById(me.familyTileId);
+                if (!myFam) return null;
+                return (
+                  <div className="space-y-1.5 pt-1 border-t border-[#cbb07e]">
+                    <div className="text-[11px] font-black text-[#6b451c] tracking-wide flex items-center gap-1.5">
+                      <FamilyCrestIcon
+                        accentColor={myFam.accentColor}
+                        secondaryColor={myFam.secondaryColor}
+                        size={14}
+                      />
+                      <span>我的家族 · {myFam.name}</span>
+                    </div>
+                    <div className="rounded-lg bg-[#faf1dc] border border-[#c8ae7d] p-2 text-[11px] font-bold text-[#3d2511] leading-snug">
+                      <ColoredRuleText text={myFam.summary} />
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* 2. 我的個人獎勵板塊（輪抽領袖階段顯示） */}
               {draft.stage === 'LEADERS' && me && (

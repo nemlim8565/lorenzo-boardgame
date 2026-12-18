@@ -139,8 +139,8 @@ function effectsWidth(effects: CardEffect[], iconSz: number): number {
         return 34;
       case 'permanent_action_modifier':
         return (
-          42 +
-          20 +
+          44 +
+          28 +
           (e.discount?.fixed
             ? 14 + bundleWidth(Object.keys(e.discount.fixed).length, 28)
             : 0) +
@@ -250,9 +250,9 @@ export const EffectRowVisual: React.FC<{
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-center ${
-        scale < 1 ? 'gap-0.5' : 'gap-1.5'
-      }`}
+      className={`flex ${
+        zone === 'inspector' ? 'flex-wrap' : 'flex-nowrap'
+      } items-center justify-center ${scale < 1 ? 'gap-1' : 'gap-1.5'}`}
     >
       {effects.map((eff, idx) => {
         switch (eff.kind) {
@@ -319,19 +319,29 @@ export const EffectRowVisual: React.FC<{
             return (
               <div
                 key={idx}
-                className="inline-flex items-center justify-center gap-2.5"
+                className={`inline-flex items-center justify-center shrink-0 ${
+                  scale < 1 ? 'gap-1' : 'gap-2'
+                }`}
               >
                 {eff.scope === 'harvest' ? (
-                  <span className="inline-flex items-center gap-1">
-                    <HarvestIcon size={S(compact ? 42 : 40)} />
-                    <span className="text-base font-black text-[#174a29]">
+                  <span className="inline-flex items-center gap-0.5">
+                    <HarvestIcon size={S(compact ? 40 : 40)} />
+                    <span
+                      className={`${
+                        scale < 1 ? 'text-xs' : 'text-base'
+                      } font-black text-[#174a29]`}
+                    >
                       +{eff.delta}
                     </span>
                   </span>
                 ) : eff.scope === 'production' ? (
-                  <span className="inline-flex items-center gap-1">
-                    <ProductionIcon size={S(compact ? 42 : 40)} />
-                    <span className="text-base font-black text-[#7c3f0c]">
+                  <span className="inline-flex items-center gap-0.5">
+                    <ProductionIcon size={S(compact ? 40 : 40)} />
+                    <span
+                      className={`${
+                        scale < 1 ? 'text-xs' : 'text-base'
+                      } font-black text-[#7c3f0c]`}
+                    >
                       +{eff.delta}
                     </span>
                   </span>
@@ -657,6 +667,187 @@ export const EffectRowVisual: React.FC<{
                 />
               </span>
             );
+
+          case 'lose_resources':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-[#fee2e2] border border-[#991b1b]/60 text-[10px] font-black text-[#991b1b]"
+                title="強制扣除資源或分數"
+              >
+                <span>−</span>
+                <ResourceBundleIcons bundle={eff.resources} size={S(compact ? 18 : 20)} />
+              </span>
+            );
+
+          case 'lose_all_servants':
+            return (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-[#fee2e2] border border-[#991b1b]/60 text-[10px] font-black text-[#991b1b]"
+              >
+                <span>棄全僕</span>
+                {eff.gain && (
+                  <>
+                    <span>→</span>
+                    <ResourceBundleIcons bundle={eff.gain} size={S(compact ? 18 : 20)} />
+                  </>
+                )}
+              </span>
+            );
+
+          case 'choice_gain':
+            return (
+              <span key={idx} className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#3a2210]">
+                {eff.options.map((o, oIdx) => (
+                  <React.Fragment key={oIdx}>
+                    {oIdx > 0 && <span className="text-[#8c4b0f]">/</span>}
+                    <ResourceBundleIcons bundle={o.gain} size={S(compact ? 20 : 22)} />
+                  </React.Fragment>
+                ))}
+              </span>
+            );
+
+          case 'perm_ignore_large_space_penalty':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#dcfce7] border border-[#15803d]/60 text-[10px] font-black text-[#14532d]"
+              >
+                {eff.space === 'production' ? '生產大格免-3' : '收成大格免-3'}
+              </span>
+            );
+
+          case 'borrow_opponent_action':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#e0f2fe] border border-[#0369a1]/60 text-[10px] font-black text-[#0c4a6e]"
+              >
+                借對手{eff.mode === 'production' ? '生產' : '收成'} {eff.baseValue}
+              </span>
+            );
+
+          case 'opponents_discard_card':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#fee2e2] border border-[#991b1b]/60 text-[10px] font-black text-[#991b1b]"
+              >
+                對手棄卡
+              </span>
+            );
+
+          case 'extort_opponents':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#78350f]"
+              >
+                對手繳{eff.opponentResourceOption.amount}
+                {eff.opponentResourceOption.resource === 'coin' ? '金' : '僕'}/3勝
+              </span>
+            );
+
+          case 'discard_own_card_for_vp':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#78350f]"
+              >
+                棄{eff.target === 'character' ? '角色' : '領袖'}→+{eff.vp}勝
+              </span>
+            );
+
+          case 'empty_market_or_privilege':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#78350f]"
+              >
+                空市集/特權
+              </span>
+            );
+
+          case 'tribute_from_opponents':
+            return (
+              <span
+                key={idx}
+                className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#78350f]"
+              >
+                對手各貢{eff.amount}資源
+              </span>
+            );
+
+          case 'copy_own_territory_harvest':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#dcfce7] border border-[#15803d]/60 text-[10px] font-black text-[#14532d]">
+                複製己方領地
+              </span>
+            );
+
+          case 'opponents_lose_resource':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#fee2e2] border border-[#991b1b]/60 text-[10px] font-black text-[#991b1b]">
+                對手−{eff.amount}{eff.resource === 'military' ? '軍' : '信'}
+              </span>
+            );
+
+          case 'ks9_free_character_from_board':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#dbeafe] border border-[#1d4ed8]/60 text-[10px] font-black text-[#1e3a8a]">
+                免費拿角色(免稅)
+              </span>
+            );
+
+          case 'copy_opponent_character_immediate':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#ede9fe] border border-[#6d28d9]/60 text-[10px] font-black text-[#4c1d95]">
+                複製對手角色立即
+              </span>
+            );
+
+          case 'perm_double_tower_bonuses':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#78350f]">
+                高塔樓層獎×2
+              </span>
+            );
+
+          case 'perm_on_excommunicated_gain_vp':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#fee2e2] border border-[#991b1b]/60 text-[10px] font-black text-[#991b1b]">
+                被絕罰+{eff.vp}勝
+              </span>
+            );
+
+          case 'perm_opponents_production_penalty':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#fee2e2] border border-[#991b1b]/60 text-[10px] font-black text-[#991b1b]">
+                對手生產{eff.delta}
+              </span>
+            );
+
+          case 'gain_vp_per_four_vp':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#78350f]">
+                每4勝+1勝
+              </span>
+            );
+
+          case 'copy_own_venture_immediate':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#f3e8ff] border border-[#7e22ce]/60 text-[10px] font-black text-[#581c87]">
+                複製己方投資立即
+              </span>
+            );
+
+          case 'convert_servant_to_leader':
+            return (
+              <span key={idx} className="px-1 py-0.5 rounded bg-[#ede9fe] border border-[#6d28d9]/60 text-[10px] font-black text-[#4c1d95]">
+                {eff.servants}僕→1領袖
+              </span>
+            );
         }
       })}
     </div>
@@ -668,6 +859,19 @@ export const EndGameVpRuleVisual: React.FC<{
   size?: number;
 }> = ({ rule, size = 30 }) => {
   const iconSz = Math.max(18, Math.round(size * 0.78));
+  if (rule.kind === 'if_never_excommunicated') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs"
+        title="若整局從未被教會絕罰，獲得此勝利點數"
+      >
+        <ResourceIcon type="vp" size={size} value={rule.vp} isEndgame />
+        <span className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#b45309]/60 text-[10px] font-black text-[#92400e] leading-none">
+          無絕罰
+        </span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1 font-black text-[#3a2210] text-xs">
       <ResourceIcon type="vp" size={size} value={rule.vpPerUnit} isEndgame />
@@ -688,6 +892,22 @@ export const EndGameVpRuleVisual: React.FC<{
       {rule.kind === 'per_military_step' && (
         <ResourceIcon type="military" size={iconSz} value={rule.step} />
       )}
+      {rule.kind === 'per_played_leader' && (
+        <span className="px-1 py-0.5 rounded bg-[#ede9fe] border border-[#6d28d9]/60 text-[10px] font-black text-[#4c1d95] leading-none">
+          領袖
+        </span>
+      )}
+      {rule.kind === 'per_card_color' && (
+        <span className="px-1 py-0.5 rounded bg-[#fef3c7] border border-[#92400e]/60 text-[10px] font-black text-[#78350f] leading-none">
+          {rule.color === 'territory'
+            ? '領地'
+            : rule.color === 'character'
+              ? '角色'
+              : rule.color === 'building'
+                ? '建築'
+                : '投資'}
+        </span>
+      )}
     </span>
   );
 };
@@ -701,13 +921,53 @@ export const CardCostVisual: React.FC<{
   const hasRes = Boolean(
     card.cost && Object.values(card.cost).some((v) => v && v > 0)
   );
+  const hasAltRes = Boolean(
+    card.alternativeResourceCosts && card.alternativeResourceCosts.length > 0
+  );
+  const hasMilPerOpp = Boolean(card.militaryPerOpponent && card.militaryPerOpponent > 0);
+  const hasDiscardCost = Boolean(card.discardOwnedCardColor);
   const hasMil =
     card.militaryRequirement !== undefined && card.militaryCost !== undefined;
   const hasTokenCost = Boolean(
     card.specialTokenCost && card.specialTokenCost > 0
   );
 
-  if (!hasRes && !hasMil && !hasTokenCost) return null;
+  if (!hasRes && !hasAltRes && !hasMilPerOpp && !hasDiscardCost && !hasMil && !hasTokenCost) {
+    return null;
+  }
+
+  if (hasMilPerOpp) {
+    return (
+      <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-[#fef3c7]">
+        <ResourceIcon
+          type="military"
+          size={Math.round((compact ? 22 : 26) * scale)}
+          value={card.militaryPerOpponent}
+        />
+        <span>×對手</span>
+      </span>
+    );
+  }
+
+  if (hasAltRes && card.alternativeResourceCosts) {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-black">
+        {card.alternativeResourceCosts.map((bundle, idx) => (
+          <React.Fragment key={idx}>
+            {idx > 0 && (
+              <span className={onDarkHeader ? 'text-[#fde68a]' : 'text-[#5b3216]'}>
+                /
+              </span>
+            )}
+            <ResourceBundleIcons
+              bundle={bundle}
+              size={Math.round((compact ? 22 : 26) * scale)}
+            />
+          </React.Fragment>
+        ))}
+      </span>
+    );
+  }
   const resCount = card.cost
     ? Object.values(card.cost).filter((v) => v && v > 0).length
     : 0;
@@ -761,6 +1021,7 @@ export const CardVisual: React.FC<{
   constrainHeight?: boolean;
   compactInspector?: boolean;
   slottedTokenId?: string;
+  emphasizeColor?: boolean;
 }> = ({
   card,
   variant = 'tower',
@@ -768,6 +1029,7 @@ export const CardVisual: React.FC<{
   constrainHeight = true,
   compactInspector = false,
   slottedTokenId,
+  emphasizeColor = false,
 }) => {
   const st = CARD_STYLE[card.color];
   const artPath = getCardArtPath(card);
@@ -1065,17 +1327,29 @@ export const CardVisual: React.FC<{
     <div
       onMouseEnter={() => onHover?.(card)}
       onMouseLeave={() => onHover?.(null)}
+      style={emphasizeColor ? { boxShadow: `inset 0 0 0 2px ${st.stripe}` } : undefined}
       className="parchment-card rounded-md overflow-hidden flex items-stretch flex-1 min-w-0 h-[98px]"
     >
-      {/* 左側：4 色識別條 ＋ 乾淨像素插畫方窗（125% 縮放下自動收斂為 78px，預留右側寬裕空間） */}
-      <div style={{ backgroundColor: st.stripe }} className="w-1.5 shrink-0" />
+      {/* 左側：4 色識別條 ＋ 乾淨像素插畫方窗（第 5 特殊高塔加強色條與左上色標以一眼辨識牌色） */}
+      <div
+        style={{ backgroundColor: st.stripe }}
+        className={`${emphasizeColor ? 'w-2.5' : 'w-1.5'} shrink-0`}
+      />
       <div className="w-[78px] shrink-0 p-1 bg-[#e5d2a7] border-r-2 border-[#3b2414]">
-        <div className="w-full h-full rounded-sm border-2 border-[#2e1a0d] overflow-hidden bg-[#2b1d12]">
+        <div className="relative w-full h-full rounded-sm border-2 border-[#2e1a0d] overflow-hidden bg-[#2b1d12]">
           <img
             src={artPath}
             alt={card.name}
             className="w-full h-full object-cover pixel-art"
           />
+          {emphasizeColor && (
+            <span
+              style={{ backgroundColor: st.stripe, color: st.ribbonText }}
+              className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded text-[9px] font-black leading-tight shadow border border-black/40"
+            >
+              {st.label.replace('卡', '')}
+            </span>
+          )}
         </div>
       </div>
 
