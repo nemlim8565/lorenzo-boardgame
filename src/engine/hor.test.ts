@@ -651,6 +651,55 @@ describe('《文藝復興家族》擴充引擎測試（Phase H1–H3）', () => 
     const chosenRes = resolveHorPendingAction(marketRes.state, '0', { choiceIndex: 1 }, rng);
     expect(chosenRes.ok).toBe(true);
     expect(chosenRes.state.players['0'].resources.stone).toBe(1);
+
+    // 4. 防套娃無限迴圈：#98 紋章莊園鑲嵌「收成 3」（st_13）時，僅額外觸發 1 次免費收成，不再重複觸發 #98 本身
+    const sLoop = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sLoop.setupDraft = undefined;
+    const rLoop = startRound(sLoop, rng);
+    rLoop.dice = { black: 6, white: 5, orange: 4 };
+    rLoop.players['0'].cards.territory = ['st_98'];
+    rLoop.players['0'].slottedSpecialTokens = { st_98: 'st_13' };
+    const firstHarvest = placeWorker(rLoop, '0', {
+      workerColor: 'black',
+      target: { type: 'harvest', isMulti: false },
+      servantsSpent: 0,
+    }, rng);
+    expect(firstHarvest.ok).toBe(true);
+    expect(firstHarvest.state.pendingActions[0]?.type).toBe('BONUS_HARVEST');
+    expect(firstHarvest.state.pendingActions[0]?.payload.excludeCardIds).toEqual(['st_98']);
+
+    const secondHarvest = resolveBonusHarvest(firstHarvest.state, '0', { servantsSpent: 0 }, rng);
+    expect(secondHarvest.ok).toBe(true);
+    expect(secondHarvest.state.pendingActions).toHaveLength(0);
+
+    // 5. 防 A ↔ B 互點套娃：#113 啟動 #114 後，#114 不可再選回 #113
+    const sPing = createInitialState({
+      playerIds: ['0', '1'],
+      settings: { useHousesOfRenaissance: true },
+      rng,
+    });
+    sPing.setupDraft = undefined;
+    const rPing = startRound(sPing, rng);
+    rPing.dice = { black: 6, white: 5, orange: 4 };
+    rPing.players['0'].cards.building = ['sb_113', 'sb_114'];
+    rPing.pendingActions = [{
+      id: 'ping_1',
+      playerId: '0',
+      type: 'ACTIVATE_EXTRA_CARD_FREE',
+      payload: {
+        targetColor: 'building',
+        excludeCardId: 'sb_113',
+        excludeCardIds: ['sb_113'],
+        sourceName: '連鎖工坊',
+      },
+    }];
+    const pingRes = resolveHorPendingAction(rPing, '0', { cardId: 'sb_114' }, rng);
+    expect(pingRes.ok).toBe(true);
+    expect(pingRes.state.pendingActions).toHaveLength(0);
   });
 
   it('連鎖反悔（Undo）完整回溯：特殊代幣高塔連鎖、代幣收成/生產、領袖啟動與貢扎加輪末拿卡', () => {

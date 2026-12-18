@@ -355,7 +355,8 @@ function applySlottedTokenReward(
   player: PlayerState,
   tokenId: string,
   sourceName: string,
-  rng: RngFn = Math.random
+  rng: RngFn = Math.random,
+  sourceCardId?: string
 ): void {
   const def = getSpecialTokenById(tokenId);
   if (!def) return;
@@ -391,6 +392,7 @@ function applySlottedTokenReward(
       payload: {
         baseValue: def.effect.baseValue,
         sourceName,
+        ...(sourceCardId ? { excludeCardIds: [sourceCardId] } : {}),
       },
     });
   } else if (def.effect.kind === 'bonus_production') {
@@ -401,6 +403,7 @@ function applySlottedTokenReward(
       payload: {
         baseValue: def.effect.baseValue,
         sourceName,
+        ...(sourceCardId ? { excludeCardIds: [sourceCardId] } : {}),
       },
     });
   } else if (def.effect.kind === 'bonus_tower_action') {
@@ -822,7 +825,8 @@ function resolveImmediateEffects(
   isCardImmediate = false,
   rng: RngFn = Math.random,
   actionValue?: number,
-  sourceCardId?: string
+  sourceCardId?: string,
+  excludeCardIds?: string[]
 ): void {
   const newlyQueued: PendingAction[] = [];
 
@@ -881,7 +885,8 @@ function resolveImmediateEffects(
             player,
             player.slottedSpecialTokens[sourceCardId],
             sourceName,
-            rng
+            rng,
+            sourceCardId
           );
         }
         break;
@@ -1028,8 +1033,13 @@ function resolveImmediateEffects(
           effect.targetColor === 'building_or_territory'
             ? [...player.cards.building, ...player.cards.territory]
             : player.cards[effect.targetColor];
-        const candidates = pool.filter((cid) => cid !== sourceCardId);
+        const excludeSet = new Set<string>([
+          ...(excludeCardIds ?? []),
+          ...(sourceCardId ? [sourceCardId] : []),
+        ]);
+        const candidates = pool.filter((cid) => !excludeSet.has(cid));
         const repeatCount = Math.min(effect.count ?? 1, candidates.length);
+        const mergedExcludeIds = Array.from(excludeSet);
         for (let r = 0; r < repeatCount; r++) {
           newlyQueued.push({
             id: makePendingId(state, `actextra_${r}`, idx),
@@ -1038,6 +1048,7 @@ function resolveImmediateEffects(
             payload: {
               targetColor: effect.targetColor,
               excludeCardId: sourceCardId,
+              excludeCardIds: mergedExcludeIds,
               sourceName,
             },
           });
@@ -1065,13 +1076,15 @@ function executeHarvestEffects(
   player: PlayerState,
   finalValue: number,
   rng: RngFn = Math.random,
-  maxCards?: number
+  maxCards?: number,
+  excludeCardIds?: string[]
 ): string[] {
   const tile = getEffectivePersonalBonusTile(player);
   grantResourcesWithPenalties(state, player, tile.harvestGain, rng);
 
   const triggeredNames: string[] = [];
   for (const cardId of player.cards.territory) {
+    if (excludeCardIds?.includes(cardId)) continue;
     if (maxCards !== undefined && triggeredNames.length >= maxCards) break;
     const card = getCardById(cardId);
     if (
@@ -1102,7 +1115,8 @@ function executeProductionEffects(
   productionChoices?: Record<string, number | null>,
   rng: RngFn = Math.random,
   maxCards?: number,
-  productionTokenIndices?: Record<string, number[]>
+  productionTokenIndices?: Record<string, number[]>,
+  excludeCardIds?: string[]
 ): string[] {
   // 嚴格執行「生產暫存區（Production Buffer）」：
   // 建築 A 產出的資源先寫入暫存區，不可支付同一輪建築 B 的轉換費用，全部確認後才併入玩家資源庫
@@ -1120,6 +1134,7 @@ function executeProductionEffects(
   let activatedCardCount = 0;
 
   player.cards.building.forEach((cardId, cardIdx) => {
+    if (excludeCardIds?.includes(cardId)) return;
     if (maxCards !== undefined && activatedCardCount >= maxCards) return;
     const card = getCardById(cardId);
     if (
@@ -1161,7 +1176,8 @@ function executeProductionEffects(
             player,
             player.slottedSpecialTokens[card.id],
             card.name,
-            rng
+            rng,
+            card.id
           );
           triggeredNames.push(card.name);
           cardTriggered = true;
@@ -2609,12 +2625,16 @@ export function resolveBonusHarvest(
     typeof pending.payload.maxCards === 'number'
       ? pending.payload.maxCards
       : undefined;
+  const excludeCardIds = Array.isArray(pending.payload.excludeCardIds)
+    ? (pending.payload.excludeCardIds as string[])
+    : undefined;
   const triggeredNames = executeHarvestEffects(
     state,
     player,
     breakdown.finalValue,
     rng,
-    maxCards
+    maxCards,
+    excludeCardIds
   );
   pushLog(
     state,
@@ -2685,13 +2705,18 @@ export function resolveBonusProduction(
     typeof pending.payload.maxCards === 'number'
       ? pending.payload.maxCards
       : undefined;
+  const excludeCardIds = Array.isArray(pending.payload.excludeCardIds)
+    ? (pending.payload.excludeCardIds as string[])
+    : undefined;
   const triggeredNames = executeProductionEffects(
     state,
     player,
     breakdown.finalValue,
     selection.productionChoices,
     rng,
-    maxCards
+    maxCards,
+    undefined,
+    excludeCardIds
   );
   pushLog(
     state,
@@ -4419,7 +4444,18 @@ export function resolveHorPendingAction(
               }
             }
           } else {
-            resolveImmediateEffects(state, player, card.permanentEffects, card.name, false, rng, 99, card.id);
+            const chainExcludes = Array.from(new Set([...excludeList, cardId]));
+            resolveImmediateEffects(
+              state,
+              player,
+              card.permanentEffects,
+              card.name,
+              false,
+              rng,
+              99,
+              card.id,
+              chainExcludes
+            );
           }
           pushLog(state, `${player.name} 額外免費啟動「${card.name}」`, playerId);
         }
