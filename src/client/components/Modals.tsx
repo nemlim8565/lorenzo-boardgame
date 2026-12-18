@@ -1368,9 +1368,9 @@ export const Modals: React.FC<ModalsProps> = ({
         const colorName = onlyColor ? TOWER_TITLE[onlyColor].replace('高塔', '卡') : '發展卡';
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-lg w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[82dvh] overflow-y-auto">
-                <div className="flex items-center justify-between">
+            <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-[#2b170a]">
                     從基礎棄牌堆免費拿取 1 張{colorName}
                   </h3>
@@ -1381,37 +1381,33 @@ export const Modals: React.FC<ModalsProps> = ({
                         ? onUndoMainAction()
                         : onResolveHorPending({ cardId: null })
                     }
-                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] shrink-0"
                   >
                     {G.canUndoMainAction ? '取消（復原）' : '取消'}
                   </button>
                 </div>
                 {filteredDiscards.length === 0 ? (
-                  <div className="text-xs text-[#6b451c] text-center py-4">
+                  <div className="text-xs text-[#6b451c] text-center py-6">
                     基礎棄牌堆目前沒有符合條件的{colorName}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                     {filteredDiscards.map((cid) => {
                       const card = getCardById(cid);
+                      if (!card) return null;
                       return (
                         <button
                           key={cid}
                           type="button"
-                          onMouseEnter={() => card && onHoverCard?.(card)}
+                          onMouseEnter={() => onHoverCard?.(card)}
                           onMouseLeave={() => onHoverCard?.(null)}
                           onClick={() => {
                             onHoverCard?.(null);
                             onResolveHorPending({ cardId: cid });
                           }}
-                          className="p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left"
+                          className="text-left rounded-lg transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
                         >
-                          <div className="text-xs font-black text-[#2b170a]">
-                            {card?.name ?? cid}
-                          </div>
-                          <div className="text-[11px] text-[#5c3c1b]">
-                            <ColoredRuleText text={card?.description ?? ''} />
-                          </div>
+                          <CardVisual card={card} variant="tower" />
                         </button>
                       );
                     })}
@@ -1449,11 +1445,11 @@ export const Modals: React.FC<ModalsProps> = ({
               : '領地卡';
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-[#2b170a]">
-                    選擇另 1 張{targetLabel}免費啟動
+                    選擇另 1 張{targetLabel}免費啟動（單選）
                   </h3>
                   <button
                     type="button"
@@ -1462,34 +1458,28 @@ export const Modals: React.FC<ModalsProps> = ({
                         ? onUndoMainAction()
                         : onResolveHorPending({ cardId: null })
                     }
-                    className="px-2 py-1 rounded bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210]"
+                    className="px-2.5 py-1 rounded-lg bg-[#e8d5b0] hover:bg-[#dcc396] text-xs font-black text-[#3a2210] shrink-0"
                   >
                     {G.canUndoMainAction ? '取消（復原）' : '取消'}
                   </button>
                 </div>
-                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                   {candidates.map((cid) => {
                     const card = getCardById(cid);
+                    if (!card) return null;
                     return (
                       <button
                         key={cid}
                         type="button"
-                        onMouseEnter={() => card && onHoverCard?.(card)}
+                        onMouseEnter={() => onHoverCard?.(card)}
                         onMouseLeave={() => onHoverCard?.(null)}
                         onClick={() => {
                           onHoverCard?.(null);
                           onResolveHorPending({ cardId: cid });
                         }}
-                        className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left space-y-0.5"
+                        className="text-left rounded-lg transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
                       >
-                        <div className="text-xs font-black text-[#2b170a]">
-                          {card?.name ?? cid}
-                        </div>
-                        {card?.description && (
-                          <div className="text-[11px] text-[#5c3c1b] leading-snug">
-                            <ColoredRuleText text={card.description} />
-                          </div>
-                        )}
+                        <CardVisual card={card} variant="tower" />
                       </button>
                     );
                   })}
@@ -1542,8 +1532,8 @@ export const Modals: React.FC<ModalsProps> = ({
       if (pending.type === 'TORQUEMADA_DISCARD_CHAR') {
         return (
           <div className="fixed inset-0 z-50 bg-[#1a0e06]/80 flex items-center justify-center p-3">
-            <div className="wood-tray rounded-2xl p-2 max-w-md w-full shadow-2xl">
-              <div className="parchment-scroll rounded-xl p-4 space-y-3">
+            <div className="wood-tray rounded-2xl p-2 max-w-3xl w-full shadow-2xl">
+              <div className="parchment-scroll rounded-xl p-4 space-y-3 max-h-[85dvh] overflow-y-auto">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-[#2b170a]">
                     托爾克馬達：選擇棄置 1 張角色卡以獲得 3 信仰點數
@@ -1563,17 +1553,26 @@ export const Modals: React.FC<ModalsProps> = ({
                     取消發動
                   </button>
                 </div>
-                <div className="space-y-1.5">
-                  {me.cards.character.map((cid) => (
-                    <button
-                      key={cid}
-                      type="button"
-                      onClick={() => onResolveHorPending({ cardId: cid })}
-                      className="w-full p-2 rounded-lg border border-[#a67c3d] bg-[#fbf1da] hover:bg-[#f2dfba] text-left text-xs font-bold text-[#2b170a]"
-                    >
-                      {getCardById(cid)?.name ?? cid}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                  {me.cards.character.map((cid) => {
+                    const card = getCardById(cid);
+                    if (!card) return null;
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        onMouseEnter={() => onHoverCard?.(card)}
+                        onMouseLeave={() => onHoverCard?.(null)}
+                        onClick={() => {
+                          onHoverCard?.(null);
+                          onResolveHorPending({ cardId: cid });
+                        }}
+                        className="text-left rounded-lg transition hover:scale-[1.03] hover:ring-2 hover:ring-[#facc15] focus:outline-none"
+                      >
+                        <CardVisual card={card} variant="tower" />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>

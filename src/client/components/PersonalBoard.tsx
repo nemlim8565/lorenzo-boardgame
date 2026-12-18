@@ -10,9 +10,11 @@ import {
   Crown,
   Eye,
   EyeOff,
+  LayoutGrid,
   Play,
   Radio,
   RotateCcw,
+  Rows3,
   SkipForward,
   X,
   Zap,
@@ -30,6 +32,7 @@ import {
   TERRITORY_ENDGAME_VP,
 } from '../../engine/reducers';
 import type {
+  CardColor,
   CardDefinition,
   DieColor,
   GameState,
@@ -192,6 +195,75 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
   const [expanded, setExpanded] = useState(false);
   // 預設開啟整板均勻半透明，清楚看見後方主圖板，點擊左側眼睛圖示可切換不透明
   const [translucent, setTranslucent] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<'wide' | 'quad'>(() => {
+    try {
+      const saved = window.localStorage.getItem('lorenzo:personalBoardLayout');
+      return saved === 'quad' ? 'quad' : 'wide';
+    } catch {
+      return 'wide';
+    }
+  });
+  const handleToggleLayoutMode = () => {
+    setLayoutMode((prev) => {
+      const next = prev === 'wide' ? 'quad' : 'wide';
+      try {
+        window.localStorage.setItem('lorenzo:personalBoardLayout', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const cardOrderStorageKey = `lorenzo:cardOrder:${G.matchId ?? 'local'}:${myPlayerID}`;
+  const [cardOrders, setCardOrders] = useState<Partial<Record<CardColor, string[]>>>(() => {
+    try {
+      const raw = window.localStorage.getItem(cardOrderStorageKey);
+      return raw ? (JSON.parse(raw) as Partial<Record<CardColor, string[]>>) : {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(cardOrderStorageKey);
+      setCardOrders(raw ? (JSON.parse(raw) as Partial<Record<CardColor, string[]>>) : {});
+    } catch {
+      setCardOrders({});
+    }
+  }, [cardOrderStorageKey]);
+
+  const [dragCard, setDragCard] = useState<{ color: CardColor; cardId: string } | null>(null);
+  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
+
+  const getOrderedCards = (color: CardColor, actualIds: string[]): string[] => {
+    const saved = cardOrders[color];
+    if (!saved || saved.length === 0) return actualIds;
+    const actualSet = new Set(actualIds);
+    const kept = saved.filter((id) => actualSet.has(id));
+    const keptSet = new Set(kept);
+    const added = actualIds.filter((id) => !keptSet.has(id));
+    return [...kept, ...added];
+  };
+
+  const handleSwapCards = (color: CardColor, fromId: string, toId: string, actualIds: string[]) => {
+    if (readOnly || fromId === toId) return;
+    const current = getOrderedCards(color, actualIds);
+    const fromIdx = current.indexOf(fromId);
+    const toIdx = current.indexOf(toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...current];
+    [next[fromIdx], next[toIdx]] = [next[toIdx], next[fromIdx]];
+    setCardOrders((prev) => {
+      const updated = { ...prev, [color]: next };
+      try {
+        window.localStorage.setItem(cardOrderStorageKey, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
 
   const prevPlayerIdRef = useRef<string>(myPlayerID);
   const prevResRef = useRef<Record<ResourceType, number> | null>(null);
@@ -314,7 +386,7 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                     }}
                     className="parchment-scroll rounded-xl p-1.5 flex items-stretch gap-1.5 overflow-y-auto"
                   >
-                    {/* 最左側集中控制條：2 顆純圖示按鈕（半透明切換 ＋ 收合） */}
+                    {/* 最左側集中控制條：半透明切換 ＋ 版面模式切換（1×6 / 2×3） ＋ 收合 */}
                     <div className="w-[34px] shrink-0 flex flex-col items-center justify-start gap-1.5 py-0.5">
                       <button
                         type="button"
@@ -339,6 +411,27 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
 
                       <button
                         type="button"
+                        onClick={handleToggleLayoutMode}
+                        className={`w-8 h-8 rounded-lg border-2 flex items-center justify-center transition shadow-sm ${
+                          layoutMode === 'quad'
+                            ? 'bg-[#3b2414] border-[#d6b272] text-[#fde68a]'
+                            : 'bg-[#e6d3ab] hover:bg-[#dac08c] border-[#5c3917] text-[#2b170a]'
+                        }`}
+                        title={
+                          layoutMode === 'quad'
+                            ? '目前為四象限 2×3 模式（點擊切換 1×6 寬排模式）'
+                            : '目前為 1×6 寬排模式（點擊切換四象限 2×3 模式）'
+                        }
+                      >
+                        {layoutMode === 'quad' ? (
+                          <Rows3 className="w-4 h-4" />
+                        ) : (
+                          <LayoutGrid className="w-4 h-4" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setExpanded(false)}
                         className="w-8 h-8 rounded-lg bg-[#3b2414] hover:bg-[#52321c] border-2 border-[#241308] text-[#f7e7bf] flex items-center justify-center transition shadow-sm"
                         title="收合個人板"
@@ -347,181 +440,303 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                       </button>
                     </div>
 
-                    {/* 左側極細直列個人獎勵板塊拼條（52px） */}
-                    <div className="w-[52px] shrink-0 rounded-xl border-2 border-[#4d2f16] bg-gradient-to-b from-[#e9d5ac] via-[#dfc590] to-[#d4b67c] p-1 flex flex-col justify-between gap-1.5 shadow-inner">
-                      <div className="flex-1 rounded-lg border border-[#23633a]/60 bg-[#e4efe0] py-1 px-0.5 flex flex-col items-center justify-center gap-1">
-                        <HarvestIcon size={28} />
-                        <div className="w-6 h-[1px] bg-[#23633a]/35" />
-                        <div className="flex flex-col items-center gap-0.5">
-                          {harvestEntries.map(([res, val]) => (
-                            <span
-                              key={res}
-                              title={`個人收成獎勵：${val} ${RESOURCE_LABELS[res]}`}
-                            >
-                              <ResourceIcon type={res} value={val} size={23} />
-                            </span>
-                          ))}
-                        </div>
-                      </div>
+                    {(() => {
+                      const orderedTerritory = getOrderedCards('territory', me.cards.territory);
+                      const orderedBuilding = getOrderedCards('building', me.cards.building);
+                      const orderedCharacter = getOrderedCards('character', me.cards.character);
+                      const orderedVenture = getOrderedCards('venture', me.cards.venture);
 
-                      <div className="flex-1 rounded-lg border border-[#945e14]/60 bg-[#f6e8cb] py-1 px-0.5 flex flex-col items-center justify-center gap-1">
-                        <ProductionIcon size={28} />
-                        <div className="w-6 h-[1px] bg-[#945e14]/35" />
-                        <div className="flex flex-col items-center gap-0.5">
-                          {productionEntries.map(([res, val]) => (
-                            <span
-                              key={res}
-                              title={`個人生產獎勵：${val} ${RESOURCE_LABELS[res]}`}
-                            >
-                              <ResourceIcon type={res} value={val} size={23} />
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 右側四大卡槽區 */}
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      {/* 1. 領地 6 槽（右上角不顯示統計分數） */}
-                      <div className="relative overflow-hidden rounded-xl border-2 border-[#23633a] bg-[#e5efe0] p-1.5 space-y-1">
-                        <HarvestBackdrop />
-                        <div className="relative z-10 flex items-center gap-1.5">
-                          <TowerMiniIcon
-                            color="territory"
-                            size={18}
-                            label={`${me.cards.territory.length}`}
-                          />
-                          <span className="text-xs font-black text-[#174a29]">
-                            領地
-                          </span>
-                        </div>
-
-                        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                          {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
-                            const cid = me.cards.territory[slotIdx];
-                            const card = cid ? getCardById(cid) : undefined;
-                            const milReq = TERRITORY_MILITARY_REQUIREMENTS[slotIdx];
-                            const ladderVp = TERRITORY_ENDGAME_VP[slotIdx + 1];
-                            const milMet = me.resources.military >= milReq;
-
-                            return (
-                              <div key={slotIdx} className="flex flex-col gap-0.5">
-                                <div className="h-[22px] flex items-center justify-between px-0.5">
-                                  <div className="flex items-center">
-                                    {milReq > 0 && (
-                                      <span
-                                        className={milMet ? '' : 'opacity-65'}
-                                        title={`需達 ${milReq} 點軍事點數才可放置第 ${slotIdx + 1} 張領地卡`}
-                                      >
-                                        <ResourceIcon
-                                          type="military"
-                                          value={milReq}
-                                          size={21}
-                                        />
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center">
-                                    {ladderVp > 0 && (
-                                      <span
-                                        className={
-                                          me.cards.territory.length >= slotIdx + 1
-                                            ? ''
-                                            : 'opacity-55'
-                                        }
-                                        title={`持有 ${slotIdx + 1} 張領地卡，遊戲結束時獲得 ${ladderVp} 點勝利點數`}
-                                      >
-                                        <ResourceIcon
-                                          type="vp"
-                                          value={ladderVp}
-                                          size={22}
-                                          isEndgame
-                                        />
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {card ? (
-                                  <CardVisual
-                                    card={card}
-                                    variant="mini"
-                                    slottedTokenId={me.slottedSpecialTokens?.[card.id]}
-                                    onHover={onHoverCard}
-                                  />
-                                ) : (
-                                  <div className="h-[60px] rounded-md border-2 border-dashed border-[#5c8c64]/65 bg-[#eef5e9]/75 flex flex-col items-center justify-center">
-                                    {milReq > 0 ? (
-                                      <ResourceIcon
-                                        type="military"
-                                        value={milReq}
-                                        size={26}
-                                        className={milMet ? 'opacity-75' : 'opacity-45'}
-                                      />
-                                    ) : (
-                                      <TowerMiniIcon
-                                        color="territory"
-                                        size={21}
-                                        className="opacity-35"
-                                      />
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* 2. 建築 6 槽 */}
-                      <div className="relative overflow-hidden rounded-xl border-2 border-[#945e14] bg-[#f4e5c8] p-1.5 space-y-1">
-                        <ProductionBackdrop />
-                        <div className="relative z-10 flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <TowerMiniIcon
-                              color="building"
-                              size={18}
-                              label={`${me.cards.building.length}`}
+                      const renderDraggableCard = (
+                        color: CardColor,
+                        card: CardDefinition,
+                        actualIds: string[],
+                        key: string,
+                        withSlottedToken = true
+                      ) => {
+                        const isDraggingThis =
+                          dragCard?.color === color && dragCard.cardId === card.id;
+                        const isDropTarget =
+                          dragCard?.color === color &&
+                          dragCard.cardId !== card.id &&
+                          dragOverCardId === card.id;
+                        return (
+                          <div
+                            key={key}
+                            draggable={!readOnly}
+                            onDragStart={(e) => {
+                              if (readOnly) return;
+                              e.stopPropagation();
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', `${color}:${card.id}`);
+                              setDragCard({ color, cardId: card.id });
+                            }}
+                            onDragOver={(e) => {
+                              if (readOnly || !dragCard || dragCard.color !== color) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (dragOverCardId !== card.id) setDragOverCardId(card.id);
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverCardId === card.id) setDragOverCardId(null);
+                            }}
+                            onDrop={(e) => {
+                              if (readOnly || !dragCard || dragCard.color !== color) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleSwapCards(color, dragCard.cardId, card.id, actualIds);
+                              setDragCard(null);
+                              setDragOverCardId(null);
+                            }}
+                            onDragEnd={() => {
+                              setDragCard(null);
+                              setDragOverCardId(null);
+                            }}
+                            className={`rounded-md transition ${
+                              !readOnly ? 'cursor-grab active:cursor-grabbing' : ''
+                            } ${isDraggingThis ? 'opacity-45 scale-95' : ''} ${
+                              isDropTarget ? 'ring-2 ring-[#facc15] scale-[1.03]' : ''
+                            }`}
+                            title={!readOnly ? '拖曳可與同色卡片交換順序' : undefined}
+                          >
+                            <CardVisual
+                              card={card}
+                              variant="mini"
+                              slottedTokenId={
+                                withSlottedToken ? me.slottedSpecialTokens?.[card.id] : undefined
+                              }
+                              onHover={onHoverCard}
                             />
-                            <span className="text-xs font-black text-[#6b3f08]">
-                              建築
+                          </div>
+                        );
+                      };
+
+                      const harvestTileBox = (
+                        <div className="w-[52px] shrink-0 rounded-xl border-2 border-[#23633a] bg-gradient-to-b from-[#e9f2e4] to-[#dcead4] py-1.5 px-0.5 flex flex-col items-center justify-center gap-1 shadow-inner">
+                          <HarvestIcon size={28} />
+                          <div className="w-6 h-[1px] bg-[#23633a]/35" />
+                          <div className="flex flex-col items-center gap-0.5">
+                            {harvestEntries.map(([res, val]) => (
+                              <span
+                                key={res}
+                                title={`個人收成獎勵：${val} ${RESOURCE_LABELS[res]}`}
+                              >
+                                <ResourceIcon type={res} value={val} size={23} />
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+
+                      const productionTileBox = (
+                        <div className="w-[52px] shrink-0 rounded-xl border-2 border-[#945e14] bg-gradient-to-b from-[#f8ecd1] to-[#eedbb2] py-1.5 px-0.5 flex flex-col items-center justify-center gap-1 shadow-inner">
+                          <ProductionIcon size={28} />
+                          <div className="w-6 h-[1px] bg-[#945e14]/35" />
+                          <div className="flex flex-col items-center gap-0.5">
+                            {productionEntries.map(([res, val]) => (
+                              <span
+                                key={res}
+                                title={`個人生產獎勵：${val} ${RESOURCE_LABELS[res]}`}
+                              >
+                                <ResourceIcon type={res} value={val} size={23} />
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+
+                      const territoryPanel = (
+                        <div className="relative overflow-hidden rounded-xl border-2 border-[#23633a] bg-[#e5efe0] p-1.5 flex-1 flex flex-col justify-between gap-1">
+                          <HarvestBackdrop />
+                          <div className="relative z-10 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <TowerMiniIcon
+                                color="territory"
+                                size={18}
+                                label={`${me.cards.territory.length}`}
+                              />
+                              <span className="text-xs font-black text-[#174a29]">
+                                領地
+                              </span>
+                            </div>
+
+                            {layoutMode === 'quad' && (
+                              <div className="flex items-center gap-0.5">
+                                {[3, 4, 5, 6].map((cnt) => {
+                                  const reached = me.cards.territory.length === cnt;
+                                  return (
+                                    <span
+                                      key={cnt}
+                                      title={`持有 ${cnt} 張領地卡，遊戲結束時獲得 ${TERRITORY_ENDGAME_VP[cnt]} 點勝利點數`}
+                                      className={
+                                        reached
+                                          ? 'scale-110 transition-transform'
+                                          : 'opacity-45'
+                                      }
+                                    >
+                                      <ResourceIcon
+                                        type="vp"
+                                        value={TERRITORY_ENDGAME_VP[cnt]}
+                                        size={reached ? 23 : 19}
+                                        isEndgame={reached}
+                                      />
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          <div
+                            className={`relative z-10 grid gap-1.5 ${
+                              layoutMode === 'quad' ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-6'
+                            }`}
+                          >
+                            {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
+                              const cid = orderedTerritory[slotIdx];
+                              const card = cid ? getCardById(cid) : undefined;
+                              const milReq = TERRITORY_MILITARY_REQUIREMENTS[slotIdx];
+                              const ladderVp = TERRITORY_ENDGAME_VP[slotIdx + 1];
+                              const milMet = me.resources.military >= milReq;
+
+                              const slotBody = card ? (
+                                renderDraggableCard(
+                                  'territory',
+                                  card,
+                                  me.cards.territory,
+                                  `terr-${slotIdx}-${card.id}`,
+                                  true
+                                )
+                              ) : (
+                                <div
+                                  className="h-[60px] rounded-md border-2 border-dashed border-[#5c8c64]/65 bg-[#eef5e9]/75 flex flex-col items-center justify-center"
+                                  title={
+                                    milReq > 0
+                                      ? `需達 ${milReq} 點軍事點數才可放置第 ${slotIdx + 1} 張領地卡`
+                                      : undefined
+                                  }
+                                >
+                                  {milReq > 0 ? (
+                                    <ResourceIcon
+                                      type="military"
+                                      value={milReq}
+                                      size={26}
+                                      className={milMet ? 'opacity-85' : 'opacity-45'}
+                                    />
+                                  ) : (
+                                    <TowerMiniIcon
+                                      color="territory"
+                                      size={21}
+                                      className="opacity-35"
+                                    />
+                                  )}
+                                </div>
+                              );
+
+                              if (layoutMode === 'quad') {
+                                return <React.Fragment key={slotIdx}>{slotBody}</React.Fragment>;
+                              }
+
+                              return (
+                                <div key={slotIdx} className="flex flex-col gap-0.5">
+                                  <div className="h-[22px] flex items-center justify-between px-0.5">
+                                    <div className="flex items-center">
+                                      {milReq > 0 && (
+                                        <span
+                                          className={milMet ? '' : 'opacity-65'}
+                                          title={`需達 ${milReq} 點軍事點數才可放置第 ${slotIdx + 1} 張領地卡`}
+                                        >
+                                          <ResourceIcon
+                                            type="military"
+                                            value={milReq}
+                                            size={21}
+                                          />
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center">
+                                      {ladderVp > 0 && (
+                                        <span
+                                          className={
+                                            me.cards.territory.length >= slotIdx + 1
+                                              ? ''
+                                              : 'opacity-55'
+                                          }
+                                          title={`持有 ${slotIdx + 1} 張領地卡，遊戲結束時獲得 ${ladderVp} 點勝利點數`}
+                                        >
+                                          <ResourceIcon
+                                            type="vp"
+                                            value={ladderVp}
+                                            size={22}
+                                            isEndgame
+                                          />
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {slotBody}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+
+                      const buildingPanel = (
+                        <div className="relative overflow-hidden rounded-xl border-2 border-[#945e14] bg-[#f4e5c8] p-1.5 flex-1 flex flex-col gap-1">
+                          <ProductionBackdrop />
+                          <div className="relative z-10 flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                              <TowerMiniIcon
+                                color="building"
+                                size={18}
+                                label={`${me.cards.building.length}`}
+                              />
+                              <span className="text-xs font-black text-[#6b3f08]">
+                                建築
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-black text-[#7c4a12]">
+                              {me.cards.building.length} / 6
                             </span>
                           </div>
-                          <span className="text-[11px] font-black text-[#7c4a12]">
-                            {me.cards.building.length} / 6
-                          </span>
-                        </div>
 
-                        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                          {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
-                            const cid = me.cards.building[slotIdx];
-                            const card = cid ? getCardById(cid) : undefined;
-                            return card ? (
-                              <CardVisual
-                                key={slotIdx}
-                                card={card}
-                                variant="mini"
-                                onHover={onHoverCard}
-                              />
-                            ) : (
-                              <div
-                                key={slotIdx}
-                                className="h-[60px] rounded-md border-2 border-dashed border-[#a67c44]/65 bg-[#fbf2dd]/75 flex items-center justify-center"
-                              >
-                                <TowerMiniIcon
-                                  color="building"
-                                  size={21}
-                                  className="opacity-35"
-                                />
-                              </div>
-                            );
-                          })}
+                          <div
+                            className={`relative z-10 grid gap-1.5 flex-1 items-stretch ${
+                              layoutMode === 'quad' ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-6'
+                            }`}
+                          >
+                            {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
+                              const cid = orderedBuilding[slotIdx];
+                              const card = cid ? getCardById(cid) : undefined;
+                              return card ? (
+                                renderDraggableCard(
+                                  'building',
+                                  card,
+                                  me.cards.building,
+                                  `bld-${slotIdx}-${card.id}`,
+                                  false
+                                )
+                              ) : (
+                                <div
+                                  key={slotIdx}
+                                  className={`rounded-md border-2 border-dashed border-[#a67c44]/65 bg-[#fbf2dd]/75 flex items-center justify-center ${
+                                    layoutMode === 'quad' ? 'h-[60px]' : 'h-[74px]'
+                                  }`}
+                                >
+                                  <TowerMiniIcon
+                                    color="building"
+                                    size={21}
+                                    className="opacity-35"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
+                      );
 
-                      {/* 3. 角色與投資雙欄區 */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
-                        <div className="rounded-xl border-2 border-[#1f508a] bg-[#e3ecf7] p-1.5 space-y-1">
+                      const characterPanel = (
+                        <div className="rounded-xl border-2 border-[#1f508a] bg-[#e3ecf7] p-1.5 flex-1 flex flex-col gap-1">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                               <TowerMiniIcon
@@ -559,36 +774,40 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                             </div>
                           </div>
 
-                          {me.cards.character.length > 0 ? (
+                          {orderedCharacter.length > 0 ? (
                             <div className="grid grid-cols-3 gap-1.5">
-                              {me.cards.character.map((cid, idx) => {
+                              {orderedCharacter.map((cid, idx) => {
                                 const card = getCardById(cid);
-                                return card ? (
-                                  <CardVisual
-                                    key={`${cid}-${idx}`}
-                                    card={card}
-                                    variant="mini"
-                                    slottedTokenId={me.slottedSpecialTokens?.[card.id]}
-                                    onHover={onHoverCard}
-                                  />
-                                ) : null;
+                                return card
+                                  ? renderDraggableCard(
+                                      'character',
+                                      card,
+                                      me.cards.character,
+                                      `char-${idx}-${card.id}`,
+                                      true
+                                    )
+                                  : null;
                               })}
                             </div>
                           ) : (
                             <div
-                              className="h-[44px] rounded-md border-2 border-dashed border-[#7096c4]/60 bg-[#eef4fb]/75 flex items-center justify-center"
+                              className={`rounded-md border-2 border-dashed border-[#7096c4]/60 bg-[#eef4fb]/75 flex items-center justify-center ${
+                                layoutMode === 'quad' ? 'flex-1 min-h-[126px]' : 'h-[44px]'
+                              }`}
                               title={`目前角色卡遊戲結束獎勵：${characterEndgameVp} 點勝利點數`}
                             >
                               <TowerMiniIcon
                                 color="character"
-                                size={20}
+                                size={layoutMode === 'quad' ? 28 : 20}
                                 className="opacity-35"
                               />
                             </div>
                           )}
                         </div>
+                      );
 
-                        <div className="rounded-xl border-2 border-[#5d2685] bg-[#ede3f7] p-1.5 space-y-1">
+                      const venturePanel = (
+                        <div className="rounded-xl border-2 border-[#5d2685] bg-[#ede3f7] p-1.5 flex-1 flex flex-col gap-1">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                               <TowerMiniIcon
@@ -610,33 +829,67 @@ export const PersonalBoard: React.FC<PersonalBoardProps> = ({
                             </div>
                           </div>
 
-                          {me.cards.venture.length > 0 ? (
+                          {orderedVenture.length > 0 ? (
                             <div className="grid grid-cols-3 gap-1.5">
-                              {me.cards.venture.map((cid, idx) => {
+                              {orderedVenture.map((cid, idx) => {
                                 const card = getCardById(cid);
-                                return card ? (
-                                  <CardVisual
-                                    key={`${cid}-${idx}`}
-                                    card={card}
-                                    variant="mini"
-                                    slottedTokenId={me.slottedSpecialTokens?.[card.id]}
-                                    onHover={onHoverCard}
-                                  />
-                                ) : null;
+                                return card
+                                  ? renderDraggableCard(
+                                      'venture',
+                                      card,
+                                      me.cards.venture,
+                                      `vent-${idx}-${card.id}`,
+                                      true
+                                    )
+                                  : null;
                               })}
                             </div>
                           ) : (
-                            <div className="h-[44px] rounded-md border-2 border-dashed border-[#9670b5]/60 bg-[#f4eefb]/75 flex items-center justify-center">
+                            <div
+                              className={`rounded-md border-2 border-dashed border-[#9670b5]/60 bg-[#f4eefb]/75 flex items-center justify-center ${
+                                layoutMode === 'quad' ? 'flex-1 min-h-[126px]' : 'h-[44px]'
+                              }`}
+                            >
                               <TowerMiniIcon
                                 color="venture"
-                                size={20}
+                                size={layoutMode === 'quad' ? 28 : 20}
                                 className="opacity-35"
                               />
                             </div>
                           )}
                         </div>
-                      </div>
-                    </div>
+                      );
+
+                      if (layoutMode === 'quad') {
+                        return (
+                          <div className="flex-1 min-w-0 grid grid-cols-[52px_1fr] lg:grid-cols-[52px_1fr_1fr] gap-1.5">
+                            {harvestTileBox}
+                            {territoryPanel}
+                            {characterPanel}
+                            {productionTileBox}
+                            {buildingPanel}
+                            {venturePanel}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                          {/* 上半區：收成獎勵↔領地、生產獎勵↔建築邊框完全切齊 */}
+                          <div className="grid grid-cols-[52px_1fr] gap-1.5">
+                            {harvestTileBox}
+                            {territoryPanel}
+                            {productionTileBox}
+                            {buildingPanel}
+                          </div>
+                          {/* 下半區：角色與投資雙欄橫跨全寬 */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                            {characterPanel}
+                            {venturePanel}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </motion.div>

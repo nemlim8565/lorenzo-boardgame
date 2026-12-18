@@ -74,7 +74,7 @@ export const SpecialTokenTray: React.FC<SpecialTokenTrayProps> = ({
                   我的特殊代幣（私密）
                 </h3>
                 <p className="text-[11px] text-[#634121]">
-                  輪到自己回合時可隨時棄置兌換獎勵，遊戲結束時標記本身不計分
+                  輪到自己回合時可隨時棄置兌換獎勵，遊戲結束時代幣本身不計分
                 </p>
               </div>
             </div>
