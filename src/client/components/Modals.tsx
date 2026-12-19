@@ -1595,6 +1595,95 @@ export const Modals: React.FC<ModalsProps> = ({
                     {candidates.map((cid) => {
                       const card = getCardById(cid);
                       if (!card) return null;
+                      const convertEff = card.permanentEffects.find(
+                        (e) => e.kind === 'convert'
+                      );
+                      const hasMultiConvert =
+                        convertEff &&
+                        convertEff.kind === 'convert' &&
+                        convertEff.options.length > 1;
+
+                      if (hasMultiConvert && convertEff.kind === 'convert') {
+                        return (
+                          <div
+                            key={cid}
+                            className="flex flex-col items-stretch gap-2 rounded-xl bg-[#f5e7c9]/90 border-2 border-[#b99558] p-2 shadow-sm"
+                          >
+                            <CardVisual
+                              card={card}
+                              variant="inspector"
+                              compactInspector
+                            />
+                            <div className="flex flex-col gap-1.5">
+                              {convertEff.options.map((opt, oIdx) => {
+                                const canPayRes = Object.entries(opt.cost).every(
+                                  ([k, v]) =>
+                                    !v ||
+                                    (me.resources[
+                                      k as keyof typeof me.resources
+                                    ] ?? 0) >= v
+                                );
+                                const canPayTokens =
+                                  !opt.specialTokenCost ||
+                                  (me.specialTokens?.length ?? 0) >=
+                                    opt.specialTokenCost;
+                                const affordable = canPayRes && canPayTokens;
+                                return (
+                                  <button
+                                    key={oIdx}
+                                    type="button"
+                                    disabled={!affordable}
+                                    onClick={() =>
+                                      onResolveHorPending({
+                                        cardId: cid,
+                                        optionIndex: oIdx,
+                                      })
+                                    }
+                                    className={`w-full rounded-lg border-2 px-2.5 py-1.5 flex items-center justify-center gap-1.5 text-xs font-black transition ${
+                                      affordable
+                                        ? 'bg-[#e6f4ea] hover:bg-[#d1ebd8] border-[#15803d] text-[#14532d] cursor-pointer shadow-sm'
+                                        : 'bg-[#ede2c8] border-[#bfa77a] text-[#8a7048] opacity-55 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center gap-1">
+                                      <ResourceBundleIcons
+                                        bundle={opt.cost}
+                                        size={18}
+                                        compact
+                                      />
+                                      {opt.specialTokenCost ? (
+                                        <span className="text-[11px]">
+                                          +{opt.specialTokenCost}標記
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                    <span>➔</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <ResourceBundleIcons
+                                        bundle={opt.gain}
+                                        size={18}
+                                        compact
+                                      />
+                                      {opt.privilegeCount ? (
+                                        <PrivilegeIcon
+                                          size={18}
+                                          count={opt.privilegeCount}
+                                        />
+                                      ) : null}
+                                      {opt.specialTokenGain ? (
+                                        <span className="text-[11px]">
+                                          +{opt.specialTokenGain}標記
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
                       return (
                         <button
                           key={cid}

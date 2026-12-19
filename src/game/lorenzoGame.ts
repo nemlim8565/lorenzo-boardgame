@@ -149,15 +149,14 @@ export const LorenzoGame: Game<GameState> = {
       return pa;
     });
 
-    const isWaitingEndTurn =
+    const isOwnActionTurn =
       G.phase === 'ACTION' &&
-      G.turnMainActionDone &&
       G.pendingActions.length === 0 &&
       G.turnOrder[G.currentPlayerIndex] === playerID;
     const canUndoMainAction = Boolean(
       G.turnUndoSnapshot &&
         G.turnUndoSnapshot.playerId === playerID &&
-        (G.pendingActions[0]?.playerId === playerID || isWaitingEndTurn)
+        (G.pendingActions[0]?.playerId === playerID || isOwnActionTurn)
     );
 
     return {

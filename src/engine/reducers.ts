@@ -2032,13 +2032,18 @@ export function placeWorker(
     };
   }
 
-  // 保存放棋前的完整乾淨狀態快照（供連鎖階段反悔 Undo 完整回溯）
+  // 保存放棋前的完整乾淨狀態快照（若本回合已有更早的副行動如棄置領袖／使用特殊代幣之 Undo 快照，則保留更早的快照以完整回溯整回合）
+  const existingTurnUndo =
+    inputState.turnUndoSnapshot &&
+    inputState.turnUndoSnapshot.playerId === playerId
+      ? inputState.turnUndoSnapshot
+      : null;
   const prePlaceSnapshot = cloneState(inputState);
   delete prePlaceSnapshot.turnUndoSnapshot;
   delete prePlaceSnapshot.canUndoMainAction;
 
   const state = cloneState(inputState);
-  state.turnUndoSnapshot = null;
+  state.turnUndoSnapshot = existingTurnUndo;
   const player = state.players[playerId];
   const { finalValue } = validation.actionValueBreakdown;
 
@@ -2316,10 +2321,12 @@ export function placeWorker(
   };
 
   state.turnMainActionDone = true;
-  state.turnUndoSnapshot = {
-    playerId,
-    snapshot: prePlaceSnapshot,
-  };
+  if (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId) {
+    state.turnUndoSnapshot = {
+      playerId,
+      snapshot: prePlaceSnapshot,
+    };
+  }
 
   if (state.pendingActions.length === 0) {
     return {
@@ -2348,12 +2355,11 @@ export function undoMainAction(
     };
   }
   const pending = inputState.pendingActions[0];
-  const isWaitingEndTurn =
+  const isOwnActionTurn =
     inputState.phase === 'ACTION' &&
-    inputState.turnMainActionDone &&
     inputState.pendingActions.length === 0 &&
     inputState.turnOrder[inputState.currentPlayerIndex] === playerId;
-  if ((!pending || pending.playerId !== playerId) && !isWaitingEndTurn) {
+  if ((!pending || pending.playerId !== playerId) && !isOwnActionTurn) {
     return {
       ok: false,
       state: inputState,
@@ -4073,11 +4079,21 @@ export function slotSpecialTokenToCard(
     return { ok: false, state: inputState, error: '找不到指定的特殊代幣' };
   }
 
+  const preSlotSnapshot = cloneState(inputState);
+  delete preSlotSnapshot.turnUndoSnapshot;
+  delete preSlotSnapshot.canUndoMainAction;
+
   const state = cloneState(inputState);
   const player = state.players[playerId];
   const [tokenId] = player.specialTokens!.splice(tokenIndex, 1);
   if (!player.slottedSpecialTokens) player.slottedSpecialTokens = {};
   player.slottedSpecialTokens[cardId] = tokenId;
+  if (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId) {
+    state.turnUndoSnapshot = {
+      playerId,
+      snapshot: preSlotSnapshot,
+    };
+  }
   pushLog(
     state,
     `${player.name} 將 1 個特殊代幣鑲嵌至「${card.name}」`,
@@ -4168,11 +4184,8 @@ export function redeemSpecialToken(
     });
   }
 
-  // 若兌換特殊代幣觸發連鎖待辦（且先前無更高層的 Undo 快照），保存兌換前快照，取消時可完整退還代幣與連鎖狀態
-  if (
-    state.pendingActions.length > 0 &&
-    (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId)
-  ) {
+  // 保存兌換前快照（若本回合尚未有更早的 Undo 快照），使直接拿資源或觸發連鎖皆可一併反悔還原
+  if (!state.turnUndoSnapshot || state.turnUndoSnapshot.playerId !== playerId) {
     state.turnUndoSnapshot = {
       playerId,
       snapshot: preRedeemSnapshot,
@@ -4399,6 +4412,8 @@ export function resolveHorPendingAction(
 
     case 'ACTIVATE_EXTRA_CARD_FREE': {
       const cardId = payload.cardId as string | null;
+      const optionIndex =
+        typeof payload.optionIndex === 'number' ? payload.optionIndex : undefined;
       const targetColor = pending.payload.targetColor as
         | 'building'
         | 'territory'
@@ -4436,12 +4451,16 @@ export function resolveHorPendingAction(
           ) {
             for (const eff of card.permanentEffects) {
               if (eff.kind === 'convert') {
-                const opt = eff.options.find(
-                  (o) =>
-                    canAfford(player.resources, o.cost) &&
-                    (!o.specialTokenCost ||
-                      (player.specialTokens?.length ?? 0) >= o.specialTokenCost)
-                );
+                const isOptAffordable = (o: (typeof eff.options)[number]) =>
+                  canAfford(player.resources, o.cost) &&
+                  (!o.specialTokenCost ||
+                    (player.specialTokens?.length ?? 0) >= o.specialTokenCost);
+                const explicitOpt =
+                  optionIndex !== undefined ? eff.options[optionIndex] : undefined;
+                const opt =
+                  explicitOpt && isOptAffordable(explicitOpt)
+                    ? explicitOpt
+                    : eff.options.find(isOptAffordable);
                 if (opt) {
                   payResources(player.resources, opt.cost);
                   if (opt.specialTokenCost) {
