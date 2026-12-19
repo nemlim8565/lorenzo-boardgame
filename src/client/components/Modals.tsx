@@ -133,6 +133,13 @@ export const Modals: React.FC<ModalsProps> = ({
     Record<string, number | null>
   >({});
   const [bonusSelectedCardIds, setBonusSelectedCardIds] = useState<string[]>([]);
+  const [armedSkipPendingId, setArmedSkipPendingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!armedSkipPendingId) return;
+    const timer = window.setTimeout(() => setArmedSkipPendingId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [armedSkipPendingId]);
   const [minimized, setMinimized] = useState<boolean>(false);
   const [confirmDeclineTower, setConfirmDeclineTower] =
     useState<boolean>(false);
@@ -482,6 +489,38 @@ export const Modals: React.FC<ModalsProps> = ({
         pickedCard.militaryRequirement !== undefined &&
         pickedCard.militaryCost !== undefined
     );
+
+    const hasAnyLegalTowerTarget = allowedColors.some((c) => {
+      const floors = G.towers[c] ?? [];
+      return floors.some((fl) => {
+        if (!fl.cardId) return false;
+        const maxRes = validateBonusTowerAction(
+          G,
+          myPlayerID,
+          { allowedColors, baseValue, discount },
+          {
+            color: c,
+            floor: fl.floor,
+            servantsSpent: me?.resources.servant ?? 0,
+            ventureCostChoice: 'resource',
+          }
+        );
+        if (maxRes.isValid) return true;
+        const maxMil = validateBonusTowerAction(
+          G,
+          myPlayerID,
+          { allowedColors, baseValue, discount },
+          {
+            color: c,
+            floor: fl.floor,
+            servantsSpent: me?.resources.servant ?? 0,
+            ventureCostChoice: 'military',
+          }
+        );
+        return maxMil.isValid;
+      });
+    });
+    const isSkipTowerArmed = armedSkipPendingId === pending.id;
 
     return (
       <>
@@ -833,25 +872,49 @@ export const Modals: React.FC<ModalsProps> = ({
                       {G.canUndoMainAction ? '取消（復原）' : '取消'}
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={!currentValidation?.isValid || !bonusTowerPick}
-                      onClick={() => {
-                        if (!bonusTowerPick) return;
-                        onHoverCard?.(null);
-                        onResolveBonusTower({
-                          color: bonusTowerPick.color,
-                          floor: bonusTowerPick.floor,
-                          servantsSpent: bonusServants,
-                          ventureCostChoice: bonusVentureChoice,
-                        });
-                        setBonusTowerPick(null);
-                        setBonusServants(0);
-                      }}
-                      className="px-6 py-2 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-40 border-2 border-[#0e2d52] text-white font-black text-sm shadow-md transition"
-                    >
-                      確認
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!hasAnyLegalTowerTarget || isSkipTowerArmed) {
+                            setArmedSkipPendingId(null);
+                            setBonusTowerPick(null);
+                            setBonusServants(0);
+                            onHoverCard?.(null);
+                            onDeclinePending();
+                          } else {
+                            setArmedSkipPendingId(pending.id);
+                          }
+                        }}
+                        className={`px-3.5 py-2 rounded-xl border-2 text-xs font-black transition ${
+                          isSkipTowerArmed
+                            ? 'bg-amber-600 hover:bg-amber-700 border-amber-900 text-white shadow'
+                            : 'bg-[#efe0bd] hover:bg-[#e3cfa2] border-[#8c6b3f] text-[#5c3917]'
+                        }`}
+                      >
+                        {isSkipTowerArmed ? '再按一次確認略過' : '略過免費行動'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!currentValidation?.isValid || !bonusTowerPick}
+                        onClick={() => {
+                          if (!bonusTowerPick) return;
+                          setArmedSkipPendingId(null);
+                          onHoverCard?.(null);
+                          onResolveBonusTower({
+                            color: bonusTowerPick.color,
+                            floor: bonusTowerPick.floor,
+                            servantsSpent: bonusServants,
+                            ventureCostChoice: bonusVentureChoice,
+                          });
+                          setBonusTowerPick(null);
+                          setBonusServants(0);
+                        }}
+                        className="px-6 py-2 rounded-xl bg-[#1d5fa7] hover:bg-[#174d8a] disabled:opacity-40 border-2 border-[#0e2d52] text-white font-black text-sm shadow-md transition"
+                      >
+                        確認
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -986,6 +1049,16 @@ export const Modals: React.FC<ModalsProps> = ({
                   onDeclinePending();
                 }
               }}
+              onDeclineBonus={
+                canUndoBonus
+                  ? () => {
+                      setBonusServants(0);
+                      setBonusProdChoices({});
+                      setBonusSelectedCardIds([]);
+                      onDeclinePending();
+                    }
+                  : undefined
+              }
               onHoverCard={onHoverCard}
             />
           </div>

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -90,6 +90,8 @@ export interface HarvestProductionPanelProps {
   /** 點擊確認時傳回已解析後的明確 productionChoices，確保實際執行與預覽 100% 一致 */
   onConfirm: (resolvedChoices: Record<string, number | null>) => void;
   onCancelOrUndo: () => void;
+  /** 僅保留前序主行動、單純略過此步免費收成／生產（與左側 Undo 分流） */
+  onDeclineBonus?: () => void;
   onHoverCard?: (card: CardDefinition | null) => void;
 }
 
@@ -188,8 +190,16 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
   onChangeProductionChoices,
   onConfirm,
   onCancelOrUndo,
+  onDeclineBonus,
   onHoverCard,
 }) => {
+  const [armedSkip, setArmedSkip] = useState(false);
+
+  useEffect(() => {
+    if (!armedSkip) return;
+    const timer = window.setTimeout(() => setArmedSkip(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [armedSkip]);
   const me = G.players[myPlayerID];
   const isHarvest = actionType === 'harvest';
 
@@ -1221,22 +1231,53 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
               {leftLabel}
             </button>
 
-            <button
-              type="button"
-              disabled={!canSubmit}
-              onClick={() => {
-                onHoverCard?.(null);
-                onConfirm(resolvedChoices);
-              }}
-              className={`px-6 py-2 rounded-xl disabled:opacity-40 border-2 text-white font-black text-sm inline-flex items-center gap-1.5 shadow transition ${
-                isHarvest
-                  ? 'bg-[#1e7a44] hover:bg-[#196638] border-[#113d22]'
-                  : 'bg-[#9a5b10] hover:bg-[#7f490b] border-[#452404]'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              確認
-            </button>
+            <div className="flex items-center gap-2.5">
+              {mode === 'bonus' && onDeclineBonus && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const maxPossibleValue =
+                      breakdown.finalValue +
+                      Math.floor(
+                        Math.max(0, me.resources.servant - servantsSpent) /
+                          breakdown.servantRatio
+                      );
+                    if (maxPossibleValue < 1 || armedSkip) {
+                      setArmedSkip(false);
+                      onHoverCard?.(null);
+                      onDeclineBonus();
+                    } else {
+                      setArmedSkip(true);
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl border-2 text-xs font-black transition ${
+                    armedSkip
+                      ? 'bg-amber-600 hover:bg-amber-700 border-amber-900 text-white shadow'
+                      : 'bg-[#efe0bd] hover:bg-[#e3cfa2] border-[#8c6b3f] text-[#5c3917]'
+                  }`}
+                >
+                  {armedSkip ? '再按一次確認略過' : '略過免費行動'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!canSubmit}
+                onClick={() => {
+                  setArmedSkip(false);
+                  onHoverCard?.(null);
+                  onConfirm(resolvedChoices);
+                }}
+                className={`px-6 py-2 rounded-xl disabled:opacity-40 border-2 text-white font-black text-sm inline-flex items-center gap-1.5 shadow transition ${
+                  isHarvest
+                    ? 'bg-[#1e7a44] hover:bg-[#196638] border-[#113d22]'
+                    : 'bg-[#9a5b10] hover:bg-[#7f490b] border-[#452404]'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                確認
+              </button>
+            </div>
           </div>
         </div>
       </div>
