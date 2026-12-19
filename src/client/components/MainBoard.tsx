@@ -1161,15 +1161,15 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     : 0
                 )
               }
-              className="relative z-10 rounded-t-xl rounded-b-md border-2 border-[#3a2313] bg-[#f9f6fd]/88 px-2 py-1.5 min-h-[60px] flex-1 flex flex-col justify-between"
+              className="relative z-10 rounded-t-xl rounded-b-md border-2 border-[#3a2313] bg-[#f9f6fd]/88 px-2 py-1 h-[70px] shrink-0 flex items-center justify-between gap-1.5"
             >
               {() => (
                 <>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto overflow-y-hidden py-0.5">
                     {G.boardSpaces.councilPalace.map((w, idx) => (
                       <div
                         key={`${w.playerId}-${idx}`}
-                        className="flex flex-col items-center"
+                        className="flex flex-col items-center shrink-0"
                       >
                         <span className="text-[9px] text-[#5e3896] font-extrabold leading-none">
                           #{idx + 1}
@@ -1180,12 +1180,12 @@ export const MainBoard: React.FC<MainBoardProps> = ({
                     {renderGhostPawn({ type: 'council' })}
                     {G.boardSpaces.councilPalace.length === 0 &&
                       !renderGhostPawn({ type: 'council' }) && (
-                        <span className="text-[11px] font-semibold text-[#5a4e8c]">
+                        <span className="text-[11px] font-semibold text-[#5a4e8c] truncate">
                           拖曳棋子搶先重排下輪順位
                         </span>
                       )}
                   </div>
-                  <div className="flex justify-end">
+                  <div className="flex justify-end shrink-0 self-end">
                     <HighlightBadge highlight={highlights?.council} />
                   </div>
                 </>

@@ -24,6 +24,33 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
 }) => {
   const [previewLeader, setPreviewLeader] = useState<LeaderDefinition | null>(null);
   const [previewFamily, setPreviewFamily] = useState<FamilyTileDefinition | null>(null);
+  const [previewAnchor, setPreviewAnchor] = useState<{ x: number; y: number } | null>(null);
+
+  const openLeaderPreview = (
+    ldr: LeaderDefinition | undefined,
+    e: React.MouseEvent
+  ) => {
+    if (!ldr) return;
+    setPreviewFamily(null);
+    setPreviewLeader(ldr);
+    setPreviewAnchor({ x: e.clientX, y: e.clientY });
+  };
+
+  const openFamilyPreview = (
+    fam: FamilyTileDefinition | undefined,
+    e: React.MouseEvent
+  ) => {
+    if (!fam) return;
+    setPreviewLeader(null);
+    setPreviewFamily(fam);
+    setPreviewAnchor({ x: e.clientX, y: e.clientY });
+  };
+
+  const clearPreview = () => {
+    setPreviewLeader(null);
+    setPreviewFamily(null);
+    setPreviewAnchor(null);
+  };
 
   const auction = G.setupDraft?.familyAuction;
   if (!auction) return null;
@@ -141,9 +168,9 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
                       <div className="flex items-center justify-between gap-1">
                         <button
                           type="button"
-                          onMouseEnter={() => family && setPreviewFamily(family)}
-                          onMouseLeave={() => setPreviewFamily(null)}
-                          onClick={() => family && setPreviewFamily(family)}
+                          onMouseEnter={(e) => openFamilyPreview(family, e)}
+                          onMouseLeave={clearPreview}
+                          onClick={(e) => openFamilyPreview(family, e)}
                           className="text-sm font-black text-[#2b170a] truncate underline decoration-dotted decoration-[#8f6c3d] underline-offset-2 hover:text-[#92400e] cursor-pointer text-left"
                           title="懸停或點擊檢視家族板塊完整說明"
                         >
@@ -174,9 +201,9 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
                             <button
                               key={lid}
                               type="button"
-                              onMouseEnter={() => ldr && setPreviewLeader(ldr)}
-                              onMouseLeave={() => setPreviewLeader(null)}
-                              onClick={() => ldr && setPreviewLeader(ldr)}
+                              onMouseEnter={(e) => openLeaderPreview(ldr, e)}
+                              onMouseLeave={clearPreview}
+                              onClick={(e) => openLeaderPreview(ldr, e)}
                               className="text-left text-[#1e1b4b] hover:text-indigo-700 font-extrabold truncate underline decoration-dotted decoration-indigo-600 underline-offset-2 cursor-pointer"
                             >
                               • {ldr?.name ?? lid}
@@ -240,9 +267,25 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
           </div>
         </div>
 
-        {/* 斯福爾扎領袖卡詳情浮動預覽 */}
-        {previewLeader && (
-          <div className="fixed bottom-5 right-5 z-50 w-[300px] wood-tray rounded-xl p-1.5 shadow-2xl pointer-events-auto">
+        {/* 斯福爾扎領袖卡詳情浮動預覽（貼近游標，優先顯示於右側，自動左右翻轉與邊界防溢出） */}
+        {previewLeader && previewAnchor && (() => {
+          const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+          const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+          const previewW = 300;
+          const previewH = 220;
+          const gap = 20;
+          const showOnRight = previewAnchor.x + gap + previewW + 12 <= vw;
+          const rawLeft = showOnRight
+            ? previewAnchor.x + gap
+            : previewAnchor.x - previewW - gap;
+          const left = Math.max(12, Math.min(vw - previewW - 12, rawLeft));
+          const rawTop = previewAnchor.y - previewH / 2;
+          const top = Math.max(52, Math.min(vh - previewH - 16, rawTop));
+          return (
+          <div
+            style={{ left, top }}
+            className="fixed z-50 w-[300px] wood-tray rounded-xl p-1.5 shadow-2xl pointer-events-none"
+          >
             <div className="parchment-scroll rounded-lg overflow-hidden">
               <div className="bg-gradient-to-r from-[#4a2e19] via-[#6b4122] to-[#4a2e19] text-[#fff6df] px-3 py-2 border-b-2 border-[#2b170a] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -259,7 +302,7 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setPreviewLeader(null)}
+                    onClick={clearPreview}
                     className="p-0.5 rounded hover:bg-white/15"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -284,11 +327,28 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
-        {/* 家族板塊完整詳情浮動預覽 */}
-        {previewFamily && !previewLeader && (
-          <div className="fixed bottom-5 right-5 z-50 w-[310px] wood-tray rounded-xl p-1.5 shadow-2xl pointer-events-auto">
+        {/* 家族板塊完整詳情浮動預覽（貼近游標，優先顯示於右側，自動左右翻轉與邊界防溢出） */}
+        {previewFamily && !previewLeader && previewAnchor && (() => {
+          const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+          const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+          const previewW = 310;
+          const previewH = 260;
+          const gap = 20;
+          const showOnRight = previewAnchor.x + gap + previewW + 12 <= vw;
+          const rawLeft = showOnRight
+            ? previewAnchor.x + gap
+            : previewAnchor.x - previewW - gap;
+          const left = Math.max(12, Math.min(vw - previewW - 12, rawLeft));
+          const rawTop = previewAnchor.y - previewH / 2;
+          const top = Math.max(52, Math.min(vh - previewH - 16, rawTop));
+          return (
+          <div
+            style={{ left, top }}
+            className="fixed z-50 w-[310px] wood-tray rounded-xl p-1.5 shadow-2xl pointer-events-none"
+          >
             <div className="parchment-scroll rounded-lg p-3 space-y-2">
               <div className="flex items-center justify-between gap-2 border-b border-[#c9a86e] pb-1.5">
                 <div className="flex items-center gap-2 min-w-0">
@@ -308,7 +368,7 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setPreviewFamily(null)}
+                  onClick={clearPreview}
                   className="p-0.5 rounded hover:bg-black/10 text-[#5c3c1b]"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -336,7 +396,8 @@ export const FamilyAuctionOverlay: React.FC<FamilyAuctionOverlayProps> = ({
               )}
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

@@ -23,6 +23,7 @@
 2. **資料驅動零單卡硬編碼**：新增的 24 張帕齊發展卡、24 張 KS 發展卡、4 張新領袖與 2 片新家族板塊全數以 TypeScript Discriminated Unions 建置於獨立資料檔，禁止於 `reducers.ts` / `validators.ts` 撰寫單卡 ID `if/else`。
 3. **跨玩家互動零卡死防線**：本擴充首度引入「回合中要求所有對手各自做出選擇」機制（如 `#155/#156` 棄卡、`#158/#160` 繳金/僕或 3 分、`#163/#165/#167` 繳資源），必須透過集中式 `OpponentResponseQueue` ＋ `boardgame.io` `activePlayers` 單人依順位授權處理，確保多人連線權限安全、AI 即時自動回應、斷線／Watchdog 不卡死，且觸發跨玩家互動後立即鎖定當前行動者之 `turnUndoSnapshot`。
 4. **統一用語與美術風格**：全專案一律沿用繁體中文官方用語（勝利點數、軍事點數、信仰點數、特殊代幣、維斯孔蒂代幣、教廷開示、絕罰），所有新增圖示原創重繪、零系統 Emoji、零網頁膠囊外框。
+5. **型別定義先行與建置防線（`types.ts` ↔ `CardVisual.tsx` 同步）**：任何前端元件（尤其是 `CardVisual.tsx`）在引用新增的 `CardEffect`、`CardCost` 或 `CardDefinition` 欄位（如 `lose_resources`、`lose_all_servants`、`choice_gain`、`perm_ignore_large_space_penalty`、`alternativeResourceCosts`、`militaryPerOpponent` 等）之前，**必須先在 `src/engine/types.ts` 補齊對應的 TypeScript 型別定義**，嚴禁在 `types.ts` 未更新前將未定義型別的前端程式碼推上 `main`，以免 `npm run build` 中的 `tsc --noEmit` 型別檢查失敗導致部署中斷。
 
 ---
 
@@ -296,3 +297,4 @@ export type PazziPendingActionType =
 - [ ] **特殊機制與勘誤校準**：`#153/#154` 借用對手建築／領地消耗己方資源且不觸發對手個人板塊；`KS2` 高塔 3F/4F 獎勵加倍；`KS9` 免費拿角色卡免塔稅；`KS11` 同回合不可重複複製同張角色卡；`KS22` 依 `⌊VP / 4⌋` 得分；`KS14`/`KS16` 絕罰互動正確。
 - [ ] **4 領袖與 2 家族無漏**：查理八世僕人 `+2`、馬基維利防遞迴每來源 `+1 VP`、薩爾維亞蒂＋德拉·斯卡拉議會特權疊加正確；維斯孔蒂 5 枚代幣累進觸發且第 6 張起全觸發。
 - [ ] **AI 壓力測試**：4 人（帕齊＋KS）與 5 人（HoR＋帕齊＋KS 全開）各 100 場完整 6 輪對局，零例外、零卡死。
+- [ ] **型別檢查與建置通過**：`src/engine/types.ts` 已完整涵蓋 `CardVisual.tsx` 等前端元件所引用的全部新效果與費用欄位，執行 `npm run typecheck`（`tsc --noEmit`）與 `npm run build` 均零錯誤通過。

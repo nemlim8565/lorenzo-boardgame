@@ -12,7 +12,9 @@ import { RESOURCE_LABELS } from '../../engine/mockCards';
 import {
   applyResourceGainPenalties,
   calculateActionValue,
+  getSpecialTokenGainPenalty,
 } from '../../engine/modifiers';
+import { getSpecialTokenById } from '../../engine/specialTokens';
 import { getEffectivePersonalBonusTile } from '../../engine/personalBonusTiles';
 import type {
   ActionValueBreakdown,
@@ -397,11 +399,14 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
     return applyResourceGainPenalties(G, myPlayerID, raw);
   }, [G, myPlayerID, me, personalTile, isHarvest]);
 
-  // 即時計算「預估淨變化」（個人板塊 ＋ 所有已觸發卡固定／按卡產出 ＋ 已選轉換淨額 － 補點僕人）
-  const { netDelta, totalPrivileges } = useMemo(() => {
+  // 即時計算「預估淨變化」（個人板塊 ＋ 所有已觸發卡固定／按卡／鑲嵌代幣產出 ＋ 已選轉換淨額 － 補點僕人）
+  const { netDelta, totalPrivileges, totalSpecialTokens } = useMemo(() => {
     const delta: ResourceBundle = {};
     let privileges = 0;
-    if (!me) return { netDelta: delta, totalPrivileges: 0 };
+    let specialTokens = 0;
+    if (!me) return { netDelta: delta, totalPrivileges: 0, totalSpecialTokens: 0 };
+
+    const tokenGainPenalty = getSpecialTokenGainPenalty(G, myPlayerID);
 
     if (servantsSpent > 0) {
       delta.servant = (delta.servant ?? 0) - servantsSpent;
@@ -418,6 +423,26 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
               applyResourceGainPenalties(G, myPlayerID, eff.resources),
               1
             );
+          } else if (eff.kind === 'gain_special_tokens') {
+            specialTokens += Math.max(0, eff.count - tokenGainPenalty);
+          } else if (eff.kind === 'slot_special_token_on_activate') {
+            const slottedTokenId = me.slottedSpecialTokens?.[item.card.id];
+            if (slottedTokenId) {
+              const tokenDef = getSpecialTokenById(slottedTokenId);
+              if (tokenDef?.effect.kind === 'gain_resources') {
+                addBundle(
+                  delta,
+                  applyResourceGainPenalties(
+                    G,
+                    myPlayerID,
+                    tokenDef.effect.resources
+                  ),
+                  1
+                );
+              } else if (tokenDef?.effect.kind === 'council_privilege') {
+                privileges += tokenDef.effect.count;
+              }
+            }
           } else if (eff.kind === 'gain_per_card') {
             const count = me.cards[eff.targetColor].length;
             if (count > 0) {
@@ -460,6 +485,23 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                 1
               );
             }
+          } else if (eff.kind === 'gain_per_resource') {
+            const baseRes =
+              eff.sourceResource === 'servant'
+                ? Math.max(0, me.resources.servant - servantsSpent)
+                : me.resources[eff.sourceResource];
+            const units = Math.floor(baseRes / eff.step);
+            if (units > 0) {
+              const scaled: ResourceBundle = {};
+              for (const [k, v] of Object.entries(eff.gain)) {
+                if (v) scaled[k as ResourceType] = v * units;
+              }
+              addBundle(
+                delta,
+                applyResourceGainPenalties(G, myPlayerID, scaled),
+                1
+              );
+            }
           } else if (eff.kind === 'convert_up_to_activation_value' && !isHarvest) {
             const times = Math.max(0, resolvedChoices[item.key] ?? 0);
             if (times > 0) {
@@ -478,6 +520,16 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                 1
               );
             }
+          } else if (
+            eff.kind === 'gain_token_or_pay_tokens_play_leader' &&
+            !isHarvest
+          ) {
+            const chosenIdx = resolvedChoices[item.key];
+            if (chosenIdx === 0) {
+              specialTokens += Math.max(0, 1 - tokenGainPenalty);
+            } else if (chosenIdx === 1) {
+              specialTokens -= eff.payTokens;
+            }
           } else if (eff.kind === 'council_privilege') {
             privileges += eff.count;
           } else if (eff.kind === 'convert' && !isHarvest) {
@@ -493,13 +545,26 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
               if (opt.privilegeCount) {
                 privileges += opt.privilegeCount;
               }
+              if (opt.specialTokenCost) {
+                specialTokens -= opt.specialTokenCost;
+              }
+              if (opt.specialTokenGain) {
+                specialTokens += Math.max(
+                  0,
+                  opt.specialTokenGain - tokenGainPenalty
+                );
+              }
             }
           }
         }
       }
     }
 
-    return { netDelta: delta, totalPrivileges: privileges };
+    return {
+      netDelta: delta,
+      totalPrivileges: privileges,
+      totalSpecialTokens: specialTokens,
+    };
   }, [
     G,
     myPlayerID,
@@ -715,7 +780,9 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                 預估淨變化
               </span>
               <div className="flex flex-wrap items-center justify-end gap-1.5">
-                {netEntries.length === 0 && totalPrivileges === 0 ? (
+                {netEntries.length === 0 &&
+                totalPrivileges === 0 &&
+                totalSpecialTokens === 0 ? (
                   <span className="text-[11px] font-semibold text-[#785320]">
                     無變化
                   </span>
@@ -747,6 +814,29 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                         <PrivilegeIcon size={22} count={totalPrivileges} />
                         <span className="text-xs font-black text-[#4c2e9c]">
                           +{totalPrivileges}
+                        </span>
+                      </span>
+                    )}
+                    {totalSpecialTokens !== 0 && (
+                      <span
+                        title={`特殊標記 ${
+                          totalSpecialTokens > 0
+                            ? `+${totalSpecialTokens}`
+                            : totalSpecialTokens
+                        }`}
+                        className="inline-flex items-center gap-0.5"
+                      >
+                        <SpecialTokenIcon size={22} />
+                        <span
+                          className={`text-xs font-black tabular-nums ${
+                            totalSpecialTokens > 0
+                              ? 'text-[#15803d]'
+                              : 'text-[#b91c1c]'
+                          }`}
+                        >
+                          {totalSpecialTokens > 0
+                            ? `+${totalSpecialTokens}`
+                            : totalSpecialTokens}
                         </span>
                       </span>
                     )}
