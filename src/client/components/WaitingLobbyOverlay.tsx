@@ -60,7 +60,7 @@ interface WaitingLobbyOverlayProps {
   onChangeBotSpeed?: (thinkDelayMs: number) => void;
 }
 
-const DIFFICULTIES: BotDifficulty[] = ['easy', 'standard', 'hard'];
+const DIFFICULTIES: BotDifficulty[] = ['easy', 'standard', 'hard', 'grandmaster'];
 const ARCHETYPE_OPTIONS: { value: BotArchetype | 'random'; label: string }[] = [
   { value: 'balanced', label: '虔誠均衡（均衡）' },
   { value: 'territory', label: '領地收成' },
@@ -331,7 +331,10 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                             </div>
                             {isBot && (
                               <div className="text-[10px] font-bold text-[#6d4c2a]">
-                                {BOT_DIFFICULTY_LABELS[botDiff]} · {BOT_ARCHETYPE_LABELS[botArch]}
+                                {BOT_DIFFICULTY_LABELS[botDiff]} ·{' '}
+                                {botDiff === 'grandmaster'
+                                  ? '全流派自適應'
+                                  : BOT_ARCHETYPE_LABELS[botArch]}
                               </div>
                             )}
                           </div>
@@ -416,25 +419,31 @@ export const WaitingLobbyOverlay: React.FC<WaitingLobbyOverlayProps> = ({
                             ))}
                           </div>
 
-                          <select
-                            aria-label={`${p.name} 流派性格`}
-                            disabled={botBusy}
-                            value={botArch}
-                            onChange={(e) =>
-                              onUpdateBot(pid, {
-                                archetype: e.target.value as
-                                  | BotArchetype
-                                  | 'random',
-                              })
-                            }
-                            className="rounded-lg bg-[#fbf3df] border border-[#8f6c3d] px-1.5 py-0.5 text-[10px] font-extrabold text-[#2b170a] focus:outline-none focus:border-[#4a2e19]"
-                          >
-                            {ARCHETYPE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                          {botDiff === 'grandmaster' ? (
+                            <span className="rounded-lg bg-[#7c2d12]/15 border border-[#8f6c3d] px-2 py-0.5 text-[10px] font-extrabold text-[#7c2d12]">
+                              全流派自適應
+                            </span>
+                          ) : (
+                            <select
+                              aria-label={`${p.name} 流派性格`}
+                              disabled={botBusy}
+                              value={botArch}
+                              onChange={(e) =>
+                                onUpdateBot(pid, {
+                                  archetype: e.target.value as
+                                    | BotArchetype
+                                    | 'random',
+                                })
+                              }
+                              className="rounded-lg bg-[#fbf3df] border border-[#8f6c3d] px-1.5 py-0.5 text-[10px] font-extrabold text-[#2b170a] focus:outline-none focus:border-[#4a2e19]"
+                            >
+                              {ARCHETYPE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </div>
                       )}
                     </div>

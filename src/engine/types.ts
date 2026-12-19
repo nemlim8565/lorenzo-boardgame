@@ -17,7 +17,7 @@ export type RoundNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type FloorNumber = 1 | 2 | 3 | 4;
 export type LeaderDeckMode = 'base' | 'hor' | 'mixed';
 
-export type BotDifficulty = 'easy' | 'standard' | 'hard';
+export type BotDifficulty = 'easy' | 'standard' | 'hard' | 'grandmaster';
 
 export type BotArchetype =
   | 'balanced'

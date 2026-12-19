@@ -19,6 +19,7 @@ export const BOT_DIFFICULTY_LABELS: Record<BotDifficulty, string> = {
   easy: '見習',
   standard: '執政',
   hard: '大師',
+  grandmaster: '宗師',
 };
 
 export const BOT_ARCHETYPE_LABELS: Record<BotArchetype, string> = {
@@ -112,7 +113,7 @@ export const ARCHETYPE_WEIGHTS: Record<BotArchetype, ArchetypeWeights> = {
 
 export const DIFFICULTY_PARAMS: Record<BotDifficulty, DifficultyParams> = {
   easy: {
-    temperature: 4.0,
+    temperature: 4.5,
     maxServants: 2,
     useDryRun: false,
     useKnapsack: false,
@@ -121,16 +122,25 @@ export const DIFFICULTY_PARAMS: Record<BotDifficulty, DifficultyParams> = {
     useSmartDiscard: false,
   },
   standard: {
-    temperature: 0.6,
+    temperature: 2.6,
+    maxServants: 3,
+    useDryRun: false,
+    useKnapsack: false,
+    useLookahead: false,
+    useDenial: false,
+    useSmartDiscard: false,
+  },
+  hard: {
+    temperature: 0.2,
     maxServants: Number.POSITIVE_INFINITY,
     useDryRun: true,
     useKnapsack: true,
-    useLookahead: false,
-    useDenial: false,
+    useLookahead: true,
+    useDenial: true,
     useSmartDiscard: true,
   },
-  hard: {
-    temperature: 0.1,
+  grandmaster: {
+    temperature: 0.0,
     maxServants: Number.POSITIVE_INFINITY,
     useDryRun: true,
     useKnapsack: true,

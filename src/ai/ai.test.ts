@@ -467,20 +467,23 @@ describe('Phase 4B：100 場全自動 Bot-vs-Bot 壓力測試與強度梯度驗�
       let completedMatches = 0;
       let totalInvalidMoves = 0;
 
-      const scoresByDiff: Record<'easy' | 'standard' | 'hard', number[]> = {
+      const scoresByDiff: Record<'easy' | 'standard' | 'hard' | 'grandmaster', number[]> = {
         easy: [],
         standard: [],
         hard: [],
+        grandmaster: [],
       };
-      const winsByDiff: Record<'easy' | 'standard' | 'hard', number> = {
+      const winsByDiff: Record<'easy' | 'standard' | 'hard' | 'grandmaster', number> = {
         easy: 0,
         standard: 0,
         hard: 0,
+        grandmaster: 0,
       };
-      const gamesByDiff: Record<'easy' | 'standard' | 'hard', number> = {
+      const gamesByDiff: Record<'easy' | 'standard' | 'hard' | 'grandmaster', number> = {
         easy: 0,
         standard: 0,
         hard: 0,
+        grandmaster: 0,
       };
 
       for (let i = 0; i < totalMatches; i++) {

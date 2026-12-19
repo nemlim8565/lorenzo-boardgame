@@ -43,6 +43,7 @@ import {
   shouldDiscardLeader,
   solveOptimalProductionChoices,
 } from './evaluator';
+import { decideNeuralBotMove } from './ml/neuralSearch';
 import type {
   BotDecisionOptions,
   BotMoveCommand,
@@ -458,6 +459,11 @@ export function decideNextBotMove(
     return null;
   }
 
+  // 宗師 (grandmaster: 全流派自適應) 獨佔完整神經網路 MLP + 深度搜尋核心
+  if (config.difficulty === 'grandmaster') {
+    return decideNeuralBotMove(state, botId, config, rng, options);
+  }
+
   const ctx = createEvaluationContext(state, botId, config);
 
   // 優先級 2：進階開局 - 個人獎勵板塊挑選
@@ -683,7 +689,7 @@ export function decideNextBotMove(
       score: evaluateActionCandidate(ctx, draft),
     }));
 
-    const topK = config.difficulty === 'standard' ? 2 : undefined;
+    const topK = config.difficulty === 'standard' ? 5 : undefined;
     const chosen = softmaxPick(
       scored,
       ctx.diffParams.temperature,

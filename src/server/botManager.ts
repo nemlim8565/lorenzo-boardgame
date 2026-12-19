@@ -54,7 +54,12 @@ export class BotApiError extends Error {
 }
 
 function isValidDifficulty(val: unknown): val is BotDifficulty {
-  return val === 'easy' || val === 'standard' || val === 'hard';
+  return (
+    val === 'easy' ||
+    val === 'standard' ||
+    val === 'hard' ||
+    val === 'grandmaster'
+  );
 }
 
 function isValidArchetype(val: unknown): val is BotArchetype {
