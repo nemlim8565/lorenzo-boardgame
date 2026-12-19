@@ -54,10 +54,14 @@ interface ModalsProps {
     options?: { useMontefeltroBank?: boolean }
   ) => void;
   onResolveBonusTower: (selection: BonusTowerSelection) => void;
-  onResolveBonusHarvest: (selection: { servantsSpent: number }) => void;
+  onResolveBonusHarvest: (selection: {
+    servantsSpent: number;
+    selectedCardIds?: string[];
+  }) => void;
   onResolveBonusProduction: (selection: {
     servantsSpent: number;
     productionChoices?: Record<string, number | null>;
+    selectedCardIds?: string[];
   }) => void;
   onResolveFreePlayLeader?: (
     leaderId: string,
@@ -128,6 +132,7 @@ export const Modals: React.FC<ModalsProps> = ({
   const [bonusProdChoices, setBonusProdChoices] = useState<
     Record<string, number | null>
   >({});
+  const [bonusSelectedCardIds, setBonusSelectedCardIds] = useState<string[]>([]);
   const [minimized, setMinimized] = useState<boolean>(false);
   const [confirmDeclineTower, setConfirmDeclineTower] =
     useState<boolean>(false);
@@ -921,6 +926,10 @@ export const Modals: React.FC<ModalsProps> = ({
   ) {
     const isHarvest = pending.type === 'BONUS_HARVEST';
     const baseValue = Number(pending.payload.baseValue ?? 1);
+    const maxCards =
+      typeof pending.payload.maxCards === 'number'
+        ? pending.payload.maxCards
+        : undefined;
     const isLeaderBonus =
       typeof pending.payload.activatedLeaderId === 'string';
     const canUndoBonus = !isLeaderBonus && Boolean(G.canUndoMainAction);
@@ -939,25 +948,38 @@ export const Modals: React.FC<ModalsProps> = ({
               overrideBaseValue={baseValue}
               servantsSpent={bonusServants}
               productionChoices={bonusProdChoices}
+              maxCards={maxCards}
+              selectedCardIds={bonusSelectedCardIds}
+              onChangeSelectedCardIds={setBonusSelectedCardIds}
               isLeaderBonus={isLeaderBonus}
               canUndo={canUndoBonus}
               onChangeServants={setBonusServants}
               onChangeProductionChoices={setBonusProdChoices}
               onConfirm={(resolvedChoices) => {
                 if (isHarvest) {
-                  onResolveBonusHarvest({ servantsSpent: bonusServants });
+                  onResolveBonusHarvest({
+                    servantsSpent: bonusServants,
+                    ...(maxCards !== undefined
+                      ? { selectedCardIds: bonusSelectedCardIds }
+                      : {}),
+                  });
                 } else {
                   onResolveBonusProduction({
                     servantsSpent: bonusServants,
                     productionChoices: resolvedChoices,
+                    ...(maxCards !== undefined
+                      ? { selectedCardIds: bonusSelectedCardIds }
+                      : {}),
                   });
                 }
                 setBonusServants(0);
                 setBonusProdChoices({});
+                setBonusSelectedCardIds([]);
               }}
               onCancelOrUndo={() => {
                 setBonusServants(0);
                 setBonusProdChoices({});
+                setBonusSelectedCardIds([]);
                 if (canUndoBonus) {
                   onUndoMainAction();
                 } else {

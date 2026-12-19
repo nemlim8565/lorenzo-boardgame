@@ -1076,7 +1076,8 @@ function executeHarvestEffects(
   finalValue: number,
   rng: RngFn = Math.random,
   maxCards?: number,
-  excludeCardIds?: string[]
+  excludeCardIds?: string[],
+  selectedCardIds?: string[]
 ): string[] {
   const tile = getEffectivePersonalBonusTile(player);
   grantResourcesWithPenalties(state, player, tile.harvestGain, rng);
@@ -1084,6 +1085,9 @@ function executeHarvestEffects(
   const triggeredNames: string[] = [];
   for (const cardId of player.cards.territory) {
     if (excludeCardIds?.includes(cardId)) continue;
+    if (selectedCardIds !== undefined && !selectedCardIds.includes(cardId)) {
+      continue;
+    }
     if (maxCards !== undefined && triggeredNames.length >= maxCards) break;
     const card = getCardById(cardId);
     if (
@@ -1115,7 +1119,8 @@ function executeProductionEffects(
   rng: RngFn = Math.random,
   maxCards?: number,
   productionTokenIndices?: Record<string, number[]>,
-  excludeCardIds?: string[]
+  excludeCardIds?: string[],
+  selectedCardIds?: string[]
 ): string[] {
   // 嚴格執行「生產暫存區（Production Buffer）」：
   // 建築 A 產出的資源先寫入暫存區，不可支付同一輪建築 B 的轉換費用，全部確認後才併入玩家資源庫
@@ -1134,6 +1139,9 @@ function executeProductionEffects(
 
   player.cards.building.forEach((cardId, cardIdx) => {
     if (excludeCardIds?.includes(cardId)) return;
+    if (selectedCardIds !== undefined && !selectedCardIds.includes(cardId)) {
+      return;
+    }
     if (maxCards !== undefined && activatedCardCount >= maxCards) return;
     const card = getCardById(cardId);
     if (
@@ -2589,7 +2597,7 @@ export function resolveBonusTowerAction(
 export function resolveBonusHarvest(
   inputState: GameState,
   playerId: string,
-  selection: { servantsSpent: number },
+  selection: { servantsSpent: number; selectedCardIds?: string[] },
   rng: RngFn = Math.random
 ): ActionExecutionResult {
   const pending = inputState.pendingActions[0];
@@ -2646,7 +2654,8 @@ export function resolveBonusHarvest(
     breakdown.finalValue,
     rng,
     maxCards,
-    excludeCardIds
+    excludeCardIds,
+    selection.selectedCardIds
   );
   pushLog(
     state,
@@ -2669,6 +2678,7 @@ export function resolveBonusProduction(
   selection: {
     servantsSpent: number;
     productionChoices?: Record<string, number | null>;
+    selectedCardIds?: string[];
   },
   rng: RngFn = Math.random
 ): ActionExecutionResult {
@@ -2728,7 +2738,8 @@ export function resolveBonusProduction(
     rng,
     maxCards,
     undefined,
-    excludeCardIds
+    excludeCardIds,
+    selection.selectedCardIds
   );
   pushLog(
     state,

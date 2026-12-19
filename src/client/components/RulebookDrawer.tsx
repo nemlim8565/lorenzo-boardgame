@@ -19,10 +19,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ALL_CARDS_WITH_SPECIAL } from '../../engine/cards';
+import { ALL_CARDS_WITH_EXPANSIONS } from '../../engine/cards';
 import { ALL_EXCOMMUNICATION_TILES } from '../../engine/excommunications';
-import { FAMILY_TILES } from '../../engine/familyTiles';
-import { ALL_LEADERS_COMBINED } from '../../engine/leaders';
+import { ALL_FAMILY_TILES } from '../../engine/familyTiles';
+import { ALL_LEADERS_WITH_PAZZI } from '../../engine/leaders';
 import { ALL_PERSONAL_BONUS_TILES } from '../../engine/personalBonusTiles';
 import { SPECIAL_TOKENS } from '../../engine/specialTokens';
 import {
@@ -64,35 +64,43 @@ type CompendiumCategory =
   | 'tokens'
   | 'excomm'
   | 'tiles';
-type CompendiumSourceFilter = 'all' | 'base' | 'hor';
+type CompendiumSourceFilter = 'all' | 'base' | 'hor' | 'pazzi' | 'ks';
 
 const CompendiumSectionDivider: React.FC<{
   title: string;
   count: number;
   isHor?: boolean;
-}> = ({ title, count, isHor = false }) => (
-  <div className="flex items-center gap-2 py-1">
-    <div
-      className={`h-[1px] flex-1 ${
-        isHor ? 'bg-[#7c3aed]/50' : 'bg-[#bfa06e]'
-      }`}
-    />
-    <span
-      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shrink-0 ${
-        isHor
-          ? 'bg-[#581c87] border-[#2e1065] text-[#fef08a]'
-          : 'bg-[#efe0bd] border-[#9e7c4c] text-[#4a2e19]'
-      }`}
-    >
-      {title} · {count}
-    </span>
-    <div
-      className={`h-[1px] flex-1 ${
-        isHor ? 'bg-[#7c3aed]/50' : 'bg-[#bfa06e]'
-      }`}
-    />
-  </div>
-);
+  tone?: 'base' | 'hor' | 'pazzi' | 'ks';
+}> = ({ title, count, isHor = false, tone }) => {
+  const resolvedTone = tone ?? (isHor ? 'hor' : 'base');
+  const lineCls =
+    resolvedTone === 'hor'
+      ? 'bg-[#7c3aed]/50'
+      : resolvedTone === 'pazzi'
+      ? 'bg-[#991b1b]/50'
+      : resolvedTone === 'ks'
+      ? 'bg-[#b45309]/50'
+      : 'bg-[#bfa06e]';
+  const badgeCls =
+    resolvedTone === 'hor'
+      ? 'bg-[#581c87] border-[#2e1065] text-[#fef08a]'
+      : resolvedTone === 'pazzi'
+      ? 'bg-[#8c1d18] border-[#450a0a] text-[#fde68a]'
+      : resolvedTone === 'ks'
+      ? 'bg-[#92400e] border-[#451a03] text-[#fef3c7]'
+      : 'bg-[#efe0bd] border-[#9e7c4c] text-[#4a2e19]';
+  return (
+    <div className="flex items-center gap-2 py-1">
+      <div className={`h-[1px] flex-1 ${lineCls}`} />
+      <span
+        className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shrink-0 ${badgeCls}`}
+      >
+        {title} · {count}
+      </span>
+      <div className={`h-[1px] flex-1 ${lineCls}`} />
+    </div>
+  );
+};
 
 interface RulebookDrawerProps {
   open: boolean;
@@ -136,14 +144,23 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
   const trimmedQuery = query.trim().toLowerCase();
 
   const filteredDevCards = useMemo(() => {
-    return ALL_CARDS_WITH_SPECIAL.filter((c) => {
-      const isHor = Boolean(c.isSpecialCard);
-      if (sourceFilter === 'base' && isHor) return false;
-      if (sourceFilter === 'hor' && !isHor) return false;
+    return ALL_CARDS_WITH_EXPANSIONS.filter((c) => {
+      const cardSrc: 'base' | 'hor' | 'pazzi' | 'ks' = c.isSpecialCard
+        ? 'hor'
+        : c.source === 'pazzi'
+        ? 'pazzi'
+        : c.source === 'ks'
+        ? 'ks'
+        : 'base';
+      if (sourceFilter !== 'all' && cardSrc !== sourceFilter) return false;
       if (devColor !== 'all' && c.color !== devColor) return false;
       if (periodFilter !== 'all' && c.period !== periodFilter) return false;
       if (trimmedQuery) {
-        const numTag = c.officialNumber ? `#${c.officialNumber} ${c.officialNumber}` : '';
+        const numTag = c.officialNumber
+          ? `#${c.officialNumber} ${c.officialNumber}`
+          : c.ksCode
+          ? c.ksCode
+          : '';
         const hay = `${c.name} ${numTag} ${c.description}`.toLowerCase();
         if (!hay.includes(trimmedQuery)) return false;
       }
@@ -152,10 +169,13 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
   }, [sourceFilter, devColor, periodFilter, trimmedQuery]);
 
   const filteredLeaders = useMemo(() => {
-    return ALL_LEADERS_COMBINED.filter((l) => {
-      const isHor = Boolean(l.isHor);
-      if (sourceFilter === 'base' && isHor) return false;
-      if (sourceFilter === 'hor' && !isHor) return false;
+    return ALL_LEADERS_WITH_PAZZI.filter((l) => {
+      const ldrSrc: 'base' | 'hor' | 'pazzi' = l.isHor
+        ? 'hor'
+        : l.isPazzi
+        ? 'pazzi'
+        : 'base';
+      if (sourceFilter !== 'all' && ldrSrc !== sourceFilter) return false;
       if (leaderTiming !== 'all' && l.timing !== leaderTiming) return false;
       if (trimmedQuery) {
         const hay = `${l.name} ${l.description}`.toLowerCase();
@@ -166,14 +186,16 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
   }, [sourceFilter, leaderTiming, trimmedQuery]);
 
   const filteredFamilies = useMemo(() => {
-    return FAMILY_TILES.filter((f) => {
+    return ALL_FAMILY_TILES.filter((f) => {
+      const famSrc: 'hor' | 'pazzi' = f.isPazzi ? 'pazzi' : 'hor';
+      if (sourceFilter !== 'all' && famSrc !== sourceFilter) return false;
       if (trimmedQuery) {
         const hay = `${f.name} ${f.originalName} ${f.summary} ${f.description}`.toLowerCase();
         if (!hay.includes(trimmedQuery)) return false;
       }
       return true;
     });
-  }, [trimmedQuery]);
+  }, [sourceFilter, trimmedQuery]);
 
   const filteredSpecialTokens = useMemo(() => {
     const groups: {
@@ -531,6 +553,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         { id: 'rule-scoring', label: '5. 輪末與計分' },
                         { id: 'rule-advanced', label: '6. 進階與領袖' },
                         { id: 'rule-hor', label: '7. 文藝復興家族', isHor: true },
+                        { id: 'rule-pazzi', label: '8. 帕齊陰謀與 KS', isPazzi: true },
                       ].map((sec) => (
                         <button
                           key={sec.id}
@@ -1295,6 +1318,92 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
                       </div>
                     </section>
+
+                    {/* 8. 《帕齊陰謀》與 Kickstarter 促銷卡完整規則（原版第 21–24 頁） */}
+                    <section id="rule-pazzi" className="space-y-3 scroll-mt-2">
+                      <div className="flex items-center justify-between gap-2 border-b-2 border-[#991b1b]/50 pb-1.5">
+                        <h3 className="text-sm font-black text-[#7f1d1d] flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-[#991b1b]" />
+                          <span>八、《帕齊陰謀》與 Kickstarter 促銷卡規則</span>
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full bg-[#8c1d18] text-[#fde68a] text-[10px] font-black">
+                          24+24 新卡 · 4 領袖 · 2 家族
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-xl bg-[#fef2f2] border border-[#fca5a5] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#7f1d1d]">
+                            1. 牌庫混洗與擴充相容性
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#450a0a] space-y-1 leading-relaxed">
+                            <li>
+                              將基礎 96 張與啟用的《帕齊陰謀》（24 張）／KS 促銷卡（24 張）依<strong>顏色 × 時期</strong>分成 12 小疊各自洗勻，每疊抽 <strong>8 張</strong>組成 4 座基礎高塔牌庫
+                            </li>
+                            <li>
+                              與《文藝復興家族》同時遊玩時，帕齊與 KS 卡<strong>不會混入第 5 座特殊高塔</strong>，且 #168 免費高塔行動不可選擇第 5 塔
+                            </li>
+                            <li>
+                              4 位帕齊新領袖混入領袖輪抽池；2 片新家族板塊僅於同時啟用《文藝復興家族》時加入拍賣池（10 → 12 片）
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="rounded-xl bg-[#fef2f2] border border-[#fca5a5] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#7f1d1d]">
+                            2. 跨玩家互動與資源不足防呆
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#450a0a] space-y-1 leading-relaxed">
+                            <li>
+                              <strong>#155／#156（棄卡）</strong>：所有對手依順位自選棄 1 張指定色卡（無符合卡則自動跳過；已打領袖不受影響）
+                            </li>
+                            <li>
+                              <strong>#158／#160（勒索）</strong>：發起者先全額支付每對手 1 勝／1 軍，接著對手自選給 2 金／2 僕或 3 勝（資源不足 2 則強制付 3 勝）
+                            </li>
+                            <li>
+                              <strong>#163／#165／#167（進貢）</strong>：費用為每位對手 1／2／3 軍事點數（馬拉泰斯塔免消耗），對手自選進貢等量木／石／金／僕
+                            </li>
+                            <li>
+                              觸發跨玩家互動後，本回合將自動鎖定復原（Undo）功能以防窺探對手選擇
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="rounded-xl bg-[#fef2f2] border border-[#fca5a5] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#7f1d1d]">
+                            3. 2 片新家族板塊與維斯孔蒂代幣
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#450a0a] space-y-1 leading-relaxed">
+                            <li>
+                              <strong>德拉·斯卡拉</strong>：議會特權不可選信仰但每個特權自動額外 +1 信仰；回合內可無限次以 1 信仰換 1 金 1 僕 1 軍
+                            </li>
+                            <li>
+                              <strong>維斯孔蒂</strong>：拍賣前公開 2 張領袖卡（得標後加入手牌）並領 5 枚代幣（2 金、1 木 1 勝、1 石 1 勝、1 信、1 軍 1 僕），每次打領袖啟動 1 枚並<strong>累進領取所有已啟動代幣獎勵</strong>（第 6 張起全觸發）
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="rounded-xl bg-[#fef2f2] border border-[#fca5a5] shadow-sm p-3.5 space-y-1.5">
+                          <div className="font-black text-sm text-[#7f1d1d]">
+                            4. 4 位新領袖重點
+                          </div>
+                          <ul className="list-disc list-inside font-medium text-[#450a0a] space-y-1 leading-relaxed">
+                            <li>
+                              <strong>拉斐爾·桑齊奧</strong>：每輪一次 1 勝換 3 金，或 1 金換 3 勝
+                            </li>
+                            <li>
+                              <strong>查理八世</strong>：永久每花費 1 名僕人，行動點數 +2
+                            </li>
+                            <li>
+                              <strong>尼可洛·馬基維利</strong>：任何來源獲得勝利點數時額外 +1 勝利點數
+                            </li>
+                            <li>
+                              <strong>雅各布·薩爾維亞蒂</strong>：每次獲得議會特權時額外獲得 1 個不同種類特權
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </section>
                   </div>
                 )}
 
@@ -1308,17 +1417,17 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             [
                               {
                                 id: 'dev',
-                                label: `發展卡 · ${ALL_CARDS_WITH_SPECIAL.length}`,
+                                label: `發展卡 · ${ALL_CARDS_WITH_EXPANSIONS.length}`,
                                 icon: LayoutGrid,
                               },
                               {
                                 id: 'leaders',
-                                label: `領袖卡 · ${ALL_LEADERS_COMBINED.length}`,
+                                label: `領袖卡 · ${ALL_LEADERS_WITH_PAZZI.length}`,
                                 icon: Crown,
                               },
                               {
                                 id: 'families',
-                                label: `家族板塊 · ${FAMILY_TILES.length}`,
+                                label: `家族板塊 · ${ALL_FAMILY_TILES.length}`,
                                 icon: Shield,
                               },
                               {
@@ -1374,33 +1483,56 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         )}
                       </div>
 
-                      {category !== 'families' && category !== 'tokens' && (
-                        <div className="flex items-center gap-1.5 pt-1 border-t border-[#d8be90]">
+                      {category !== 'tokens' && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#d8be90]">
                           <span className="text-[10px] font-black text-[#6d4c2a]">
                             版本篩選：
                           </span>
                           {(
                             [
-                              { id: 'all', label: '全部版本' },
-                              { id: 'base', label: '基礎版' },
-                              { id: 'hor', label: '文藝復興家族擴充' },
+                              { id: 'all', label: '全部版本', show: true },
+                              {
+                                id: 'base',
+                                label: '基礎版',
+                                show: category !== 'families',
+                              },
+                              { id: 'hor', label: '家族擴充', show: true },
+                              {
+                                id: 'pazzi',
+                                label: '帕齊陰謀',
+                                show:
+                                  category === 'dev' ||
+                                  category === 'leaders' ||
+                                  category === 'families',
+                              },
+                              {
+                                id: 'ks',
+                                label: 'KS 促銷卡',
+                                show: category === 'dev',
+                              },
                             ] as const
-                          ).map((src) => (
-                            <button
-                              key={src.id}
-                              type="button"
-                              onClick={() => setSourceFilter(src.id)}
-                              className={`px-2 py-0.5 rounded-md text-xs font-black border transition ${
-                                sourceFilter === src.id
-                                  ? src.id === 'hor'
-                                    ? 'bg-[#581c87] border-[#2e1065] text-[#fef08a]'
-                                    : 'bg-[#3b2414] border-[#241308] text-[#fde68a]'
-                                  : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#f2e2be]'
-                              }`}
-                            >
-                              {src.label}
-                            </button>
-                          ))}
+                          )
+                            .filter((src) => src.show)
+                            .map((src) => (
+                              <button
+                                key={src.id}
+                                type="button"
+                                onClick={() => setSourceFilter(src.id)}
+                                className={`px-2 py-0.5 rounded-md text-xs font-black border transition ${
+                                  sourceFilter === src.id
+                                    ? src.id === 'hor'
+                                      ? 'bg-[#581c87] border-[#2e1065] text-[#fef08a]'
+                                      : src.id === 'pazzi'
+                                      ? 'bg-[#8c1d18] border-[#450a0a] text-[#fde68a]'
+                                      : src.id === 'ks'
+                                      ? 'bg-[#92400e] border-[#451a03] text-[#fef3c7]'
+                                      : 'bg-[#3b2414] border-[#241308] text-[#fde68a]'
+                                    : 'bg-[#faf1dc] border-[#bfa06e] text-[#4a2e19] hover:bg-[#f2e2be]'
+                                }`}
+                              >
+                                {src.label}
+                              </button>
+                            ))}
                         </div>
                       )}
                     </div>
@@ -1450,40 +1582,32 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                             找不到符合條件的發展卡
                           </div>
                         ) : (() => {
-                          const baseCards = filteredDevCards.filter((c) => !c.isSpecialCard);
+                          const baseCards = filteredDevCards.filter(
+                            (c) => !c.isSpecialCard && c.source !== 'pazzi' && c.source !== 'ks'
+                          );
                           const horCards = filteredDevCards.filter((c) => c.isSpecialCard);
-                          const showDividers = sourceFilter === 'all' && baseCards.length > 0 && horCards.length > 0;
+                          const pazziCards = filteredDevCards.filter((c) => c.source === 'pazzi');
+                          const ksCards = filteredDevCards.filter((c) => c.source === 'ks');
+                          const sections = [
+                            { key: 'base', title: '基礎版發展卡（#1–#96）', cards: baseCards, tone: 'base' as const },
+                            { key: 'hor', title: '《文藝復興家族》特殊發展卡（#97–#144）', cards: horCards, tone: 'hor' as const },
+                            { key: 'pazzi', title: '《帕齊陰謀》新發展卡（#145–#168）', cards: pazziCards, tone: 'pazzi' as const },
+                            { key: 'ks', title: 'Kickstarter 促銷發展卡（KS1–KS24）', cards: ksCards, tone: 'ks' as const },
+                          ].filter((s) => s.cards.length > 0);
+                          const showDividers = sourceFilter === 'all' && sections.length > 1;
                           return (
                             <div className="space-y-3">
-                              {baseCards.length > 0 && (
-                                <div className="space-y-2">
-                                  {showDividers && (
-                                    <CompendiumSectionDivider title="基礎版發展卡（#1–#96）" count={baseCards.length} />
-                                  )}
-                                  <div className="flex flex-wrap justify-center items-start gap-2.5">
-                                    {baseCards.map((card) => (
-                                      <CardVisual
-                                        key={card.id}
-                                        card={card}
-                                        variant="inspector"
-                                        constrainHeight={false}
-                                        compactInspector
-                                      />
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                              {horCards.length > 0 && (
-                                <div className="space-y-2">
+                              {sections.map((sec) => (
+                                <div key={sec.key} className="space-y-2">
                                   {showDividers && (
                                     <CompendiumSectionDivider
-                                      title="《文藝復興家族》特殊發展卡（#97–#144）"
-                                      count={horCards.length}
-                                      isHor
+                                      title={sec.title}
+                                      count={sec.cards.length}
+                                      tone={sec.tone}
                                     />
                                   )}
                                   <div className="flex flex-wrap justify-center items-start gap-2.5">
-                                    {horCards.map((card) => (
+                                    {sec.cards.map((card) => (
                                       <CardVisual
                                         key={card.id}
                                         card={card}
@@ -1494,7 +1618,7 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                     ))}
                                   </div>
                                 </div>
-                              )}
+                              ))}
                             </div>
                           );
                         })()}
@@ -1534,14 +1658,20 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                         </div>
 
                         {(() => {
-                          const baseLeaders = filteredLeaders.filter((l) => !l.isHor);
+                          const baseLeaders = filteredLeaders.filter(
+                            (l) => !l.isHor && !l.isPazzi
+                          );
                           const horLeaders = filteredLeaders.filter((l) => l.isHor);
+                          const pazziLeaders = filteredLeaders.filter((l) => l.isPazzi);
+                          const leaderSections = [
+                            { key: 'base', title: '基礎版歷史領袖', items: baseLeaders, tone: 'base' as const },
+                            { key: 'hor', title: '《文藝復興家族》新領袖', items: horLeaders, tone: 'hor' as const },
+                            { key: 'pazzi', title: '《帕齊陰謀》新領袖', items: pazziLeaders, tone: 'pazzi' as const },
+                          ].filter((s) => s.items.length > 0);
                           const showDividers =
-                            sourceFilter === 'all' &&
-                            baseLeaders.length > 0 &&
-                            horLeaders.length > 0;
+                            sourceFilter === 'all' && leaderSections.length > 1;
                           const renderLeaderCard = (
-                            leader: (typeof ALL_LEADERS_COMBINED)[number]
+                            leader: (typeof ALL_LEADERS_WITH_PAZZI)[number]
                           ) => {
                             const effectText =
                               leader.description.split(/\s*｜\s*/)[1] ??
@@ -1570,6 +1700,11 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                                         擴充
                                       </span>
                                     )}
+                                    {leader.isPazzi && (
+                                      <span className="px-1.5 py-0.5 rounded bg-[#8c1d18] text-[#fde68a] text-[10px] font-black">
+                                        帕齊
+                                      </span>
+                                    )}
                                     <span
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-black ${timingMeta.cls}`}
                                     >
@@ -1595,74 +1730,82 @@ export const RulebookDrawer: React.FC<RulebookDrawerProps> = ({
                           };
                           return (
                             <div className="space-y-3">
-                              {baseLeaders.length > 0 && (
-                                <div className="space-y-2">
+                              {leaderSections.map((sec) => (
+                                <div key={sec.key} className="space-y-2">
                                   {showDividers && (
                                     <CompendiumSectionDivider
-                                      title="基礎版歷史領袖"
-                                      count={baseLeaders.length}
+                                      title={sec.title}
+                                      count={sec.items.length}
+                                      tone={sec.tone}
                                     />
                                   )}
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                    {baseLeaders.map(renderLeaderCard)}
+                                    {sec.items.map(renderLeaderCard)}
                                   </div>
                                 </div>
-                              )}
-                              {horLeaders.length > 0 && (
-                                <div className="space-y-2">
-                                  {showDividers && (
-                                    <CompendiumSectionDivider
-                                      title="《文藝復興家族》新領袖"
-                                      count={horLeaders.length}
-                                      isHor
-                                    />
-                                  )}
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                    {horLeaders.map(renderLeaderCard)}
-                                  </div>
-                                </div>
-                              )}
+                              ))}
                             </div>
                           );
                         })()}
                       </div>
                     )}
 
-                    {/* 2b. 10 片家族板塊圖鑑（《文藝復興家族》擴充） */}
-                    {category === 'families' && (
-                      <div className="space-y-3">
-                        <CompendiumSectionDivider
-                          title="《文藝復興家族》10 大家族板塊"
-                          count={filteredFamilies.length}
-                          isHor
-                        />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {filteredFamilies.map((fam) => (
-                            <div
-                              key={fam.id}
-                              className="parchment-card rounded-xl overflow-hidden flex flex-col"
-                            >
-                              <div className="bg-gradient-to-r from-[#3b1c5a] via-[#581c87] to-[#3b1c5a] text-[#fff6df] px-3 py-1.5 border-b border-[#2b170a] flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 font-black text-sm truncate">
-                                  <FamilyCrestIcon
-                                    accentColor={fam.accentColor}
-                                    secondaryColor={fam.secondaryColor}
-                                    size={18}
-                                  />
-                                  {fam.name}
-                                </span>
-                                <span className="text-[10px] font-bold text-[#e9d5ff] shrink-0">
-                                  {fam.originalName}
-                                </span>
+                    {/* 2b. 12 片家族板塊圖鑑（《文藝復興家族》10 片 ＋ 《帕齊陰謀》2 片） */}
+                    {category === 'families' && (() => {
+                      const horFams = filteredFamilies.filter((f) => !f.isPazzi);
+                      const pazziFams = filteredFamilies.filter((f) => f.isPazzi);
+                      const famSections = [
+                        { key: 'hor', title: '《文藝復興家族》10 大家族板塊', items: horFams, tone: 'hor' as const },
+                        { key: 'pazzi', title: '《帕齊陰謀》2 片新家族板塊', items: pazziFams, tone: 'pazzi' as const },
+                      ].filter((s) => s.items.length > 0);
+                      const showDividers = sourceFilter === 'all' && famSections.length > 1;
+                      return (
+                        <div className="space-y-3">
+                          {famSections.map((sec) => (
+                            <div key={sec.key} className="space-y-2">
+                              {showDividers && (
+                                <CompendiumSectionDivider
+                                  title={sec.title}
+                                  count={sec.items.length}
+                                  tone={sec.tone}
+                                />
+                              )}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {sec.items.map((fam) => (
+                                  <div
+                                    key={fam.id}
+                                    className="parchment-card rounded-xl overflow-hidden flex flex-col"
+                                  >
+                                    <div
+                                      className={`text-[#fff6df] px-3 py-1.5 border-b border-[#2b170a] flex items-center justify-between gap-2 ${
+                                        fam.isPazzi
+                                          ? 'bg-gradient-to-r from-[#5c120e] via-[#8c1d18] to-[#5c120e]'
+                                          : 'bg-gradient-to-r from-[#3b1c5a] via-[#581c87] to-[#3b1c5a]'
+                                      }`}
+                                    >
+                                      <span className="inline-flex items-center gap-1.5 font-black text-sm truncate">
+                                        <FamilyCrestIcon
+                                          accentColor={fam.accentColor}
+                                          secondaryColor={fam.secondaryColor}
+                                          size={18}
+                                        />
+                                        {fam.name}
+                                      </span>
+                                      <span className="text-[10px] font-bold text-[#fef3c7] shrink-0">
+                                        {fam.originalName}
+                                      </span>
+                                    </div>
+                                    <p className="p-2.5 text-xs font-bold text-[#2b170a] leading-relaxed">
+                                      <ColoredRuleText text={fam.description} />
+                                    </p>
+                                  </div>
+                                ))}
                               </div>
-                              <p className="p-2.5 text-xs font-bold text-[#2b170a] leading-relaxed">
-                                <ColoredRuleText text={fam.description} />
-                              </p>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {/* 2c. 30 個特殊代幣效果圖鑑（《文藝復興家族》擴充） */}
                     {category === 'tokens' && (

@@ -241,7 +241,10 @@ export const LorenzoGame: Game<GameState> = {
 
     resolveBonusHarvest: {
       client: false,
-      move: ({ G, playerID, random }, selection: { servantsSpent: number }) => {
+      move: (
+        { G, playerID, random },
+        selection: { servantsSpent: number; selectedCardIds?: string[] }
+      ) => {
         const result = resolveBonusHarvest(
           G,
           playerID,
@@ -262,6 +265,7 @@ export const LorenzoGame: Game<GameState> = {
         selection: {
           servantsSpent: number;
           productionChoices?: Record<string, number | null>;
+          selectedCardIds?: string[];
         }
       ) => {
         const result = resolveBonusProduction(

@@ -80,6 +80,11 @@ export interface HarvestProductionPanelProps {
   isLeaderBonus?: boolean;
   /** 卡牌免費行動是否支援反悔復原（Undo） */
   canUndo?: boolean;
+  /** 本次最多可啟動卡片張數（例如帕拉·斯特羅齊限 1 張領地卡） */
+  maxCards?: number;
+  /** 當 maxCards 存在時，目前玩家已勾選的卡片 ID 清單 */
+  selectedCardIds?: string[];
+  onChangeSelectedCardIds?: (next: string[]) => void;
   onChangeServants: (nextServants: number) => void;
   onChangeProductionChoices: (nextChoices: Record<string, number | null>) => void;
   /** 點擊確認時傳回已解析後的明確 productionChoices，確保實際執行與預覽 100% 一致 */
@@ -176,6 +181,9 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
   externalErrors = [],
   isLeaderBonus = false,
   canUndo = false,
+  maxCards,
+  selectedCardIds = [],
+  onChangeSelectedCardIds,
   onChangeServants,
   onChangeProductionChoices,
   onConfirm,
@@ -256,6 +264,19 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
     return { eligibleCards: eligible, upcomingGroups: groups };
   }, [me, isHarvest, breakdown.finalValue, breakdown.servantRatio]);
 
+  // 若有 maxCards 限制（例如帕拉·斯特羅齊限啟動 1 張領地卡），僅以目前有效已選卡片計算轉換預算與預估淨變化
+  const validSelectedCardIds = useMemo(() => {
+    if (maxCards === undefined) return [];
+    const eligibleSet = new Set(eligibleCards.map((item) => item.card.id));
+    return selectedCardIds.filter((id) => eligibleSet.has(id)).slice(0, maxCards);
+  }, [maxCards, eligibleCards, selectedCardIds]);
+
+  const activeCards = useMemo(() => {
+    if (maxCards === undefined) return eligibleCards;
+    const selectedSet = new Set(validSelectedCardIds);
+    return eligibleCards.filter((item) => selectedSet.has(item.card.id));
+  }, [maxCards, eligibleCards, validSelectedCardIds]);
+
   // 可用於生產轉換的自有資源預算（嚴格排除本輪剛產出的暫存區資源，且先扣掉補點數花費的僕人）
   const availableConvertPool = useMemo<Record<ResourceType, number>>(() => {
     const base: Record<ResourceType, number> = me
@@ -283,7 +304,7 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
         ...availableConvertPool,
       };
 
-      for (const item of eligibleCards) {
+      for (const item of activeCards) {
         const convertEff = item.card.permanentEffects.find(
           (e) => e.kind === 'convert'
         );
@@ -388,7 +409,7 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
       overBudgetErrors: overErrors,
       hasAnyConvertCard: hasConvert,
     };
-  }, [isHarvest, me, eligibleCards, productionChoices, availableConvertPool]);
+  }, [isHarvest, me, activeCards, productionChoices, availableConvertPool]);
 
   // 個人板塊套用減產絕罰後的實際產出
   const adjustedPersonalGain = useMemo(() => {
@@ -415,7 +436,7 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
     if (breakdown.finalValue >= 1) {
       addBundle(delta, adjustedPersonalGain, 1);
 
-      for (const item of eligibleCards) {
+      for (const item of activeCards) {
         for (const eff of item.card.permanentEffects) {
           if (eff.kind === 'gain_resources') {
             addBundle(
@@ -572,7 +593,7 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
     servantsSpent,
     breakdown.finalValue,
     adjustedPersonalGain,
-    eligibleCards,
+    activeCards,
     isHarvest,
     resolvedChoices,
   ]);
@@ -588,9 +609,31 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
     ...(breakdown.finalValue < 1
       ? [`最終點數不足（目前 ${breakdown.finalValue}，需求 1）`]
       : []),
+    ...(maxCards !== undefined &&
+    eligibleCards.length > 0 &&
+    validSelectedCardIds.length === 0
+      ? [
+          `請先選擇要啟動的${isHarvest ? '領地卡' : '建築卡'}（本次限選 ${maxCards} 張）`,
+        ]
+      : []),
     ...overBudgetErrors,
   ];
   const canSubmit = allErrors.length === 0;
+
+  const handleToggleSelectCard = (cardId: string) => {
+    if (maxCards === undefined || !onChangeSelectedCardIds) return;
+    if (validSelectedCardIds.includes(cardId)) {
+      onChangeSelectedCardIds(
+        validSelectedCardIds.filter((id) => id !== cardId)
+      );
+      return;
+    }
+    if (maxCards === 1) {
+      onChangeSelectedCardIds([cardId]);
+    } else if (validSelectedCardIds.length < maxCards) {
+      onChangeSelectedCardIds([...validSelectedCardIds, cardId]);
+    }
+  };
 
   const handleSelectConvertOption = (key: string, value: number | null) => {
     onChangeProductionChoices({
@@ -849,8 +892,15 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
           {/* 3. 中央「本次將觸發項目」列表（純圖示公式，隱藏立即效果與卡費） */}
           <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <div className="font-black text-[#3a2210]">
-                本次將觸發項目（啟動點數 ≤ {Math.max(0, breakdown.finalValue)}）
+              <div className="font-black text-[#3a2210] flex items-center gap-2 flex-wrap">
+                <span>
+                  本次將觸發項目（啟動點數 ≤ {Math.max(0, breakdown.finalValue)}）
+                </span>
+                {maxCards !== undefined && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-600 text-amber-900 text-[10.5px] font-black">
+                    限選 {maxCards} 張（已選 {validSelectedCardIds.length} / {maxCards}）
+                  </span>
+                )}
               </div>
               {hasAnyConvertCard && (
                 <span className="text-[10.5px] font-bold text-[#7c3f0c]">
@@ -903,12 +953,38 @@ export const HarvestProductionPanel: React.FC<HarvestProductionPanelProps> = ({
                     (availableConvertPool[res] ?? 0) - otherUsed;
                 }
 
+                const isCardSelected =
+                  maxCards === undefined ||
+                  validSelectedCardIds.includes(card.id);
+
                 return (
                   <div
                     key={key}
-                    className="rounded-lg bg-[#faf1dc] border border-[#c7ab7a] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2"
+                    onClick={
+                      maxCards !== undefined
+                        ? () => handleToggleSelectCard(card.id)
+                        : undefined
+                    }
+                    className={`rounded-lg border px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 transition ${
+                      maxCards !== undefined
+                        ? isCardSelected
+                          ? 'bg-[#e6f4ea] border-2 border-[#15803d] shadow-sm cursor-pointer'
+                          : 'bg-[#faf1dc]/75 border-[#c7ab7a] opacity-75 hover:opacity-100 hover:border-[#8f6c3d] cursor-pointer'
+                        : 'bg-[#faf1dc] border-[#c7ab7a]'
+                    }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
+                      {maxCards !== undefined && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 border ${
+                            isCardSelected
+                              ? 'bg-[#15803d] border-[#14532d] text-white'
+                              : 'bg-[#efe0bd] border-[#9e7c4c] text-[#5c3917]'
+                          }`}
+                        >
+                          {isCardSelected ? '已選' : '選擇'}
+                        </span>
+                      )}
                       <span
                         onMouseEnter={() => onHoverCard?.(card)}
                         onMouseLeave={() => onHoverCard?.(null)}
