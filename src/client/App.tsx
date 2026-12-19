@@ -171,8 +171,6 @@ export const App: React.FC = () => {
   const [useAdvancedRules, setUseAdvancedRules] = useState<boolean>(true);
   const [useHousesOfRenaissance, setUseHousesOfRenaissance] =
     useState<boolean>(false);
-  const [usePazziConspiracy, setUsePazziConspiracy] = useState<boolean>(false);
-  const [useKickstarterCards, setUseKickstarterCards] = useState<boolean>(false);
   const [joinMatchId, setJoinMatchId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('join')?.trim() ?? '';
@@ -324,8 +322,6 @@ export const App: React.FC = () => {
         setupData: {
           useAdvancedRules: useAdvancedRules || useHousesOfRenaissance || numPlayers === 5,
           useHousesOfRenaissance: useHousesOfRenaissance || numPlayers === 5,
-          usePazziConspiracy,
-          useKickstarterCards,
           startInLobby: true,
         },
       });
@@ -702,30 +698,6 @@ export const App: React.FC = () => {
                       }`}
                     >
                       家族擴充
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setUsePazziConspiracy((v) => !v)}
-                      className={`py-1.5 px-1.5 rounded-lg border-2 text-[11px] font-extrabold transition ${
-                        usePazziConspiracy
-                          ? 'bg-[#8c1d18] text-[#fde68a] border-[#450a0a]'
-                          : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
-                      }`}
-                    >
-                      {usePazziConspiracy ? '✓ ' : ''}帕齊陰謀
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUseKickstarterCards((v) => !v)}
-                      className={`py-1.5 px-1.5 rounded-lg border-2 text-[11px] font-extrabold transition ${
-                        useKickstarterCards
-                          ? 'bg-[#92400e] text-[#fde68a] border-[#451a03]'
-                          : 'bg-[#efe0bd] text-[#3a2210] border-[#9e7c4c] hover:bg-[#e5d0a1]'
-                      }`}
-                    >
-                      {useKickstarterCards ? '✓ ' : ''}KS 促銷卡
                     </button>
                   </div>
                 </div>
