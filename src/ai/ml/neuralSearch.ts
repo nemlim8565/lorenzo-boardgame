@@ -70,7 +70,12 @@ function hasFreeTowerBonus(state: GameState, draft: ActionDraft): boolean {
       : state.towers[draft.target.color]?.[draft.target.floor - 1];
   const card = fl?.cardId ? getCardById(fl.cardId) : undefined;
   return Boolean(
-    card?.immediateEffects?.some((e) => e.kind === 'bonus_tower_action')
+    card?.immediateEffects?.some(
+      (e) =>
+        e.kind === 'bonus_tower_action' ||
+        e.kind === 'bonus_harvest' ||
+        e.kind === 'bonus_production'
+    )
   );
 }
 
