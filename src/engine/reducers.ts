@@ -101,10 +101,13 @@ export const VATICAN_FAITH_REQUIREMENT: Record<Period, number> = {
   3: 5,
 };
 
-// 官方《輝煌的羅倫佐》信仰軌對照表（0~15+ FP）
+// 官方《輝煌的羅倫佐》信仰軌對照表（0~15 FP，硬上限 15）
 export const FAITH_TRACK_VP = [
   0, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 17, 19, 22, 25, 30,
 ] as const;
+
+export const MAX_MILITARY = 25;
+export const MAX_FAITH = 15;
 
 export const TOWER_FLOOR_BONUSES: Record<
   CardColor,
@@ -178,7 +181,14 @@ function addResourcesRaw(
   for (const [key, amount] of Object.entries(bundle)) {
     const res = key as ResourceType;
     if (!amount) continue;
-    target[res] = Math.max(0, target[res] + amount);
+    const next = Math.max(0, target[res] + amount);
+    if (res === 'military') {
+      target[res] = Math.min(MAX_MILITARY, next);
+    } else if (res === 'faith') {
+      target[res] = Math.min(MAX_FAITH, next);
+    } else {
+      target[res] = next;
+    }
   }
 }
 
@@ -873,7 +883,7 @@ function resolveImmediateEffects(
           ...Object.values(state.players).map((p) => p.resources.military)
         );
         if (maxMil > player.resources.military) {
-          player.resources.military = maxMil;
+          player.resources.military = Math.min(MAX_MILITARY, maxMil);
         }
         break;
       }

@@ -13,6 +13,8 @@ import {
   declinePendingAction,
   endTurnAfterMainAction,
   getFaithTrackVp,
+  MAX_FAITH,
+  MAX_MILITARY,
   passUnplayableTurn,
   placeWorker,
   reorderTurnOrder,
@@ -1089,6 +1091,81 @@ describe('Lorenzo il Magnifico 核心規則與 Milestone 2 引擎', () => {
       expect(undone.state.players['p1'].availableWorkers).toEqual(beforeWorkers);
       expect(undone.state.turnOrder[undone.state.currentPlayerIndex]).toBe('p1');
       expect(undone.state.turnUndoSnapshot).toBeNull();
+    });
+
+    it('軍事點數套用硬上限 25（溢位浪費、扣減從 25 起算，且多人同為 25 並列第 1 名平分 +5 VP 並取消第 2 名）', () => {
+      const rng = createSeededRng(777);
+      const state = createInitialState({
+        playerIds: ['p1', 'p2', 'p3', 'p4'],
+        playerNames: { p1: '玩家一', p2: '玩家二', p3: '玩家三', p4: '玩家四' },
+        rng,
+      });
+      state.turnOrder = ['p1', 'p2', 'p3', 'p4'];
+      state.currentPlayerIndex = 0;
+      state.dice = { black: 5, white: 5, orange: 5 };
+
+      // p1 已有 24 軍事，進市場格 2（+3 軍事、+2 金）應夾限在 25
+      state.players['p1'].resources.military = 24;
+      const gainRes = placeWorker(
+        state,
+        'p1',
+        {
+          workerColor: 'black',
+          target: { type: 'market', slotIndex: 2 },
+          servantsSpent: 0,
+        },
+        rng
+      );
+      expect(gainRes.ok).toBe(true);
+      expect(MAX_MILITARY).toBe(25);
+      expect(gainRes.state.players['p1'].resources.military).toBe(25);
+
+      // 驗證多人同為 25 時，並列第 1 名各 +5 VP、取消第 2 名獎勵
+      const scoreState = gainRes.state;
+      scoreState.players['p2'].resources.military = 25;
+      scoreState.players['p3'].resources.military = 10;
+      const scores = calculateFinalScores(scoreState);
+      const p1Score = scores.find((s) => s.playerId === 'p1')!;
+      const p2Score = scores.find((s) => s.playerId === 'p2')!;
+      const p3Score = scores.find((s) => s.playerId === 'p3')!;
+      expect(p1Score.militaryVp).toBe(5);
+      expect(p2Score.militaryVp).toBe(5);
+      expect(p3Score.militaryVp).toBe(0);
+    });
+
+    it('信仰點數套用硬上限 15（超過 15 的獲得直接溢位浪費）', () => {
+      const rng = createSeededRng(888);
+      const state = createInitialState({
+        playerIds: ['p1', 'p2'],
+        playerNames: { p1: '玩家一', p2: '玩家二' },
+        rng,
+      });
+      state.turnOrder = ['p1', 'p2'];
+      state.currentPlayerIndex = 0;
+      state.dice = { black: 5, white: 5, orange: 5 };
+
+      // p1 已有 15 信仰，進議會宮拿議會特權選「1 信仰」仍應維持 15
+      state.players['p1'].resources.faith = 15;
+      const councilRes = placeWorker(
+        state,
+        'p1',
+        {
+          workerColor: 'black',
+          target: { type: 'council' },
+          servantsSpent: 0,
+        },
+        rng
+      );
+      expect(councilRes.ok).toBe(true);
+      const privRes = chooseCouncilPrivilege(
+        councilRes.state,
+        'p1',
+        ['faith'],
+        rng
+      );
+      expect(privRes.ok).toBe(true);
+      expect(MAX_FAITH).toBe(15);
+      expect(privRes.state.players['p1'].resources.faith).toBe(15);
     });
   });
 });
