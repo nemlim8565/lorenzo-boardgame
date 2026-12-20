@@ -24,6 +24,7 @@ import { getEvaluatorForState } from './modelRegistry';
 import {
   computeBrownConservationPenalty,
   computeNextRoundTempoBonus,
+  computeSingleSpaceDenialPenalty,
   decideSmartBonusTile,
   decideSmartDraftLeader,
   decideSmartFamilyAuction,
@@ -74,7 +75,8 @@ function hasFreeTowerBonus(state: GameState, draft: ActionDraft): boolean {
       (e) =>
         e.kind === 'bonus_tower_action' ||
         e.kind === 'bonus_harvest' ||
-        e.kind === 'bonus_production'
+        e.kind === 'bonus_production' ||
+        e.kind === 'activate_another_card_ignore_value'
     )
   );
 }
@@ -430,10 +432,12 @@ export function decideNeuralBotMove(
       ? computeNextRoundTempoBonus(rolledState, state.round, botId)
       : 0;
     const brownPenalty = computeBrownConservationPenalty(state, botId, draft);
+    const denialPenalty = computeSingleSpaceDenialPenalty(state, draft);
     const value =
       evaluator.evaluateState(rolledState, botId) +
       tempoBonus +
       brownPenalty +
+      denialPenalty +
       priorBlend * prior;
 
     if (value > bestValue) {

@@ -27,6 +27,8 @@ import type {
 
 export const FEATURE_VERSION = 2;
 export const FEATURE_DIM = 114;
+export const MAX_MILITARY = 25;
+export const MAX_FAITH = 15;
 
 const FAMILY_TILE_ORDER: readonly FamilyTileId[] = [
   'da_montefeltro',
@@ -41,15 +43,29 @@ const FAMILY_TILE_ORDER: readonly FamilyTileId[] = [
   'della_rovere',
 ];
 
-function quickBundleValue(bundle: ResourceBundle | undefined): number {
+function quickBundleValue(
+  bundle: ResourceBundle | undefined,
+  curMil = 0,
+  curFaith = 0
+): number {
   if (!bundle) return 0;
+  const rawMilGain = bundle.military ?? 0;
+  const effMilGain =
+    rawMilGain > 0
+      ? Math.max(0, Math.min(MAX_MILITARY, curMil + rawMilGain) - Math.min(MAX_MILITARY, curMil))
+      : rawMilGain;
+  const rawFaithGain = bundle.faith ?? 0;
+  const effFaithGain =
+    rawFaithGain > 0
+      ? Math.max(0, Math.min(MAX_FAITH, curFaith + rawFaithGain) - Math.min(MAX_FAITH, curFaith))
+      : rawFaithGain;
   return (
     (bundle.wood ?? 0) * 0.9 +
     (bundle.stone ?? 0) * 0.9 +
     (bundle.coin ?? 0) * 0.75 +
     (bundle.servant ?? 0) * 1.0 +
-    (bundle.military ?? 0) * 0.7 +
-    (bundle.faith ?? 0) * 1.3 +
+    effMilGain * 0.7 +
+    effFaithGain * 1.3 +
     (bundle.vp ?? 0) * 1.0
   );
 }
@@ -151,6 +167,8 @@ function estimateLeaderRequirementProgress(
 
 function computeHarvestStrength(player: PlayerState, actionValue: number): number {
   let total = 0;
+  const curMil = clamp(player.resources.military, 0, MAX_MILITARY);
+  const curFaith = clamp(player.resources.faith, 0, MAX_FAITH);
   for (const cid of player.cards.territory) {
     const card = getCardById(cid);
     if (!card?.permanentEffects?.length) continue;
@@ -159,7 +177,7 @@ function computeHarvestStrength(player: PlayerState, actionValue: number): numbe
     }
     for (const eff of card.permanentEffects) {
       if (eff.kind === 'gain_resources') {
-        total += quickBundleValue(eff.resources);
+        total += quickBundleValue(eff.resources, curMil, curFaith);
       } else if (eff.kind === 'council_privilege') {
         total += eff.count * 2.2;
       }
@@ -170,6 +188,8 @@ function computeHarvestStrength(player: PlayerState, actionValue: number): numbe
 
 function computeProductionStrength(player: PlayerState, actionValue: number): number {
   let total = 0;
+  const curMil = clamp(player.resources.military, 0, MAX_MILITARY);
+  const curFaith = clamp(player.resources.faith, 0, MAX_FAITH);
   for (const cid of player.cards.building) {
     const card = getCardById(cid);
     if (!card?.permanentEffects?.length) continue;
@@ -178,20 +198,23 @@ function computeProductionStrength(player: PlayerState, actionValue: number): nu
     }
     for (const eff of card.permanentEffects) {
       if (eff.kind === 'gain_resources') {
-        total += quickBundleValue(eff.resources);
+        total += quickBundleValue(eff.resources, curMil, curFaith);
       } else if (eff.kind === 'council_privilege') {
         total += eff.count * 2.2;
       } else if (eff.kind === 'convert') {
         let bestNet = 0;
         for (const opt of eff.options) {
           const gain =
-            quickBundleValue(opt.gain) +
+            quickBundleValue(opt.gain, curMil, curFaith) +
             (opt.privilegeCount ?? 0) * 2.2 +
             (opt.specialTokenGain ?? 0) * 2.8;
           const cost = quickBundleValue(opt.cost);
           if (gain - cost > bestNet) bestNet = gain - cost;
         }
         total += bestNet;
+      } else if (eff.kind === 'activate_another_card_ignore_value') {
+        // #113 ???撌亙? / #114 蝮賜撌亙?: double-fires another building/territory ignoring activation value
+        total += 4.5;
       }
     }
   }
@@ -261,14 +284,16 @@ export function extractStateFeatures(
 
   // --- 2. Self Resources & Workers (14 features: 18..31) ---
   const res = player.resources;
+  const myMil = clamp(res.military, 0, MAX_MILITARY);
+  const myFaith = clamp(res.faith, 0, MAX_FAITH);
   const basicResSum = res.wood + res.stone + res.servant + res.coin;
   f[idx++] = clamp(res.wood / 15, 0, 2);
   f[idx++] = clamp(res.stone / 15, 0, 2);
   f[idx++] = clamp(res.servant / 12, 0, 2);
   f[idx++] = clamp(res.coin / 20, 0, 2);
   f[idx++] = clamp(res.vp / 120, 0, 2);
-  f[idx++] = clamp(res.military / 25, 0, 1); // Military track caps at 25
-  f[idx++] = clamp(res.faith / 15, 0, 1);    // Faith track caps at 15 (= 30 VP)
+  f[idx++] = myMil / MAX_MILITARY; // Hard cap 25 -> strictly [0, 1]
+  f[idx++] = myFaith / MAX_FAITH;  // Hard cap 15 -> strictly [0, 1]
   f[idx++] = clamp(basicResSum / 30, 0, 2);
   f[idx++] = (basicResSum % 5) / 5;
 
@@ -354,8 +379,8 @@ export function extractStateFeatures(
 
   // --- 5. Vatican & Excommunication (7 features: 50..56) ---
   const reqFaith = VATICAN_FAITH_REQUIREMENT[state.period];
-  f[idx++] = Math.max(0, reqFaith - res.faith) / 5;
-  f[idx++] = clamp(Math.max(0, res.faith - reqFaith) / 10, 0, 2);
+  f[idx++] = Math.max(0, reqFaith - myFaith) / 5;
+  f[idx++] = clamp(Math.max(0, myFaith - reqFaith) / 12, 0, 1);
   const excomms = getPlayerExcommunicationTiles(state, playerId);
   f[idx++] = excomms.length / 3;
   f[idx++] = excomms.some((t) => t.period === 1) ? 1 : 0;
@@ -432,7 +457,7 @@ export function extractStateFeatures(
   const myRank = opponents.filter((o) => o.vp > myLiveVp).length;
 
   const oppMilitaries = opponents
-    .map((o) => o.p.resources.military)
+    .map((o) => clamp(o.p.resources.military, 0, MAX_MILITARY))
     .sort((a, b) => b - a);
   const maxOppMil = oppMilitaries[0] ?? 0;
   const secondOppMil = oppMilitaries[1] ?? 0;
@@ -466,8 +491,8 @@ export function extractStateFeatures(
   f[idx++] = clamp((myLiveVp - bestOppVp) / 40, -2, 2);
   f[idx++] = clamp((myLiveVp - meanOppVp) / 40, -2, 2);
   f[idx++] = myRank / Math.max(1, numPlayers - 1);
-  f[idx++] = clamp((res.military - maxOppMil) / 15, -2, 2);
-  f[idx++] = clamp((res.military - secondOppMil) / 15, -2, 2);
+  f[idx++] = clamp((myMil - maxOppMil) / 15, -2, 2);
+  f[idx++] = clamp((myMil - secondOppMil) / 15, -2, 2);
   f[idx++] = clamp((tCnt + cCnt + bCnt + vCnt - meanOppCards) / 10, -2, 2);
   f[idx++] = clamp((basicResSum - meanOppRes) / 20, -2, 2);
   f[idx++] = clamp(bestOppVp / 120, 0, 2);
@@ -484,8 +509,8 @@ export function extractStateFeatures(
       f[idx++] = op.cards.character.length / 6;
       f[idx++] = op.cards.building.length / 6;
       f[idx++] = op.cards.venture.length / 6;
-      f[idx++] = clamp(op.resources.military / 25, 0, 2);
-      f[idx++] = clamp(op.resources.faith / 15, 0, 2);
+      f[idx++] = clamp(op.resources.military, 0, MAX_MILITARY) / MAX_MILITARY;
+      f[idx++] = clamp(op.resources.faith, 0, MAX_FAITH) / MAX_FAITH;
       f[idx++] = op.availableWorkers.length / 4;
     } else {
       idx += 8;

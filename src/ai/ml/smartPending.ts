@@ -1099,6 +1099,32 @@ export function computeBrownConservationPenalty(
 }
 
 /**
+ * Single-Space Denial:
+ * When the scarce Single Harvest or Single Production space is still empty,
+ * strictly prefer occupying it over the Multi (-3) arch space to deny opponents!
+ */
+export function computeSingleSpaceDenialPenalty(
+  state: GameState,
+  draft: ActionDraft
+): number {
+  if (
+    draft.target.type === 'harvest' &&
+    draft.target.isMulti &&
+    state.boardSpaces.harvestSingle === null
+  ) {
+    return -2.5;
+  }
+  if (
+    draft.target.type === 'production' &&
+    draft.target.isMulti &&
+    state.boardSpaces.productionSingle === null
+  ) {
+    return -2.5;
+  }
+  return 0;
+}
+
+/**
  * Resource-Unlock Lookahead:
  * Checks whether redeeming a resource token (coin/wood/stone/servant) or using Este
  * (1 military -> 2 coins) unlocks a NEW tower card that beats the best currently-affordable move!
@@ -1147,6 +1173,17 @@ export function findResourceUnlockFreeAction(
     }
   }
 
+  // 3. Selling 1 unplayable in-hand Leader -> Council Privilege (e.g. +1 wood +1 stone
+  //    to buy a monster card like #136 ??蝒必 0->12 military!). Uses a strict higher
+  //    margin so leaders are ONLY sold early when unlocking a truly game-changing card.
+  const leaderUnlockMinDelta = state.round <= 2 ? 3.5 : 2.0;
+  for (const inst of player.leaders) {
+    if (inst.status !== 'in_hand') continue;
+    const def = getLeaderById(inst.leaderId);
+    if (!def || checkLeaderRequirement(player, def.requirement)) continue;
+    freeUnlockCandidates.push({ move: 'discardLeader', args: [inst.leaderId] });
+  }
+
   if (freeUnlockCandidates.length === 0) return null;
 
   // Baseline set of tower targets currently affordable + apples-to-apples best afterstate score
@@ -1185,34 +1222,59 @@ export function findResourceUnlockFreeAction(
   let bestScore = baselineRef + 1.2; // Must clearly beat best currently-affordable move on same scale
 
   for (const freeCmd of freeUnlockCandidates) {
+    const isLeaderDiscard = freeCmd.move === 'discardLeader';
+    const requiredFloor = isLeaderDiscard
+      ? baselineRef + leaderUnlockMinDelta
+      : baselineRef + 1.2;
+
     const freeRes = applyBotMove(state, playerId, freeCmd, DET_RNG);
     if (!freeRes.ok) continue;
 
-    const afterCtx = createEvaluationContext(freeRes.state, playerId, {
-      difficulty: 'hard',
-      archetype: 'balanced',
-    });
-    const newTowerDrafts = generateMainActionCandidates(afterCtx).filter(
-      (d) =>
-        d.target.type === 'tower' &&
-        !baseTowerKeys.has(`${d.target.color}:${d.target.floor}`)
-    );
-    if (newTowerDrafts.length === 0) continue;
+    // If discardLeader created a COUNCIL_PRIVILEGE, test each resource privilege option
+    const postFreeStates: GameState[] = [];
+    if (
+      isLeaderDiscard &&
+      freeRes.state.pendingActions[0]?.type === 'COUNCIL_PRIVILEGE'
+    ) {
+      for (const priv of ['wood_stone', 'coins', 'servants', 'military'] as CouncilPrivilegeOptionId[]) {
+        const pr = applyBotMove(
+          freeRes.state,
+          playerId,
+          { move: 'chooseCouncilPrivilege', args: [[priv]] },
+          DET_RNG
+        );
+        if (pr.ok) postFreeStates.push(pr.state);
+      }
+    } else {
+      postFreeStates.push(freeRes.state);
+    }
 
-    // Test up to 4 newly unlocked tower drafts with fast MLP evaluation
-    for (const draft of newTowerDrafts.slice(0, 4)) {
-      const stepRes = applyBotMove(
-        freeRes.state,
-        playerId,
-        { move: 'placeWorker', args: [draft] },
-        DET_RNG
+    for (const unlockedState of postFreeStates) {
+      const afterCtx = createEvaluationContext(unlockedState, playerId, {
+        difficulty: 'hard',
+        archetype: 'balanced',
+      });
+      const newTowerDrafts = generateMainActionCandidates(afterCtx).filter(
+        (d) =>
+          d.target.type === 'tower' &&
+          !baseTowerKeys.has(`${d.target.color}:${d.target.floor}`)
       );
-      if (!stepRes.ok) continue;
-      const settled = settleShallow(stepRes.state, 10, evaluator, playerId, 1);
-      const score = evaluator.evaluateState(settled, playerId);
-      if (score > bestScore) {
-        bestScore = score;
-        bestUnlock = { cmd: freeCmd, score, nextState: freeRes.state };
+      if (newTowerDrafts.length === 0) continue;
+
+      for (const draft of newTowerDrafts.slice(0, 4)) {
+        const stepRes = applyBotMove(
+          unlockedState,
+          playerId,
+          { move: 'placeWorker', args: [draft] },
+          DET_RNG
+        );
+        if (!stepRes.ok) continue;
+        const settled = settleShallow(stepRes.state, 10, evaluator, playerId, 1);
+        const score = evaluator.evaluateState(settled, playerId);
+        if (score > requiredFloor && score > bestScore) {
+          bestScore = score;
+          bestUnlock = { cmd: freeCmd, score, nextState: freeRes.state };
+        }
       }
     }
   }

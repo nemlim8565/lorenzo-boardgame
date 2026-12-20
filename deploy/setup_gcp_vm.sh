@@ -46,10 +46,15 @@ else
   git reset --hard origin/main
 fi
 
-echo "=== [5/6] 安裝依賴並建置前端 dist/ ==="
+echo "=== [5/6] 暫停背景服務、安裝依賴並建置前端 dist/（略過 tsc） ==="
+if systemctl is-active --quiet lorenzo.service; then
+  echo "暫停 lorenzo 服務以釋放記憶體..."
+  sudo systemctl stop lorenzo.service
+fi
+
 cd "$APP_DIR"
 npm ci
-npm run build
+npx vite build
 
 echo "=== [6/6] 套用 systemd 服務、日誌清理上限與 Caddyfile 並啟動 ==="
 sudo mkdir -p /etc/systemd/journald.conf.d
